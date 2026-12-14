@@ -6,8 +6,8 @@ add results, and log decisions in its "Decisions log" table.
 
 ## Current state (2026-12-14)
 
-- **M1 (core straightening algorithm) is done** on branch `m1-core-straightening`, which is
-  not merged into `main` yet. Ask the user before merging, pushing or opening PRs.
+- **M1 (core straightening algorithm) is done** and merged into `main`. Ask the user before
+  merging, pushing or opening PRs.
 - **Validated on all 9 sample PDFs (733 pages).** See `Validation/summary.md` and the plan.
 - **Next: M2.** Whole-PDF processing on macOS: extract each page's embedded image, straighten it,
   write a new PDF, and add a `score-prep straighten in.pdf -o out.pdf` subcommand. See the plan's
@@ -34,7 +34,11 @@ add results, and log decisions in its "Decisions log" table.
 - `Scripts/validate_scans.py` — runs straightening over every page of every PDF in `TestData/`
   and writes `Validation/results.csv` and `Validation/summary.md`.
 - `Tests/ScorePrepCoreTests` — Swift Testing (`import Testing`), on synthetic pages.
-- `TestData/` — real licensed scans (the choir has licences to copy them for annotation).
+- `TestData/` — real licensed scans (the choir has licences to copy them for annotation),
+  stored in **Git LFS** (`TestData/**` in `.gitattributes`). Run `git lfs install` once before
+  cloning; if the PDFs are ~130-byte text pointers, run `git lfs pull`. CI doesn't fetch them
+  (the tests are synthetic), which keeps LFS bandwidth at zero; keep it that way unless tests need
+  the scans (GitHub Free includes 10 GiB/month).
 
 ## Building and testing
 

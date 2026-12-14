@@ -319,5 +319,6 @@ Where lyrics on a scan are hard to read (faint, broken or blurred print), erase 
 | 2026-12-14 | Licensed sample scans are committed to `TestData/` (plain git; switch to Git LFS if the folder grows past ~100 MB). |
 | 2026-12-14 | Tests use Swift Testing (`import Testing`). CI runs the core tests on Linux (`swift:6.0` container) and everything on macOS 15. |
 | 2026-12-14 | Straightening target revised to worst angle < 0.1° and bend < 1 px. A 0.05° angle limit is below the measurement noise on real scans. |
-| 2026-12-14 | Seven more licensed scans added (TestData is now ~183 MB, past the ~100 MB point set for Git LFS). **Open:** whether to move TestData to Git LFS. Doing so rewrites history, so it's Steve's call. |
+| 2026-12-14 | Seven more licensed scans added (TestData is now ~183 MB, past the ~100 MB point set for Git LFS). Moving TestData to Git LFS rewrites history, so it was left to Steve (done; see below). |
+| 2026-12-14 | M1 merged into `main`. `TestData/` moved to **Git LFS** with history rewritten (`git lfs migrate import`), so the PDFs are in LFS in every commit. GitHub Free includes 10 GiB of LFS storage and 10 GiB/month of bandwidth; CI doesn't fetch LFS files. |
 | 2026-12-14 | Straightening uses a refinement pass by default, with both corrections combined into one resample. Staff lines are snapped to whole pixel rows so faint lines don't fade. |

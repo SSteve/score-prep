@@ -36,7 +36,9 @@ Whole-PDF processing (`score-prep straighten in.pdf -o out.pdf`) is milestone M2
 ## Test data and validation
 
 `TestData/` holds real scans used to validate the algorithms. The music in them is licensed
-by the choir, which allows copies for annotation.
+by the choir, which allows copies for annotation. The scans are stored in
+[Git LFS](https://git-lfs.com): install it (`brew install git-lfs`, then `git lfs install`)
+before cloning, or run `git lfs pull` afterwards to download them.
 
 `Scripts/validate_scans.py` straightens every page of every scan and re-measures it (needs
 poppler: `brew install poppler`, and a release build). Results are in `Validation/`.

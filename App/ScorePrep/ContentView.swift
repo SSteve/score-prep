@@ -120,7 +120,7 @@ struct ContentView: View {
             }
         }
         ToolbarItemGroup(placement: .primaryAction) {
-            Toggle("Staff Lines", systemImage: "line.3.horizontal", isOn: $showLines)
+            Toggle("Staff Lines", systemImage: "lines.measurement.horizontal", isOn: $showLines)
                 .help("Show the detected staff lines")
             ControlGroup {
                 Button("Zoom Out", systemImage: "minus.magnifyingglass") { zoom = max(zoom / 1.5, ComparisonView.zoomRange.lowerBound) }

@@ -114,16 +114,20 @@ struct ComparisonView: View {
 
     private var labels: some View {
         HStack {
-            Text("Original")
+            label("Original")
             Spacer()
-            Text("Straightened")
+            label("Straightened")
         }
-        .font(.caption.weight(.medium))
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .background(.regularMaterial, in: Capsule())
         .padding(10)
         .allowsHitTesting(false)
+    }
+
+    private func label(_ text: LocalizedStringKey) -> some View {
+        Text(text)
+            .font(.caption.weight(.medium))
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(.regularMaterial, in: Capsule())
     }
 }
 

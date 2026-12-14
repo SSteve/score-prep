@@ -54,6 +54,8 @@ final class PreviewModel {
             touch(key)
             return
         }
+        // Don't keep showing the previous page while this one loads.
+        preview = nil
         isLoading = true
         task = Task {
             do {

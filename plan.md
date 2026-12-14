@@ -126,7 +126,7 @@ The sample scans are in `TestData/`. SMC buys licences for all the music it uses
 
 **Tasks**
 
-- [x] Package skeleton: `ScorePrepCore`, `ScorePrepPlatform`, CLI target, test target, CI (Linux core tests and macOS full build)
+- [x] Package skeleton: `ScorePrepCore`, `ScorePrepPlatform`, CLI target, test target, CI (Linux core tests and macOS full build, both green)
 - [x] `Raster` (gray/RGB) and `BitMask` types, PGM/PPM reading and writing
 - [x] Synthetic test-page generator (`SyntheticPage`): staves with notes, stems, beams, barlines and lyric-like text, with known rotation, splay and bow
 - [x] Staff-measurement step (line thickness and gap from run lengths)
@@ -266,7 +266,7 @@ Where lyrics on a scan are hard to read (faint, broken or blurred print), erase 
 
 ## 7. Milestones
 
-1. **M1 — Core algorithm:** package skeleton, synthetic tests, straightening working on raw images. *(Linux and macOS)* **Done 2026-12-14**, pending the first green CI run on macOS.
+1. **M1 — Core algorithm:** package skeleton, synthetic tests, straightening working on raw images. *(Linux and macOS)* **Done 2026-12-14** (CI green on Linux and macOS).
 2. **M2 — CLI:** PDF in, PDF out, report, debug overlays; validated on the sample file.
 3. **M3 — App shell:** open, process, preview (basic before/after), export.
 4. **M4+ — Preliminary features:** B, C, D (full), E, F, G, in an order chosen once their requirements are written up.

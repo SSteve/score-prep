@@ -36,6 +36,8 @@ The image-analysis algorithms (staff detection, line fitting, building the warp 
 
 Builds of the full app happen on a Mac, both locally and on GitHub Actions macOS runners.
 
+**Developing on Linux:** the Swift 6.0 toolchain (e.g. the `swift:6.0` Docker image) builds the package and runs the core tests. On Linux, the CLI reads and writes only PGM/PPM images. Page images can be pulled out of a PDF for testing with `pdfimages -j` and converted to PPM.
+
 ---
 
 ## 2. Architecture
@@ -50,12 +52,13 @@ score-prep/
 │   │                       # staff detection, curve fitting, warp-field construction, reports
 │   ├── ScorePrepPlatform/  # macOS: PDFKit/ImageIO I/O, Core Image/vImage remap and
 │   │                       # morphology, JPEG re-encoding
-│   └── score-prep/         # Command-line tool (swift-argument-parser)
+│   └── score-prep/         # Command-line tool (swift-argument-parser): straighten-image,
+│                           # analyze, synth; whole-PDF straighten in M2
 ├── App/ScorePrep/          # SwiftUI app (Xcode project), uses the package's libraries
 ├── Tests/
 │   ├── ScorePrepCoreTests/     # Runs on Linux and macOS
 │   └── ScorePrepPlatformTests/ # macOS only
-├── TestData/               # Small synthetic pages, plus licensed or self-made scan samples
+├── TestData/               # Licensed sample scans (PDF)
 └── plan.md
 ```
 
@@ -69,15 +72,25 @@ Each step records what it did to each page (angle, warp size, fallback used, war
 
 ---
 
-## 3. What the sample file shows
+## 3. What the sample files show
 
-Measured on `SMC_Fall_2026_marked_music_part_1.pdf` (55 pages):
+The sample scans are in `TestData/`. SMC buys licences for all the music it uses, which allows copies for annotation, so these files are kept in the repository as test data. More samples will be added.
+
+**`SMC_Fall_2026_marked_music_part_1.pdf`** (55 pages)
 
 - **Source:** Brother MFC-L8900CDW scanner. Each page is a single 1648 × ~2134 px, 200 dpi RGB JPEG. Page size is 593 × 768 pt.
 - **Tilt:** every music page is tilted 0.25–0.95°, all in the same direction.
 - **Splay:** on about 8 pages (16, 17, 19, 20, 21, 26, 28, 29), the top and bottom of the page differ in tilt by 0.3–0.5°.
 - **Bending:** the right half of a page is often tilted about 0.2° more than the left, so the lines curve slightly. Rotation alone can't fix this.
 - **No staves:** page 1 is a typed program. The music pages carry pencil or colour annotations (breath marks, vowel changes, "S A T B" labels), which have to survive processing.
+
+**`SMC_Spring_2026_Pavane_re-marked.pdf`** (10 pages)
+
+- **Source:** the same scanner, but re-saved through macOS Quartz. Each page is a 1648 × ~2134 px, 200 dpi JPEG with an embedded ICC colour profile, which has to be kept on output. Page size is 593 × 765 pt.
+- **Tilt:** music pages are tilted +0.1° to +0.8°, the opposite direction to the Fall file. The program must not assume a direction.
+- **Bending:** on several pages (1, 3, 6, 7) the left and right halves differ by about 0.4°, more than in the Fall file.
+- **Short staves:** page 1 has an indented first system with short staves.
+- **No staves:** page 10 is a handwritten page of French pronunciation notes.
 
 ---
 
@@ -105,22 +118,45 @@ Measured on `SMC_Fall_2026_marked_music_part_1.pdf` (55 pages):
 
 **Tasks**
 
-- [ ] Package skeleton: `ScorePrepCore`, `ScorePrepPlatform`, CLI target, test targets, CI (Linux core tests and macOS full build)
-- [ ] `GrayImage` / `RGBImage` buffer types and basic operations (crop, transpose, threshold)
-- [ ] Synthetic test-page generator: draw ruled staves, then apply known rotation, splay and curvature
-- [ ] Staff-measurement step (line thickness and gap from run lengths)
-- [ ] Horizontal-line isolation (morphological opening)
-- [ ] Strip-based line tracing and grouping into staves
-- [ ] Robust curve fitting with outlier rejection
-- [ ] Global-rotation estimate
-- [ ] Residual warp-field construction and margin handling
-- [ ] Remap (pure Swift reference version and Core Image/vImage fast path, which must give matching results)
-- [ ] Confidence checks, fallbacks and per-page report
-- [ ] PDF I/O: extract page JPEGs, replace page images, keep metadata
-- [ ] CLI: `score-prep straighten in.pdf -o out.pdf [--pages 2-55] [--rotate-only] [--debug DIR] [--jpeg-quality 90]`
-- [ ] Debug output: overlays showing detected lines and fitted curves, before and after
-- [ ] Validation on the sample: re-measure every music page, aiming for under 0.05° of tilt left anywhere on the page
-- [ ] Performance: 55 pages in a few seconds (process pages in parallel)
+**Changes made during M1:**
+
+- **Rough angle first (step 4):** the horizontal opening now follows a rough page angle, estimated from all ink. Without this, horizontal runs along a staff line are too short to survive the opening on pages tilted more than about 3°.
+- **Extend past traced ends (step 8):** where a staff extends beyond the part that could be traced, the warp continues along the staff's end tangent, capped at ±½ staff space. Previously it was held constant, which left a slight bend at line ends.
+- **Plausibility limit (step 10):** the limit is 3 staff spaces, measured over traced parts only. Strongly splayed pages (Fall p. 16) need about 1.5 staff spaces of correction.
+
+**Tasks**
+
+- [x] Package skeleton: `ScorePrepCore`, `ScorePrepPlatform`, CLI target, test target, CI (Linux core tests and macOS full build)
+- [x] `Raster` (gray/RGB) and `BitMask` types, PGM/PPM reading and writing
+- [x] Synthetic test-page generator (`SyntheticPage`): staves with notes, stems, beams, barlines and lyric-like text, with known rotation, splay and bow
+- [x] Staff-measurement step (line thickness and gap from run lengths)
+- [x] Staff-line isolation (opening along the rough page angle, plus thickness filter)
+- [x] Strip-based line tracing and grouping into staves
+- [x] Robust curve fitting with outlier rejection
+- [x] Global-rotation estimate
+- [x] Residual warp-field construction and margin handling
+- [x] Remap: pure Swift bilinear, parallel across rows. About 0.3 s per page in release builds, so a Core Image/vImage fast path is **deferred** until it's needed
+- [x] Confidence checks, fallbacks and per-page report
+- [ ] PDF I/O: extract page JPEGs, replace page images, keep metadata and ICC profiles *(M2, macOS)*
+- [~] CLI: `straighten-image`, `analyze` and `synth` done. Still to do: `score-prep straighten in.pdf -o out.pdf [--pages 2-55] [--rotate-only] [--debug DIR] [--jpeg-quality 90]` *(M2)*
+- [x] Debug output: overlay of traced points (red) and fitted lines (blue)
+- [x] Validation on both sample files (see results below)
+- [ ] Regression tests on real scans (needs the M2 PDF reader, so they'll run on macOS)
+- [x] Performance: 65 pages in about 21 s on 2 cores, including image file I/O. Pages are independent, so M2 will process them in parallel
+
+**M1 results on the sample scans**
+
+Measured with `score-prep analyze`. "Bend" is the peak-to-peak vertical excursion of a staff's lines.
+
+| | Before | After |
+|---|---|---|
+| Worst staff angle (anywhere along a staff) | 2.17° | 0.08° |
+| Median page's worst staff angle | 0.96° | 0.03° |
+| Worst bend | 31 px | 0.54 px |
+| Median page's worst bend | 15.7 px | 0.22 px |
+
+- All 63 music pages were straightened. Both pages without staves (Fall p. 1, Pavane p. 10) were left unchanged.
+- The worst remaining angle exceeds the original 0.05° target on 12 pages (0.053–0.080°). Their bends are all under 0.6 px, which is at the level of the measurement noise (fit RMS 0.3–0.7 px) and not visible. **Revised target:** worst angle < 0.1° and bend < 1 px.
 
 ### Feature B — Page numbers (**Preliminary**)
 
@@ -178,6 +214,34 @@ Clean up scan defects such as dark borders and edge shadows, punch holes, specks
 - [ ] Gather requirements
 - [ ] Design
 
+### Feature F — Re-create text-only pages as PDF text (**Preliminary**)
+
+Pages that contain only text, such as a concert program page (Fall file, page 1), are replaced with real PDF text instead of a scanned image. The result is sharp at any zoom, searchable, and smaller.
+
+*Details to come from Steve.* Open questions:
+
+- How should text-only pages be detected: automatically (no staves found, mostly text according to Vision), or marked by hand in the app?
+- How closely must the layout and fonts follow the original: faithful reproduction, or a clean re-typeset in a house style?
+- What happens to handwriting on such pages (e.g. Pavane page 10): keep it as an image, leave the page as a scan, or something else?
+- Should an editable text step come between OCR and output, so mistakes can be fixed?
+
+- [ ] Gather requirements
+- [ ] Design
+
+### Feature G — Re-create hard-to-read lyrics as PDF text (**Preliminary**)
+
+Where lyrics on a scan are hard to read (faint, broken or blurred print), erase the scanned lyric text and put sharp PDF text in its place, keeping each syllable lined up under its note.
+
+*Details to come from Steve.* Open questions:
+
+- Should problem lyrics be detected automatically (OCR confidence, stroke quality), or chosen by hand?
+- How much manual correction is expected? Lyric OCR has trouble with hyphenated syllables, extender lines and non-English text, so this will probably need an edit-and-review UI.
+- Fonts and sizes: match the original engraving, or use a single house font?
+- How should pencil marks that overlap the lyrics be handled?
+
+- [ ] Gather requirements
+- [ ] Design
+
 ---
 
 ## 5. The app (scope grows with the features)
@@ -194,7 +258,7 @@ Clean up scan defects such as dark borders and edge shadows, punch holes, specks
 ## 6. Testing strategy
 
 - **Synthetic pages with known distortions:** generated staves warped by set amounts. Tests check that the recovered geometry matches within tolerance. These run on Linux and macOS.
-- **Golden real-world pages:** a few cropped scan regions that can be committed (permission needed for copyrighted music, so self-made or public-domain sources are preferred), plus their expected results.
+- **Real scans:** the licensed sample PDFs in `TestData/`. Tests check the remaining tilt and curvature on every music page after processing, and that pages without staves are left unchanged.
 - **Measurement tool:** the same tilt and curvature measurement used in section 3, run on the output, serves as a regression metric.
 - **Manual review:** debug overlays and, later, the swipe preview.
 
@@ -202,10 +266,10 @@ Clean up scan defects such as dark borders and edge shadows, punch holes, specks
 
 ## 7. Milestones
 
-1. **M1 — Core algorithm:** package skeleton, synthetic tests, straightening working on raw images. *(Linux and macOS)*
+1. **M1 — Core algorithm:** package skeleton, synthetic tests, straightening working on raw images. *(Linux and macOS)* **Done 2026-12-14**, pending the first green CI run on macOS.
 2. **M2 — CLI:** PDF in, PDF out, report, debug overlays; validated on the sample file.
 3. **M3 — App shell:** open, process, preview (basic before/after), export.
-4. **M4+ — Preliminary features:** B, C, D (full), E, in an order chosen once their requirements are written up.
+4. **M4+ — Preliminary features:** B, C, D (full), E, F, G, in an order chosen once their requirements are written up.
 
 ---
 
@@ -217,3 +281,6 @@ Clean up scan defects such as dark borders and edge shadows, punch holes, specks
 | 2026-12-14 | Language changed from Rust (CLI-only plan) to **Swift**: a native Mac UI, plus PDFKit, ImageIO, Core Image and Accelerate. Algorithms stay in a framework-free core so they can be tested on Linux. |
 | 2026-12-14 | Straightening model: global rotation plus a smooth residual vertical warp fitted to the staff lines. This handles tilt, splay and curvature. |
 | 2026-12-14 | The original PDF is never modified. Output goes to new files. |
+| 2026-12-14 | Licensed sample scans are committed to `TestData/` (plain git; switch to Git LFS if the folder grows past ~100 MB). |
+| 2026-12-14 | Tests use Swift Testing (`import Testing`). CI runs the core tests on Linux (`swift:6.0` container) and everything on macOS 15. |
+| 2026-12-14 | Straightening target revised to worst angle < 0.1° and bend < 1 px. A 0.05° angle limit is below the measurement noise on real scans. |

@@ -355,6 +355,8 @@ Processing results are **not** saved. Straightening is deterministic and fast (~
 - [ ] Steve tries the app on real packets; fix what he finds
 - [x] JPEG quality setting: inspector Export section, saved per project (default 50), undoable; the preview re-encodes at it and shows the page's size before → after
 - First fixes from Steve's use: Core built with -O in Debug (was ~4 s/page), comparison split measured from the image frame (the scroll view extends under the floating sidebar), corner labels, no stale preview while loading
+- [ ] View menu: Zoom In, Zoom Out and Zoom to Fit Page, keeping the toolbar's shortcuts (⌘+, ⌘−, ⌘0). The zoom state lives in `ContentView`, so the menu commands need to reach the front window (e.g. via `FocusedValues`)
+- [ ] View menu: "Show Staff Lines" toggle (the toolbar's "Show the detected staff lines"), with a keyboard shortcut. It has none yet; proposed ⌘L, unless that clashes with something
 - [ ] Later: settings per feature; export folder and tablet versions (Feature C)
 
 ### Distributing to others (later)

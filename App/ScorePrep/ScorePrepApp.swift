@@ -20,6 +20,7 @@ struct ScorePrepApp: App {
         .defaultSize(width: 1280, height: 860)
         .commands {
             InspectorCommands()
+            ViewCommands()
         }
     }
 }

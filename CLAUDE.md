@@ -11,10 +11,11 @@ add results, and log decisions in its "Decisions log" table.
 - **M2 (whole-PDF processing) is done** and merged into `main`:
   `score-prep straighten in.pdf -o out.pdf`. Validated end to end on all 733 pages (the "after"
   numbers are measured on the written PDF). See the plan's M2 section.
-- **M3 (the app) is in progress** on branch `m3-app`. Design and task list: plan.md section 5.
-  The first version builds and opens projects; the user hasn't tried it yet.
-- Features B–G are **Preliminary**. The user will supply requirements, so don't build them
-  until they have.
+- **M3 (the app) is done** and merged into `main`. Design and task list: plan.md section 5.
+- **M4 is Feature D** (full before/after preview), building on M3's swipe comparison. It starts
+  with gathering Steve's requirements; don't build it until he has supplied them.
+- Features B, C, E, F, G are **Preliminary** (M5+). The user will supply requirements, so don't
+  build them until they have.
 
 ## Layout
 

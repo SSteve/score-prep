@@ -35,6 +35,8 @@ struct ContentView: View {
                 .inspectorColumnWidth(min: 260, ideal: 300, max: 420)
         }
         .toolbar { toolbar }
+        .focusedSceneValue(\.comparisonZoom, $zoom)
+        .focusedSceneValue(\.showStaffLines, $showLines)
         .fileImporter(isPresented: $isAddingScans, allowedContentTypes: [.pdf],
                       allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { addScans(urls) }
@@ -126,14 +128,12 @@ struct ContentView: View {
         }
         ToolbarItemGroup(placement: .primaryAction) {
             Toggle("Staff Lines", systemImage: "lines.measurement.horizontal", isOn: $showLines)
-                .help("Show the detected staff lines")
+                .help("Show the detected staff lines (⌘L)")
+            // The keyboard shortcuts for these are on the View menu items (ViewCommands).
             ControlGroup {
-                Button("Zoom Out", systemImage: "minus.magnifyingglass") { zoom = max(zoom / 1.5, ComparisonView.zoomRange.lowerBound) }
-                    .keyboardShortcut("-")
+                Button("Zoom Out", systemImage: "minus.magnifyingglass") { zoom = ComparisonView.zoomedOut(zoom) }
                 Button("Fit Page", systemImage: "arrow.up.left.and.down.right.magnifyingglass") { zoom = 1 }
-                    .keyboardShortcut("0")
-                Button("Zoom In", systemImage: "plus.magnifyingglass") { zoom = min(zoom * 1.5, ComparisonView.zoomRange.upperBound) }
-                    .keyboardShortcut("+")
+                Button("Zoom In", systemImage: "plus.magnifyingglass") { zoom = ComparisonView.zoomedIn(zoom) }
             }
             Button("Export PDF…", systemImage: "square.and.arrow.up") { exportPDF() }
                 .keyboardShortcut("e")

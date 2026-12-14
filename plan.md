@@ -248,7 +248,9 @@ Make two versions from the same processed pages:
 - [ ] Gather requirements
 - [ ] Design
 
-### Feature D — Before/after image diff preview (**Preliminary**)
+### Feature D — Before/after image diff preview (**Preliminary**, milestone M4)
+
+M3 already has a first version: swipe comparison with linked zoom and pan, a staff-line overlay, and a page sidebar with status badges.
 
 In the app, compare a page before and after processing, modelled on the image diff added to GitUp in [PR #748](https://github.com/git-up/GitUp/pull/748). That PR adds a **swipe** comparison: the two images are overlaid and a draggable divider shows the original on one side and the result on the other. Images load in the background, with a spinner, so the UI never stalls.
 
@@ -352,11 +354,11 @@ Processing results are **not** saved. Straightening is deterministic and fast (~
 - [x] Swipe comparison with linked zoom and pan, and a staff-line overlay (Feature D, first version)
 - [x] Inspector with page details, report and per-page straightening mode
 - [x] Export the packet as one PDF (`PDFStraightener.runPacket`: pages from several scans, per-page mode)
-- [ ] Steve tries the app on real packets; fix what he finds
+- [x] Steve tries the app on real packets; fix what he finds (done 2026-12-14: working well)
 - [x] JPEG quality setting: inspector Export section, saved per project (default 50), undoable; the preview re-encodes at it and shows the page's size before → after
 - First fixes from Steve's use: Core built with -O in Debug (was ~4 s/page), comparison split measured from the image frame (the scroll view extends under the floating sidebar), corner labels, no stale preview while loading
-- [ ] View menu: Zoom In, Zoom Out and Zoom to Fit Page, keeping the toolbar's shortcuts (⌘+, ⌘−, ⌘0). The zoom state lives in `ContentView`, so the menu commands need to reach the front window (e.g. via `FocusedValues`)
-- [ ] View menu: "Show Staff Lines" toggle (the toolbar's "Show the detected staff lines"), with a keyboard shortcut. It has none yet; proposed ⌘L, unless that clashes with something
+- [x] View menu: Zoom In, Zoom Out and Zoom to Fit Page (⌘+, ⌘−, ⌘0). `ViewCommands` reaches the front window through focused-scene bindings; the shortcuts moved from the toolbar buttons to the menu items
+- [x] View menu: "Show Staff Lines" toggle (⌘L; no clash in the app)
 - [ ] Later: settings per feature; export folder and tablet versions (Feature C)
 
 ### Distributing to others (later)
@@ -384,8 +386,9 @@ For now the app runs only on Steve's Mac (signed to run locally, no sandbox). Be
 
 1. **M1 — Core algorithm:** package skeleton, synthetic tests, straightening working on raw images. *(Linux and macOS)* **Done 2026-12-14** (CI green on Linux and macOS).
 2. **M2 — CLI:** PDF in, PDF out, report, debug overlays; validated on the sample file. **Done 2026-12-14.**
-3. **M3 — App shell:** packet projects, open, process, preview (basic before/after), export. Design in section 5.
-4. **M4+ — Preliminary features:** B, C, D (full), E, F, G, in an order chosen once their requirements are written up.
+3. **M3 — App shell:** packet projects, open, process, preview (basic before/after), export. Design in section 5. **Done 2026-12-14.**
+4. **M4 — Feature D (full before/after preview):** builds on M3's swipe comparison. Starts by gathering Steve's requirements (section 4, Feature D).
+5. **M5+ — Remaining preliminary features:** B, C, E, F, G, in an order chosen once their requirements are written up.
 
 ---
 
@@ -411,3 +414,4 @@ For now the app runs only on Steve's Mac (signed to run locally, no sandbox). Be
 | 2026-12-14 | Validation no longer needs poppler: it runs `score-prep straighten` and measures the written PDF with `score-prep analyze`. |
 | 2026-12-14 | Default JPEG quality 50 confirmed by Steve. |
 | 2026-12-14 | App design (M3): a document is a **packet** of one or more scanned PDFs, saved as a small `.scoreprep` project (bookmarks to the scans plus per-page decisions); processing results are recomputed, not saved. The app is for Steve's Mac only for now: macOS 27, no sandbox, signed to run locally. Distribution steps are listed in section 5. |
+| 2026-12-14 | M3 done and merged into `main` after Steve tested it on real packets. Feature D (full before/after preview) is **M4**; the other preliminary features follow as M5+. |

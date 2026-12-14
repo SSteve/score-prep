@@ -23,6 +23,10 @@ struct ComparisonView: View {
 
     static let zoomRange = 0.25...8.0
 
+    /// One step of the Zoom In and Zoom Out commands.
+    static func zoomedIn(_ zoom: Double) -> Double { min(zoom * 1.5, zoomRange.upperBound) }
+    static func zoomedOut(_ zoom: Double) -> Double { max(zoom / 1.5, zoomRange.lowerBound) }
+
     var body: some View {
         GeometryReader { geometry in
             let view = geometry.size

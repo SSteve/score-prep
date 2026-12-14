@@ -25,7 +25,7 @@ This file is the project's working plan. Tick a box when its task is done, and a
 
 A Rust core with a Swift UI would work, but it adds a build bridge and a second language with little gain, since Apple's frameworks already cover PDFs, images and fast pixel processing.
 
-**Minimum OS:** macOS 14 (Sonoma), for current SwiftUI features. Revisit if Steve's Mac runs something older.
+**Minimum OS:** the package (core library and CLI) supports macOS 14 and later. The app targets macOS 27, the version on Steve's Mac (see section 5, "Distributing to others").
 
 ### Keep the core portable
 
@@ -307,12 +307,62 @@ Where lyrics on a scan are hard to read (faint, broken or blurred print), erase 
 
 ## 5. The app (scope grows with the features)
 
-- [ ] SwiftUI document-based app: open a PDF, show the page list with per-page results, run the pipeline, export
-- [ ] Settings per run (pages, rotate-only, JPEG quality); later per-feature options
-- [ ] Processing runs in the background with progress shown, and can be cancelled
-- [ ] Before/after preview (Feature D)
-- [ ] Export the folder and tablet versions (Feature C)
-- [ ] Signing and notarisation for distribution
+### Design (M3, agreed 2026-12-14)
+
+**Who and where:** Steve, on his own Mac. Target the current macOS (27) and Xcode, so the app can use the new SwiftUI `Document` API and the current system look. No sandbox, signed to run locally. See "Distributing to others" below for what changes if other volunteers need it.
+
+**Document = a packet project.** A project collects one or more scanned PDFs into one **packet** (e.g. "Fall 2023 part 1" + "part 2"). Page numbers (B) and folder blanks (C) apply to the whole packet. The project is saved as a small package, `Name.scoreprep`, containing `project.json`:
+
+- **Sources:** each scanned PDF, as a file bookmark plus its last known path, size and page count. Scans are never copied or modified; if one moves, the bookmark finds it, and if it's gone the app asks for it.
+- **Pages:** the packet's page order, each entry pointing at (source, page number), with per-page settings. M3 has one: straightening = automatic / rotate only / off. Later features add theirs here (piece starts for C, page-number overrides for B, text edits for F/G).
+- **Settings:** JPEG quality (default 50).
+
+Processing results are **not** saved. Straightening is deterministic and fast (~12 s for 178 pages on 8 cores), so the app re-analyses pages when a project opens and re-runs the pipeline on export. This keeps project files small. A disk cache can be added if this becomes slow.
+
+**Window layout** (one window per project):
+
+```
+┌────────────┬───────────────────────────────────────┬──────────────┐
+│ Pages      │  Before │ After   (swipe divider)     │ Inspector    │
+│ ▸ Part 1   │                                       │ Source, page │
+│   [thumb] 1│      page preview, zoom + pan         │ Image: dpi…  │
+│   [thumb] 2│      linked on both sides             │ Straightening│
+│ ▸ Part 2   │                                       │  mode picker │
+│   [thumb] 3│      optional staff-line overlay      │  tilt, warp, │
+│   …        │                                       │  after angle │
+└────────────┴───────────────────────────────────────┴──────────────┘
+ toolbar: Add Scans…  ·  progress  ·  Overlay  ·  Export PDF…
+```
+
+- **Sidebar:** packet pages in order, grouped by source file, with thumbnails, packet page numbers and a status badge (waiting, straightened, rotated only, unchanged, unsupported, failed). Multiple selection; remove pages from the packet; reorder source files.
+- **Detail:** the selected page as a swipe comparison (Feature D, first version): original on the left of a draggable divider, straightened on the right, with zoom and pan shared by both sides. A toggle draws the detected staff lines.
+- **Inspector:** source file and page, image details (size, dpi, JPEG/1-bit), the straightening report (tilt, warp, staves, measured angle and bend after), and the per-page straightening mode.
+- **Processing** starts automatically when scans are added or a project opens; progress shows in the toolbar and can be cancelled. Changing a page's mode re-processes just that page.
+- **Export PDF…** writes the whole packet as one PDF using the M2 pipeline (later: folder and tablet versions, Feature C).
+
+**Code layout:** `App/ScorePrep.xcodeproj` with the app in `App/ScorePrep/`, using the package's `ScorePrepCore` and `ScorePrepPlatform` libraries. The PDF writer is generalised so a packet can draw pages from several source PDFs.
+
+### Tasks
+
+- [ ] Xcode project and app target using the package libraries (macOS 27, Swift 6)
+- [ ] Project document (`.scoreprep` package, `project.json`), with undo for every change (needed for autosave)
+- [ ] Add scans to a packet (file picker and drag and drop); missing or moved scans are found via bookmarks or re-located
+- [ ] Sidebar page list: thumbnails, grouping by source, status badges, remove pages, reorder sources
+- [ ] Background processing with progress and cancel; per-page re-processing when its mode changes
+- [ ] Swipe comparison with linked zoom and pan, and a staff-line overlay (Feature D, first version)
+- [ ] Inspector with page details, report and per-page straightening mode
+- [ ] Export the packet as one PDF
+- [ ] Later: settings per feature; export folder and tablet versions (Feature C)
+
+### Distributing to others (later)
+
+For now the app runs only on Steve's Mac (signed to run locally, no sandbox). Before other volunteers can install it:
+
+1. **Apple Developer Program** membership ($99/year) for a Developer ID certificate.
+2. **Sign with Developer ID and notarise** (`xcodebuild archive`, then `notarytool submit --wait` and `stapler staple`), and distribute as a `.dmg` or `.zip`. Without notarisation, Gatekeeper blocks the app.
+3. **Minimum macOS:** the app uses macOS 27 APIs (the new `Document` protocol). If volunteers have older Macs, the document layer would need to move to `ReferenceFileDocument` (macOS 14+) and newer SwiftUI features would need fallbacks. Decide once we know which macOS versions they run.
+4. **Mac App Store** (optional; Developer ID is simpler): needs the App Sandbox, so scans must be referenced with security-scoped bookmarks, plus App Review.
+5. Add an app icon, version numbering and a short user guide.
 
 ---
 
@@ -329,7 +379,7 @@ Where lyrics on a scan are hard to read (faint, broken or blurred print), erase 
 
 1. **M1 — Core algorithm:** package skeleton, synthetic tests, straightening working on raw images. *(Linux and macOS)* **Done 2026-12-14** (CI green on Linux and macOS).
 2. **M2 — CLI:** PDF in, PDF out, report, debug overlays; validated on the sample file. **Done 2026-12-14.**
-3. **M3 — App shell:** open, process, preview (basic before/after), export.
+3. **M3 — App shell:** packet projects, open, process, preview (basic before/after), export. Design in section 5.
 4. **M4+ — Preliminary features:** B, C, D (full), E, F, G, in an order chosen once their requirements are written up.
 
 ---
@@ -352,3 +402,5 @@ Where lyrics on a scan are hard to read (faint, broken or blurred print), erase 
 | 2026-12-14 | M2 writes PDFs with a Quartz PDF context: JPEG data passes through unchanged, so unchanged pages are byte-identical and straightened pages are compressed once. Pages that aren't a single image are copied unchanged instead of re-rendered. |
 | 2026-12-14 | Default JPEG quality is 50 on ImageIO's scale (≈ libjpeg 79): about +50% for JPEG pages and no visible loss. 90 (≈ libjpeg 95) nearly tripled file sizes. Steve may want a different trade-off. |
 | 2026-12-14 | Validation no longer needs poppler: it runs `score-prep straighten` and measures the written PDF with `score-prep analyze`. |
+| 2026-12-14 | Default JPEG quality 50 confirmed by Steve. |
+| 2026-12-14 | App design (M3): a document is a **packet** of one or more scanned PDFs, saved as a small `.scoreprep` project (bookmarks to the scans plus per-page decisions); processing results are recomputed, not saved. The app is for Steve's Mac only for now: macOS 27, no sandbox, signed to run locally. Distribution steps are listed in section 5. |

@@ -1,0 +1,19 @@
+// Code signing for the app.
+//
+// By default the app is signed ad hoc, which runs only on this Mac. macOS then treats every
+// rebuild as a new app and asks again for access to Documents and other folders.
+//
+// To sign with your Apple Development certificate instead (permissions are then remembered),
+// create App/Signing.local.xcconfig, which is not committed, containing:
+//
+//     DEVELOPMENT_TEAM = <your team ID>
+//     CODE_SIGN_IDENTITY = Apple Development
+//     CODE_SIGN_STYLE = Automatic
+//
+// If the keychain holds more than one Apple Development certificate, name the one to use by its
+// SHA-1 fingerprint (from `security find-identity -p codesigning -v`) with CODE_SIGN_STYLE = Manual.
+
+CODE_SIGN_IDENTITY = -
+CODE_SIGN_STYLE = Automatic
+
+#include? "Signing.local.xcconfig"

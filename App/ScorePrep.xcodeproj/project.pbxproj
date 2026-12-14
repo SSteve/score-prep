@@ -13,6 +13,7 @@
 
 /* Begin PBXFileReference section */
 		A1000000000000000000F001 /* ScorePrep.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ScorePrep.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A1000000000000000000F002 /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -53,6 +54,7 @@
 			isa = PBXGroup;
 			children = (
 				A1000000000000000000C003 /* ScorePrep */,
+				A1000000000000000000F002 /* Signing.xcconfig */,
 				A1000000000000000000C002 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -193,9 +195,8 @@
 		};
 		A1000000000000000000G003 /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = A1000000000000000000F002 /* Signing.xcconfig */;
 			buildSettings = {
-				CODE_SIGN_IDENTITY = "-";
-				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_APP_SANDBOX = NO;
@@ -222,9 +223,8 @@
 		};
 		A1000000000000000000G004 /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = A1000000000000000000F002 /* Signing.xcconfig */;
 			buildSettings = {
-				CODE_SIGN_IDENTITY = "-";
-				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_APP_SANDBOX = NO;

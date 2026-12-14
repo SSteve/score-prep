@@ -56,7 +56,7 @@ add results, and log decisions in its "Decisions log" table.
 
 ```sh
 swift build -c release
-swift test            # ~1 min in debug; the synthetic-page tests dominate
+swift test            # a few seconds (ScorePrepCore is built with -O even in debug)
 # The app:
 xcodebuild -project App/ScorePrep.xcodeproj -scheme ScorePrep -derivedDataPath /tmp/scoreprep-dd build
 ```

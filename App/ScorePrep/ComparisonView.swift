@@ -12,7 +12,10 @@ struct ComparisonView: View {
 
     /// Divider position as a fraction of the view's width.
     @State private var divider = 0.5
-    @State private var scrollOffset = CGPoint.zero
+    /// The image's left edge in the comparison view, measured rather than computed from the
+    /// scroll offset: the scroll view extends under the floating sidebar, so its offset includes
+    /// insets that aren't visible here.
+    @State private var imageMinX: CGFloat = 0
     @GestureState private var pinch = 1.0
 
     static let zoomRange = 0.25...8.0
@@ -24,10 +27,8 @@ struct ComparisonView: View {
             let fit = min(view.width / pixels.width, view.height / pixels.height)
             let scale = fit * min(max(zoom * pinch, Self.zoomRange.lowerBound), Self.zoomRange.upperBound)
             let content = CGSize(width: pixels.width * scale, height: pixels.height * scale)
-            // Where the image starts inside the scroll view (it's centred when smaller), and the
-            // divider's position in image coordinates.
-            let imageX = max(0, (view.width - content.width) / 2)
-            let split = min(max(0, scrollOffset.x + divider * view.width - imageX), content.width)
+            // The divider's position in image coordinates.
+            let split = min(max(0, divider * view.width - imageMinX), content.width)
 
             ZStack(alignment: .topLeading) {
                 ScrollView([.horizontal, .vertical]) {
@@ -43,10 +44,10 @@ struct ComparisonView: View {
                         }
                     }
                     .frame(width: content.width, height: content.height)
+                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("comparison")).minX } action: {
+                        imageMinX = $0
+                    }
                     .frame(minWidth: view.width, minHeight: view.height)
-                }
-                .onScrollGeometryChange(for: CGPoint.self) { $0.contentOffset } action: { _, offset in
-                    scrollOffset = offset
                 }
                 .gesture(
                     MagnifyGesture()

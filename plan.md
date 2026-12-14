@@ -34,7 +34,7 @@ The image-analysis algorithms (staff detection, line fitting, building the warp 
 - The algorithms can be built and unit-tested on Linux (`swift test`), so development can also happen away from a Mac.
 - PDFKit, ImageIO, Core Image and Accelerate are used only in thin layers at the edges: PDF input/output, JPEG decoding/encoding, and fast paths for heavy operations. Those layers can be swapped out without touching the algorithms.
 
-Builds of the full app happen on a Mac, both locally and on GitHub Actions macOS runners.
+Builds of the full app, and the macOS-only tests, run locally on a Mac. CI on GitHub Actions runs only the Linux core tests.
 
 **Developing on Linux:** the Swift 6.0 toolchain (e.g. the `swift:6.0` Docker image) builds the package and runs the core tests. On Linux, the CLI reads and writes only PGM/PPM images. Page images can be pulled out of a PDF for testing with `pdfimages -j` and converted to PPM.
 
@@ -321,4 +321,5 @@ Where lyrics on a scan are hard to read (faint, broken or blurred print), erase 
 | 2026-12-14 | Straightening target revised to worst angle < 0.1° and bend < 1 px. A 0.05° angle limit is below the measurement noise on real scans. |
 | 2026-12-14 | Seven more licensed scans added (TestData is now ~183 MB, past the ~100 MB point set for Git LFS). Moving TestData to Git LFS rewrites history, so it was left to Steve (done; see below). |
 | 2026-12-14 | M1 merged into `main`. `TestData/` moved to **Git LFS** with history rewritten (`git lfs migrate import`), so the PDFs are in LFS in every commit. GitHub Free includes 10 GiB of LFS storage and 10 GiB/month of bandwidth; CI doesn't fetch LFS files. |
+| 2026-12-14 | macOS job dropped from CI: GitHub's macOS runners had capacity problems (a job waited 15 min and was never started). CI runs the Linux core tests; macOS builds and tests run locally. |
 | 2026-12-14 | Straightening uses a refinement pass by default, with both corrections combined into one resample. Staff lines are snapped to whole pixel rows so faint lines don't fade. |

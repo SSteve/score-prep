@@ -47,7 +47,9 @@ swift build -c release
 swift test            # ~1 min in debug; the synthetic-page tests dominate
 ```
 
-CI (`.github/workflows/ci.yml`) runs the core tests on Linux (`swift:6.0`) and everything on macOS 15.
+CI (`.github/workflows/ci.yml`) runs the core tests on Linux (`swift:6.0`) only. There is no macOS
+job (GitHub's macOS runners were often unavailable), so run `swift test` locally on the Mac before
+pushing, especially after changing `ScorePrepPlatform`, the CLI, or anything macOS-only.
 
 ## Validating on the real scans
 

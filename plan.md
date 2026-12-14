@@ -328,7 +328,7 @@ Where lyrics on a scan are hard to read (faint, broken or blurred print), erase 
 ## 7. Milestones
 
 1. **M1 — Core algorithm:** package skeleton, synthetic tests, straightening working on raw images. *(Linux and macOS)* **Done 2026-12-14** (CI green on Linux and macOS).
-2. **M2 — CLI:** PDF in, PDF out, report, debug overlays; validated on the sample file. **Done 2026-12-14** (branch `m2-pdf-io`).
+2. **M2 — CLI:** PDF in, PDF out, report, debug overlays; validated on the sample file. **Done 2026-12-14.**
 3. **M3 — App shell:** open, process, preview (basic before/after), export.
 4. **M4+ — Preliminary features:** B, C, D (full), E, F, G, in an order chosen once their requirements are written up.
 

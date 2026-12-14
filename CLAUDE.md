@@ -8,7 +8,7 @@ add results, and log decisions in its "Decisions log" table.
 
 - **M1 (core straightening algorithm) is done** and merged into `main`. Ask the user before
   merging, pushing or opening PRs.
-- **M2 (whole-PDF processing) is done** on branch `m2-pdf-io`, not merged yet:
+- **M2 (whole-PDF processing) is done** and merged into `main`:
   `score-prep straighten in.pdf -o out.pdf`. Validated end to end on all 733 pages (the "after"
   numbers are measured on the written PDF). See the plan's M2 section.
 - **Next: M3** (app shell), once the user has looked at M2's output.

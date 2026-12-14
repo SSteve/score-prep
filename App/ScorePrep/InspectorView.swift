@@ -15,6 +15,8 @@ struct InspectorView: View {
     /// The slider's value while it's being dragged; committed (one undo step) when released.
     @State private var draftQuality: Double?
 
+    static let qualityRange = 10...100
+
     var body: some View {
         let selected = project.pages.enumerated().filter { selection.contains($0.element.id) }
         Form {
@@ -82,12 +84,17 @@ struct InspectorView: View {
     private func exportSection(showPage: Bool) -> some View {
         let quality = draftQuality ?? Double(project.jpegQuality)
         return Section {
-            LabeledContent {
-                Text("\(Int(quality))").monospacedDigit()
-            } label: {
-                Text("JPEG quality")
-            }
-            Slider(value: Binding(get: { quality }, set: { draftQuality = $0 }), in: 10...100, step: 5) {
+            // Typed values are applied on Return or when the field loses focus.
+            TextField("JPEG quality", value: Binding(
+                get: { Int(quality) },
+                set: { value in
+                    let clamped = min(max(value, Self.qualityRange.lowerBound), Self.qualityRange.upperBound)
+                    if clamped != project.jpegQuality { onSetJPEGQuality(clamped) }
+                }
+            ), format: .number)
+            .multilineTextAlignment(.trailing)
+            .monospacedDigit()
+            Slider(value: Binding(get: { quality }, set: { draftQuality = $0 }), in: Double(Self.qualityRange.lowerBound)...Double(Self.qualityRange.upperBound), step: 5) {
                 Text("JPEG quality")
             } minimumValueLabel: {
                 Text("Smaller")

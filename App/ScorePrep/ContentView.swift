@@ -19,6 +19,7 @@ struct ContentView: View {
     @State private var isAddingScans = false
     @State private var locating: SourceFile?
     @State private var message: String?
+    @State private var window: NSWindow?
 
     var body: some View {
         NavigationSplitView {
@@ -42,6 +43,10 @@ struct ContentView: View {
             let pdfs = urls.filter { $0.pathExtension.lowercased() == "pdf" }
             addScans(pdfs)
             return !pdfs.isEmpty
+        }
+        .background { WindowAccessor { window = $0 } }
+        .onChange(of: window) { _, window in
+            if let window { ProjectWindows.shared.opened(document, in: window) }
         }
         .task { refresh() }
         .onChange(of: document.project) { refresh() }

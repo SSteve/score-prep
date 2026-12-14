@@ -71,9 +71,17 @@ final class ProjectDocument: Document {
     static let readableContentTypes: [UTType] = [.scorePrepProject]
 
     var project: ProjectFile
+    /// Where the document is saved; its file URL is nil until it has been.
+    @ObservationIgnored let configuration: URLDocumentConfiguration?
 
-    init() {
+    init(configuration: URLDocumentConfiguration? = nil) {
         project = ProjectFile()
+        self.configuration = configuration
+    }
+
+    /// A new project that hasn't been saved or changed.
+    var isPristine: Bool {
+        configuration?.fileURL == nil && project == ProjectFile()
     }
 
     /// Applies `body` to the project as one undoable action named `actionName`.

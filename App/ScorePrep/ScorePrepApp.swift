@@ -14,8 +14,8 @@ struct ScorePrepApp: App {
     var body: some Scene {
         DocumentGroup { document in
             ContentView(document: document)
-        } makeDocument: { _, _ in
-            ProjectDocument()
+        } makeDocument: { configuration, _ in
+            ProjectDocument(configuration: configuration)
         }
         .defaultSize(width: 1280, height: 860)
         .commands {

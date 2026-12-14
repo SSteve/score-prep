@@ -41,6 +41,11 @@ add results, and log decisions in its "Decisions log" table.
   A project (`.scoreprep` package with `project.json`) is a packet of pages from one or more
   scans, referenced by bookmark; analysis results are recomputed, not saved. Every document
   change goes through `ProjectDocument.change(_:undoManager:_:)` (undo is what drives autosave).
+  Signing: `App/Signing.xcconfig` (ad hoc by default) includes the gitignored
+  `App/Signing.local.xcconfig` with Steve's team, so folder permissions survive rebuilds. Never commit
+  the team ID (the repo is public). Mouse wheel zoom and middle-button pan are in `PointerInput`
+  (an `NSEvent` monitor); panning moves the `NSScrollView` directly because setting SwiftUI's
+  `ScrollPosition` on every drag event lagged and jumped.
 - `Scripts/validate_scans.py` — runs `straighten` on every PDF in `TestData/`, measures the output
   PDFs with `analyze`, and writes `Validation/results.csv` and `Validation/summary.md`.
 - `Tests/ScorePrepCoreTests` — Swift Testing (`import Testing`), on synthetic pages.

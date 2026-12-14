@@ -30,7 +30,7 @@ struct ContentView: View {
         }
         .inspector(isPresented: $showInspector) {
             InspectorView(project: document.project, selection: selection, session: session,
-                          preview: previews.preview, onSetMode: setMode)
+                          preview: previews.preview, onSetMode: setMode, onSetJPEGQuality: setJPEGQuality)
                 .inspectorColumnWidth(min: 260, ideal: 300, max: 420)
         }
         .toolbar { toolbar }
@@ -205,6 +205,12 @@ struct ContentView: View {
             for i in project.pages.indices where ids.contains(project.pages[i].id) {
                 project.pages[i].mode = mode
             }
+        }
+    }
+
+    private func setJPEGQuality(_ quality: Int) {
+        document.change("Change JPEG Quality", undoManager: undoManager) { project in
+            project.jpegQuality = quality
         }
     }
 

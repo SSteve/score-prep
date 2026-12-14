@@ -353,7 +353,8 @@ Processing results are **not** saved. Straightening is deterministic and fast (~
 - [x] Inspector with page details, report and per-page straightening mode
 - [x] Export the packet as one PDF (`PDFStraightener.runPacket`: pages from several scans, per-page mode)
 - [ ] Steve tries the app on real packets; fix what he finds
-- [ ] Drag to reorder individual pages; JPEG quality setting in the app
+- [x] JPEG quality setting: inspector Export section, saved per project (default 50), undoable; the preview re-encodes at it and shows the page's size before → after
+- First fixes from Steve's use: Core built with -O in Debug (was ~4 s/page), comparison split measured from the image frame (the scroll view extends under the floating sidebar), corner labels, no stale preview while loading
 - [ ] Later: settings per feature; export folder and tablet versions (Feature C)
 
 ### Distributing to others (later)
@@ -403,6 +404,8 @@ For now the app runs only on Steve's Mac (signed to run locally, no sandbox). Be
 | 2026-12-14 | Straightening uses a refinement pass by default, with both corrections combined into one resample. Staff lines are snapped to whole pixel rows so faint lines don't fade. |
 | 2026-12-14 | M2 writes PDFs with a Quartz PDF context: JPEG data passes through unchanged, so unchanged pages are byte-identical and straightened pages are compressed once. Pages that aren't a single image are copied unchanged instead of re-rendered. |
 | 2026-12-14 | Default JPEG quality is 50 on ImageIO's scale (≈ libjpeg 79): about +50% for JPEG pages and no visible loss. 90 (≈ libjpeg 95) nearly tripled file sizes. Steve may want a different trade-off. |
+| 2026-12-14 | Dragging individual pages to reorder is dropped for now: Steve rarely needs it. Reordering whole scans (context menu) stays. |
+| 2026-12-14 | JPEG quality is a per-project setting in the inspector, not an app preference: it is saved with the packet so re-exporting gives the same file. |
 | 2026-12-14 | Validation no longer needs poppler: it runs `score-prep straighten` and measures the written PDF with `score-prep analyze`. |
 | 2026-12-14 | Default JPEG quality 50 confirmed by Steve. |
 | 2026-12-14 | App design (M3): a document is a **packet** of one or more scanned PDFs, saved as a small `.scoreprep` project (bookmarks to the scans plus per-page decisions); processing results are recomputed, not saved. The app is for Steve's Mac only for now: macOS 27, no sandbox, signed to run locally. Distribution steps are listed in section 5. |

@@ -10,6 +10,10 @@ struct InspectorView: View {
     /// The preview of the selected page, if it's loaded.
     let preview: PagePreview?
     var onSetMode: (Set<UUID>, StraightenMode) -> Void
+    var onSetJPEGQuality: (Int) -> Void
+
+    /// The slider's value while it's being dragged; committed (one undo step) when released.
+    @State private var draftQuality: Double?
 
     var body: some View {
         let selected = project.pages.enumerated().filter { selection.contains($0.element.id) }
@@ -25,6 +29,7 @@ struct InspectorView: View {
                 Text("Select a page to see its details.")
                     .foregroundStyle(.secondary)
             }
+            exportSection(showPage: selected.count == 1)
         }
         .formStyle(.grouped)
     }
@@ -72,6 +77,42 @@ struct InspectorView: View {
                 Text("Target after straightening: under 0.1° and 1 px.")
             }
         }
+    }
+
+    private func exportSection(showPage: Bool) -> some View {
+        let quality = draftQuality ?? Double(project.jpegQuality)
+        return Section {
+            LabeledContent {
+                Text("\(Int(quality))").monospacedDigit()
+            } label: {
+                Text("JPEG quality")
+            }
+            Slider(value: Binding(get: { quality }, set: { draftQuality = $0 }), in: 10...100, step: 5) {
+                Text("JPEG quality")
+            } minimumValueLabel: {
+                Text("Smaller")
+            } maximumValueLabel: {
+                Text("Better")
+            } onEditingChanged: { editing in
+                guard !editing, let draft = draftQuality else { return }
+                draftQuality = nil
+                if Int(draft) != project.jpegQuality { onSetJPEGQuality(Int(draft)) }
+            }
+            .labelsHidden()
+            if showPage, let preview, preview.isJPEG {
+                LabeledContent("This page", value: pageSize(preview))
+            }
+        } header: {
+            Text("Export")
+        } footer: {
+            Text("For straightened colour and greyscale pages in this packet. Black-and-white pages are lossless, and unchanged pages are copied as they are. 50 looks the same as the scan.")
+        }
+    }
+
+    private func pageSize(_ preview: PagePreview) -> String {
+        let kb = { (bytes: Int) in "\(Int((Double(bytes) / 1024).rounded())) KB" }
+        guard let after = preview.afterBytes else { return "\(kb(preview.beforeBytes)), unchanged" }
+        return "\(kb(preview.beforeBytes)) → \(kb(after))"
     }
 
     private func measurementRow(_ label: String, _ m: PageMeasurement) -> some View {

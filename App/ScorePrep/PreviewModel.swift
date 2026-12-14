@@ -15,6 +15,10 @@ nonisolated struct PagePreview: Sendable {
     /// Staff angle and bend measured on the straightened page.
     var afterMeasurement: PageMeasurement?
     var report: PageReport?
+    /// Bytes of the page image in the scan, and as it will be exported (nil if not re-encoded).
+    var beforeBytes: Int
+    var afterBytes: Int?
+    var isJPEG: Bool
 }
 
 /// Loads previews for the selected page in the background and keeps a few recent ones.
@@ -103,7 +107,8 @@ final class PreviewModel {
         let raster = try PageImageCodec.decode(image)
         var preview = PagePreview(before: before, after: nil,
                                   pixelSize: CGSize(width: image.width, height: image.height),
-                                  beforeFits: [], afterFits: [], afterMeasurement: nil, report: nil)
+                                  beforeFits: [], afterFits: [], afterMeasurement: nil, report: nil,
+                                  beforeBytes: image.data.count, afterBytes: nil, isJPEG: image.encoding == .jpeg)
         guard key.mode != .off else {
             preview.beforeFits = PageAnalyzer.analyze(raster).fits
             return preview
@@ -121,6 +126,7 @@ final class PreviewModel {
         try Task.checkCancellation()
         let encoded = try PageImageCodec.encode(result.image, like: image, jpegQuality: Double(key.jpegQuality) / 100)
         preview.after = encoded.cgImage()
+        preview.afterBytes = encoded.byteCount
         let after = PageAnalyzer.analyze(result.image)
         preview.afterFits = after.fits
         preview.afterMeasurement = PageMeasurement(after)

@@ -15,6 +15,10 @@ struct InspectorView: View {
     /// The slider's value while it's being dragged; committed (one undo step) when released.
     @State private var draftQuality: Double?
 
+    /// The JPEG quality field's text while it's being edited.
+    @State private var qualityText = ""
+    @FocusState private var isEditingQuality: Bool
+
     static let qualityRange = 10...100
 
     var body: some View {
@@ -84,16 +88,18 @@ struct InspectorView: View {
     private func exportSection(showPage: Bool) -> some View {
         let quality = draftQuality ?? Double(project.jpegQuality)
         return Section {
-            // Typed values are applied on Return or when the field loses focus.
-            TextField("JPEG quality", value: Binding(
-                get: { Int(quality) },
-                set: { value in
-                    let clamped = min(max(value, Self.qualityRange.lowerBound), Self.qualityRange.upperBound)
-                    if clamped != project.jpegQuality { onSetJPEGQuality(clamped) }
-                }
-            ), format: .number)
+            // Typed text is applied on Return or when the field loses focus, not per keystroke.
+            TextField("JPEG quality", text: Binding(
+                get: { isEditingQuality ? qualityText : "\(Int(quality))" },
+                set: { qualityText = $0 }
+            ))
             .multilineTextAlignment(.trailing)
             .monospacedDigit()
+            .focused($isEditingQuality)
+            .onSubmit(commitQualityText)
+            .onChange(of: isEditingQuality) { _, editing in
+                if editing { qualityText = "\(project.jpegQuality)" } else { commitQualityText() }
+            }
             Slider(value: Binding(get: { quality }, set: { draftQuality = $0 }), in: Double(Self.qualityRange.lowerBound)...Double(Self.qualityRange.upperBound), step: 5) {
                 Text("JPEG quality")
             } minimumValueLabel: {
@@ -114,6 +120,18 @@ struct InspectorView: View {
         } footer: {
             Text("For straightened colour and greyscale pages in this packet. Black-and-white pages are lossless, and unchanged pages are copied as they are. 50 looks the same as the scan.")
         }
+    }
+
+    /// Applies the typed quality, limited to the allowed range; anything that isn't a number
+    /// puts the current value back.
+    private func commitQualityText() {
+        guard let value = Int(qualityText.trimmingCharacters(in: .whitespaces)) else {
+            qualityText = "\(project.jpegQuality)"
+            return
+        }
+        let clamped = min(max(value, Self.qualityRange.lowerBound), Self.qualityRange.upperBound)
+        qualityText = "\(clamped)"
+        if clamped != project.jpegQuality { onSetJPEGQuality(clamped) }
     }
 
     private func pageSize(_ preview: PagePreview) -> String {

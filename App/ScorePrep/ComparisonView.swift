@@ -19,6 +19,7 @@ struct ComparisonView: View {
     @State private var position = ScrollPosition()
     @State private var scroll = ScrollState()
     @GestureState private var pinch = 1.0
+    @Environment(\.self) private var environment
 
     static let zoomRange = 0.25...8.0
 
@@ -164,11 +165,26 @@ struct ComparisonView: View {
     }
 
     private func label(_ text: LocalizedStringKey) -> some View {
-        Text(text)
+        // The highlight colour from System Settings › Appearance, made opaque so the contrast
+        // below holds whatever is underneath.
+        let background = Color(nsColor: .selectedTextBackgroundColor).resolve(in: environment)
+        let fill = Color.Resolved(red: background.red, green: background.green, blue: background.blue)
+        return Text(text)
             .font(.caption.weight(.medium))
+            .foregroundStyle(Self.textColor(on: fill))
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
-            .background(.regularMaterial, in: Capsule())
+            .background(Color(fill), in: Capsule())
+    }
+
+    /// Black or white, whichever contrasts more with `background` (WCAG 2 contrast ratio). The
+    /// better of the two is always at least 4.58:1, so the label meets WCAG AA for any colour.
+    static func textColor(on background: Color.Resolved) -> Color {
+        let luminance = 0.2126 * Double(background.linearRed) + 0.7152 * Double(background.linearGreen)
+            + 0.0722 * Double(background.linearBlue)
+        let withBlack = (luminance + 0.05) / 0.05
+        let withWhite = 1.05 / (luminance + 0.05)
+        return withBlack >= withWhite ? .black : .white
     }
 }
 

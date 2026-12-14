@@ -69,7 +69,7 @@ directly on macOS.
 
 ## Conventions
 
-- The user (Steve) runs a church choir, works on a Mac with Xcode, and writes the
+- The user (Steve) is in charge of communications for a community choir, works on a Mac with Xcode, and writes the
   requirements. Ask before decisions that are hard to undo.
 - Never modify input PDFs. Always write new files.
 - Swift 6 language mode with strict concurrency. Use `UncheckedSendable` only for raw buffers

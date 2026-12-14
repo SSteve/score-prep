@@ -131,11 +131,34 @@ import UniformTypeIdentifiers
         var settings = PDFStraightenSettings()
         settings.pages = [3]
         let result = try await PDFStraightener.run(input: input, output: output, settings: settings)
-        #expect(result.pages.map(\.status) == [.notSelected, .notSelected, .straightened, .unsupported])
+        #expect(result.pages.map(\.status) == [.skipped, .skipped, .straightened, .unsupported])
         guard case .image(let a) = try ScanPDF(url: input).content(ofPage: 1),
               case .image(let b) = try ScanPDF(url: output).content(ofPage: 1)
         else { Issue.record("page 1 missing"); return }
         #expect(a.data == b.data)
+    }
+
+    @Test func buildsPacketFromSeveralSources() async throws {
+        let dir = try Self.temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let a = dir.appendingPathComponent("a.pdf"), b = dir.appendingPathComponent("b.pdf")
+        let output = dir.appendingPathComponent("packet.pdf")
+        try Self.makeFixture(at: a)
+        try Self.makeFixture(at: b)
+        let pages = [PacketPage(source: 1, page: 3), PacketPage(source: 0, page: 1, mode: .off),
+                     PacketPage(source: 0, page: 1, mode: .rotateOnly)]
+        let result = try await PDFStraightener.runPacket(sources: [a, b], pages: pages, output: output)
+        #expect(result.pages.map(\.status) == [.straightened, .skipped, .rotatedOnly])
+        #expect(result.pages.map(\.sourcePage) == [3, 1, 1])
+        #expect(result.pages.map(\.source) == [1, 0, 0])
+
+        let packet = try ScanPDF(url: output), source = try ScanPDF(url: a)
+        #expect(packet.pageCount == 3)
+        guard case .image(let first) = packet.content(ofPage: 1), case .image(let second) = packet.content(ofPage: 2),
+              case .image(let original) = source.content(ofPage: 1)
+        else { Issue.record("packet pages are not images"); return }
+        #expect(first.bitsPerComponent == 1)
+        #expect(second.data == original.data, "a page with straightening off is copied unchanged")
     }
 
     @Test func refusesToOverwriteInput() async throws {

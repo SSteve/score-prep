@@ -80,7 +80,7 @@ struct Straighten: AsyncParsableCommand {
         let count = { (s: PDFPageStatus) in result.pages.filter { $0.status == s }.count }
         var parts = ["\(count(.straightened)) straightened"]
         for (status, label) in [(PDFPageStatus.rotatedOnly, "rotated only"), (.unchanged, "unchanged"),
-                                (.notSelected, "not selected"), (.unsupported, "unsupported"), (.failed, "failed")]
+                                (.skipped, "skipped"), (.unsupported, "unsupported"), (.failed, "failed")]
         where count(status) > 0 {
             parts.append("\(count(status)) \(label)")
         }

@@ -1,0 +1,127 @@
+import CoreGraphics
+import Foundation
+import Observation
+import ScorePrepCore
+import ScorePrepPlatform
+
+/// The before/after images of one page, with the staff lines detected on each.
+nonisolated struct PagePreview: Sendable {
+    var before: CGImage
+    /// The page as it will be exported (re-encoded); nil if straightening is off.
+    var after: CGImage?
+    var pixelSize: CGSize
+    var beforeFits: [StaffFit]
+    var afterFits: [StaffFit]
+    /// Staff angle and bend measured on the straightened page.
+    var afterMeasurement: PageMeasurement?
+    var report: PageReport?
+}
+
+/// Loads previews for the selected page in the background and keeps a few recent ones.
+@Observable
+final class PreviewModel {
+    nonisolated struct Key: Hashable, Sendable {
+        var url: URL
+        var page: Int
+        var mode: StraightenMode
+        var jpegQuality: Int
+    }
+
+    private(set) var preview: PagePreview?
+    private(set) var isLoading = false
+    private(set) var error: String?
+    private(set) var key: Key?
+
+    private var cache: [Key: PagePreview] = [:]
+    private var recent: [Key] = []
+    private var task: Task<Void, Never>?
+    private let cacheSize = 6
+
+    /// Shows the preview for `key`, or nothing if nil.
+    func show(_ key: Key?) {
+        guard key != self.key else { return }
+        self.key = key
+        task?.cancel()
+        error = nil
+        guard let key else {
+            preview = nil
+            isLoading = false
+            return
+        }
+        if let cached = cache[key] {
+            preview = cached
+            isLoading = false
+            touch(key)
+            return
+        }
+        isLoading = true
+        task = Task {
+            do {
+                let result = try await Self.make(key)
+                guard !Task.isCancelled, self.key == key else { return }
+                cache[key] = result
+                touch(key)
+                preview = result
+            } catch {
+                guard !Task.isCancelled, self.key == key else { return }
+                preview = nil
+                self.error = "\(error)"
+            }
+            isLoading = false
+        }
+    }
+
+    private func touch(_ key: Key) {
+        recent.removeAll { $0 == key }
+        recent.append(key)
+        while recent.count > cacheSize {
+            cache[recent.removeFirst()] = nil
+        }
+    }
+
+    enum PreviewError: Error, CustomStringConvertible {
+        case unsupported(String)
+        case cannotDisplay
+        var description: String {
+            switch self {
+            case .unsupported(let reason): return "This page can't be previewed: \(reason)."
+            case .cannotDisplay: return "The page image can't be displayed."
+            }
+        }
+    }
+
+    @concurrent
+    private nonisolated static func make(_ key: Key) async throws -> PagePreview {
+        let pdf = try ScanPDF(url: key.url)
+        guard case .image(let image) = pdf.content(ofPage: key.page) else {
+            if case .unsupported(let reason) = pdf.content(ofPage: key.page) { throw PreviewError.unsupported(reason) }
+            throw PreviewError.cannotDisplay
+        }
+        guard let before = PageImageCodec.cgImage(image) else { throw PreviewError.cannotDisplay }
+        let raster = try PageImageCodec.decode(image)
+        var preview = PagePreview(before: before, after: nil,
+                                  pixelSize: CGSize(width: image.width, height: image.height),
+                                  beforeFits: [], afterFits: [], afterMeasurement: nil, report: nil)
+        guard key.mode != .off else {
+            preview.beforeFits = PageAnalyzer.analyze(raster).fits
+            return preview
+        }
+        var options = StraightenOptions()
+        options.rotateOnly = key.mode == .rotateOnly
+        let result = Straightener.straighten(raster, options: options)
+        preview.beforeFits = result.analysis.fits
+        preview.report = result.report
+        if result.report.action == .unchanged {
+            preview.after = before
+            preview.afterFits = result.analysis.fits
+            return preview
+        }
+        try Task.checkCancellation()
+        let encoded = try PageImageCodec.encode(result.image, like: image, jpegQuality: Double(key.jpegQuality) / 100)
+        preview.after = encoded.cgImage()
+        let after = PageAnalyzer.analyze(result.image)
+        preview.afterFits = after.fits
+        preview.afterMeasurement = PageMeasurement(after)
+        return preview
+    }
+}

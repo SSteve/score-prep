@@ -1,0 +1,319 @@
+import AppKit
+import ScorePrepPlatform
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// The project window: packet pages on the left, the before/after comparison in the middle and
+/// page details in the inspector.
+struct ContentView: View {
+    @Bindable var document: ProjectDocument
+    @Environment(\.undoManager) private var undoManager
+
+    @State private var session = PacketSession()
+    @State private var previews = PreviewModel()
+    @State private var exporter = ExportModel()
+    @State private var selection: Set<UUID> = []
+    @State private var showInspector = true
+    @State private var showLines = false
+    @State private var zoom = 1.0
+    @State private var isAddingScans = false
+    @State private var locating: SourceFile?
+    @State private var message: String?
+
+    var body: some View {
+        NavigationSplitView {
+            PageListView(project: document.project, session: session, selection: $selection,
+                         onRemove: removePages, onSetMode: setMode, onMoveGroup: moveGroup)
+                .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 420)
+        } detail: {
+            detail
+        }
+        .inspector(isPresented: $showInspector) {
+            InspectorView(project: document.project, selection: selection, session: session,
+                          preview: previews.preview, onSetMode: setMode)
+                .inspectorColumnWidth(min: 260, ideal: 300, max: 420)
+        }
+        .toolbar { toolbar }
+        .fileImporter(isPresented: $isAddingScans, allowedContentTypes: [.pdf],
+                      allowsMultipleSelection: true) { result in
+            if case .success(let urls) = result { addScans(urls) }
+        }
+        .dropDestination(for: URL.self) { urls, _ in
+            let pdfs = urls.filter { $0.pathExtension.lowercased() == "pdf" }
+            addScans(pdfs)
+            return !pdfs.isEmpty
+        }
+        .task { refresh() }
+        .onChange(of: document.project) { refresh() }
+        .onChange(of: selection) { updatePreview() }
+        .sheet(isPresented: exportSheetBinding) { ExportSheet(exporter: exporter) }
+        .alert("Score Prep", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
+            Button("OK") { message = nil }
+        } message: {
+            Text(message ?? "")
+        }
+    }
+
+    // MARK: Detail
+
+    @ViewBuilder
+    private var detail: some View {
+        VStack(spacing: 0) {
+            ForEach(session.missingSources) { source in
+                MissingSourceBanner(source: source) { locating = source }
+            }
+            if document.project.pages.isEmpty {
+                ContentUnavailableView {
+                    Label("No Scans", systemImage: "doc.viewfinder")
+                } description: {
+                    Text("Add scanned PDFs to build a packet. You can also drag them into this window.")
+                } actions: {
+                    Button("Add Scans…") { isAddingScans = true }
+                }
+            } else if selection.count != 1 {
+                ContentUnavailableView(selection.isEmpty ? "No Page Selected" : "\(selection.count) Pages Selected",
+                                       systemImage: "doc.on.doc")
+            } else if let preview = previews.preview {
+                ComparisonView(preview: preview, zoom: $zoom, showLines: showLines)
+                    .overlay(alignment: .bottomTrailing) {
+                        if previews.isLoading {
+                            ProgressView().controlSize(.small).padding()
+                        }
+                    }
+            } else if let error = previews.error {
+                ContentUnavailableView("Can't Show This Page", systemImage: "exclamationmark.triangle",
+                                       description: Text(error))
+            } else {
+                ProgressView("Straightening…")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .fileImporter(isPresented: Binding(get: { locating != nil }, set: { if !$0 { locating = nil } }),
+                      allowedContentTypes: [.pdf]) { result in
+            if case .success(let url) = result, let source = locating { relocate(source, to: url) }
+            locating = nil
+        }
+    }
+
+    // MARK: Toolbar
+
+    @ToolbarContentBuilder
+    private var toolbar: some ToolbarContent {
+        ToolbarItem(placement: .navigation) {
+            Button("Add Scans…", systemImage: "plus") { isAddingScans = true }
+                .help("Add scanned PDFs to the packet")
+        }
+        ToolbarItem(placement: .status) {
+            if let progress = session.progress {
+                HStack(spacing: 8) {
+                    ProgressView(value: Double(progress.done), total: Double(max(progress.total, 1)))
+                        .frame(width: 120)
+                    Text("Analysing \(progress.done) of \(progress.total)")
+                        .font(.callout)
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                    Button("Stop", systemImage: "xmark.circle.fill") { session.cancel() }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.borderless)
+                        .help("Stop analysing")
+                }
+            }
+        }
+        ToolbarItemGroup(placement: .primaryAction) {
+            Toggle("Staff Lines", systemImage: "line.3.horizontal", isOn: $showLines)
+                .help("Show the detected staff lines")
+            ControlGroup {
+                Button("Zoom Out", systemImage: "minus.magnifyingglass") { zoom = max(zoom / 1.5, ComparisonView.zoomRange.lowerBound) }
+                    .keyboardShortcut("-")
+                Button("Fit Page", systemImage: "arrow.up.left.and.down.right.magnifyingglass") { zoom = 1 }
+                    .keyboardShortcut("0")
+                Button("Zoom In", systemImage: "plus.magnifyingglass") { zoom = min(zoom * 1.5, ComparisonView.zoomRange.upperBound) }
+                    .keyboardShortcut("+")
+            }
+            Button("Export PDF…", systemImage: "square.and.arrow.up") { exportPDF() }
+                .keyboardShortcut("e")
+                .disabled(document.project.pages.isEmpty || exporter.isRunning)
+                .help("Export the packet as one straightened PDF")
+            Button("Inspector", systemImage: "sidebar.trailing") { showInspector.toggle() }
+                .help("Show or hide the inspector")
+        }
+    }
+
+    // MARK: Actions
+
+    private func refresh() {
+        session.sync(with: document.project)
+        let live = Set(document.project.pages.map(\.id))
+        selection = selection.intersection(live)
+        if selection.isEmpty, let first = document.project.pages.first {
+            selection = [first.id]
+        }
+        updatePreview()
+    }
+
+    private func updatePreview() {
+        guard selection.count == 1, let id = selection.first,
+              let entry = document.project.pages.first(where: { $0.id == id }),
+              let url = session.sourceURLs[entry.sourceID]
+        else {
+            previews.show(nil)
+            return
+        }
+        previews.show(.init(url: url, page: entry.page, mode: entry.mode, jpegQuality: document.project.jpegQuality))
+    }
+
+    private func addScans(_ urls: [URL]) {
+        var added: [(SourceFile, Int)] = []
+        var problems: [String] = []
+        for url in urls {
+            if document.project.sources.contains(where: { $0.lastKnownPath == url.path }) {
+                problems.append("\(url.lastPathComponent) is already in the packet.")
+                continue
+            }
+            do {
+                let count = try ScanPDF(url: url).pageCount
+                added.append((SourceFile(url: url, pageCount: count), count))
+            } catch {
+                problems.append("\(url.lastPathComponent): \(error)")
+            }
+        }
+        if !problems.isEmpty { message = problems.joined(separator: "\n") }
+        guard !added.isEmpty else { return }
+        var newPages: [PacketPageEntry] = []
+        document.change(added.count == 1 ? "Add Scan" : "Add Scans", undoManager: undoManager) { project in
+            for (source, count) in added {
+                project.sources.append(source)
+                let pages = (1..<count + 1).map { PacketPageEntry(sourceID: source.id, page: $0) }
+                project.pages += pages
+                newPages += pages
+            }
+        }
+        if let first = newPages.first { selection = [first.id] }
+    }
+
+    private func removePages(_ ids: Set<UUID>) {
+        guard !ids.isEmpty else { return }
+        document.change(ids.count == 1 ? "Remove Page" : "Remove Pages", undoManager: undoManager) { project in
+            project.pages.removeAll { ids.contains($0.id) }
+            let used = Set(project.pages.map(\.sourceID))
+            project.sources.removeAll { !used.contains($0.id) }
+        }
+    }
+
+    private func setMode(_ ids: Set<UUID>, _ mode: StraightenMode) {
+        document.change("Change Straightening", undoManager: undoManager) { project in
+            for i in project.pages.indices where ids.contains(project.pages[i].id) {
+                project.pages[i].mode = mode
+            }
+        }
+    }
+
+    private func moveGroup(_ index: Int, _ offset: Int) {
+        var groups = PageGroup.groups(of: document.project)
+        let target = index + offset
+        guard groups.indices.contains(index), groups.indices.contains(target) else { return }
+        groups.swapAt(index, target)
+        document.change("Move Scan", undoManager: undoManager) { project in
+            project.pages = groups.flatMap { $0.pages.map(\.entry) }
+        }
+    }
+
+    private func relocate(_ source: SourceFile, to url: URL) {
+        do {
+            let count = try ScanPDF(url: url).pageCount
+            let needed = document.project.pages.filter { $0.sourceID == source.id }.map(\.page).max() ?? 0
+            guard count >= needed else {
+                message = "\(url.lastPathComponent) has \(count) pages, but the packet uses page \(needed) of \(source.name)."
+                return
+            }
+            var updated = SourceFile(url: url, pageCount: count)
+            updated.id = source.id
+            document.change("Locate Scan", undoManager: undoManager) { project in
+                if let i = project.sources.firstIndex(where: { $0.id == source.id }) { project.sources[i] = updated }
+            }
+        } catch {
+            message = "\(url.lastPathComponent): \(error)"
+        }
+    }
+
+    private func exportPDF() {
+        let base = document.project.sources.first.map { ($0.name as NSString).deletingPathExtension } ?? "Packet"
+        exporter.export(project: document.project, sourceURLs: session.sourceURLs,
+                        suggestedName: "\(base) (straightened).pdf")
+    }
+
+    private var exportSheetBinding: Binding<Bool> {
+        Binding(get: {
+            if case .idle = exporter.state { return false }
+            return true
+        }, set: { if !$0 { exporter.dismiss() } })
+    }
+}
+
+private struct MissingSourceBanner: View {
+    let source: SourceFile
+    var locate: () -> Void
+
+    var body: some View {
+        HStack {
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
+            Text("Can't find “\(source.name)”. It was at \(source.lastKnownPath).")
+                .lineLimit(2)
+            Spacer()
+            Button("Locate…", action: locate)
+        }
+        .padding(10)
+        .background(.yellow.opacity(0.12))
+    }
+}
+
+/// Progress and result of an export.
+private struct ExportSheet: View {
+    let exporter: ExportModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            switch exporter.state {
+            case .idle:
+                EmptyView()
+            case .running(let done, let total):
+                Text("Exporting…").font(.headline)
+                ProgressView(value: Double(done), total: Double(max(total, 1)))
+                Text("\(done) of \(total) pages").monospacedDigit().foregroundStyle(.secondary)
+                HStack {
+                    Spacer()
+                    Button("Cancel", role: .cancel) { exporter.cancel() }
+                }
+            case .finished(let url, let result):
+                Text("Export Complete").font(.headline)
+                Text(summary(result))
+                ForEach(result.warnings, id: \.self) { Text($0).foregroundStyle(.secondary) }
+                HStack {
+                    Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+                    Spacer()
+                    Button("Done") { exporter.dismiss() }.keyboardShortcut(.defaultAction)
+                }
+            case .failed(let error):
+                Text("Export Failed").font(.headline)
+                Text(error)
+                HStack {
+                    Spacer()
+                    Button("OK") { exporter.dismiss() }.keyboardShortcut(.defaultAction)
+                }
+            }
+        }
+        .padding(20)
+        .frame(width: 380)
+    }
+
+    private func summary(_ result: PDFStraightenResult) -> String {
+        let count = { (s: PDFPageStatus) in result.pages.filter { $0.status == s }.count }
+        var parts = ["\(count(.straightened)) straightened"]
+        for (status, label) in [(PDFPageStatus.rotatedOnly, "rotated only"), (.unchanged, "unchanged"),
+                                (.skipped, "not straightened"), (.unsupported, "copied as is"), (.failed, "failed")]
+        where count(status) > 0 {
+            parts.append("\(count(status)) \(label)")
+        }
+        return "\(result.pages.count) pages: \(parts.joined(separator: ", ")). Took \(Int(result.seconds.rounded())) s."
+    }
+}

@@ -127,6 +127,48 @@ public enum PageImageCodec {
         return result
     }
 
+    // MARK: Display
+
+    /// The page image as a `CGImage` for display, colour-managed with its own colour space.
+    public static func cgImage(_ image: PageImage) -> CGImage? {
+        switch image.encoding {
+        case .jpeg:
+            guard let source = CGImageSourceCreateWithData(image.data as CFData, nil) else { return nil }
+            return CGImageSourceCreateImageAtIndex(source, 0, nil)
+        case .raw:
+            let n = image.colorSpace.components, bpc = image.bitsPerComponent
+            guard let space = image.colorSpace.cgColorSpace(),
+                  let provider = CGDataProvider(data: image.data as CFData)
+            else { return nil }
+            let decode: [CGFloat]? = image.decodeInverted ? Array(repeating: [1, 0], count: n).flatMap { $0 } : nil
+            return CGImage(width: image.width, height: image.height, bitsPerComponent: bpc,
+                           bitsPerPixel: bpc * n, bytesPerRow: (image.width * n * bpc + 7) / 8, space: space,
+                           bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue),
+                           provider: provider, decode: decode, shouldInterpolate: true,
+                           intent: .defaultIntent)
+        }
+    }
+
+    /// A small version of the page image whose longer side is at most `maxPixelSize`.
+    public static func thumbnail(_ image: PageImage, maxPixelSize: Int) -> CGImage? {
+        if image.encoding == .jpeg, let source = CGImageSourceCreateWithData(image.data as CFData, nil) {
+            let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
+                                            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
+                                            kCGImageSourceCreateThumbnailWithTransform: true]
+            return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+        }
+        guard let full = cgImage(image) else { return nil }
+        let scale = min(1, Double(maxPixelSize) / Double(max(image.width, image.height)))
+        let w = max(1, Int(Double(image.width) * scale)), h = max(1, Int(Double(image.height) * scale))
+        guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpaceCreateDeviceGray(),
+                                  bitmapInfo: CGImageAlphaInfo.none.rawValue)
+        else { return nil }
+        ctx.interpolationQuality = .high
+        ctx.draw(full, in: CGRect(x: 0, y: 0, width: w, height: h))
+        return ctx.makeImage()
+    }
+
     // MARK: JPEG
 
     private static func decodeJPEG(_ data: Data, components n: Int) throws -> Raster {

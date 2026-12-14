@@ -11,7 +11,8 @@ add results, and log decisions in its "Decisions log" table.
 - **M2 (whole-PDF processing) is done** and merged into `main`:
   `score-prep straighten in.pdf -o out.pdf`. Validated end to end on all 733 pages (the "after"
   numbers are measured on the written PDF). See the plan's M2 section.
-- **Next: M3** (app shell), once the user has looked at M2's output.
+- **M3 (the app) is in progress** on branch `m3-app`. Design and task list: plan.md section 5.
+  The first version builds and opens projects; the user hasn't tried it yet.
 - Features B–G are **Preliminary**. The user will supply requirements, so don't build them
   until they have.
 
@@ -34,6 +35,12 @@ add results, and log decisions in its "Decisions log" table.
   [--rotate-only] [--jpeg-quality] [--debug DIR] [--json] [--jobs]` (macOS),
   `straighten-image [--measure] [--json]`, `analyze [--staves] [--pages]` (images or PDFs), `synth`. Negative option values need `=`, e.g. `--rotation=-0.8`.
   PBM/PGM/PPM work everywhere; PNG/JPEG/TIFF on macOS only.
+- `App/` — the macOS app (SwiftUI, macOS 27, the new `Document` API). `App/ScorePrep.xcodeproj` is
+  hand-written (folder-synced group `App/ScorePrep`, local package reference `..`). Default actor
+  isolation is MainActor, so value types used off the main actor are marked `nonisolated`.
+  A project (`.scoreprep` package with `project.json`) is a packet of pages from one or more
+  scans, referenced by bookmark; analysis results are recomputed, not saved. Every document
+  change goes through `ProjectDocument.change(_:undoManager:_:)` (undo is what drives autosave).
 - `Scripts/validate_scans.py` — runs `straighten` on every PDF in `TestData/`, measures the output
   PDFs with `analyze`, and writes `Validation/results.csv` and `Validation/summary.md`.
 - `Tests/ScorePrepCoreTests` — Swift Testing (`import Testing`), on synthetic pages.
@@ -50,6 +57,8 @@ add results, and log decisions in its "Decisions log" table.
 ```sh
 swift build -c release
 swift test            # ~1 min in debug; the synthetic-page tests dominate
+# The app:
+xcodebuild -project App/ScorePrep.xcodeproj -scheme ScorePrep -derivedDataPath /tmp/scoreprep-dd build
 ```
 
 CI (`.github/workflows/ci.yml`) runs the core tests on Linux (`swift:6.0`) only. There is no macOS

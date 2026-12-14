@@ -1,0 +1,118 @@
+import Foundation
+import Observation
+import ScorePrepPlatform
+import SwiftUI
+import UniformTypeIdentifiers
+
+extension UTType {
+    /// A Score Prep project: a package containing `project.json`.
+    static let scorePrepProject = UTType(exportedAs: "io.github.ssteve.score-prep.project")
+}
+
+/// The saved contents of a project (`project.json` inside the `.scoreprep` package).
+///
+/// A project is a *packet*: pages taken from one or more scanned PDFs, in packet order, with
+/// per-page decisions. Scans are referenced, never copied or modified. Processing results are
+/// not saved; they are recomputed when the project opens.
+nonisolated struct ProjectFile: Codable, Sendable, Equatable {
+    var formatVersion = 1
+    var sources: [SourceFile] = []
+    var pages: [PacketPageEntry] = []
+    /// JPEG quality for re-encoded colour pages, 1–100 on ImageIO's scale.
+    var jpegQuality = 50
+
+    func source(_ id: UUID) -> SourceFile? { sources.first { $0.id == id } }
+}
+
+/// A scanned PDF used by the packet.
+nonisolated struct SourceFile: Codable, Sendable, Equatable, Identifiable {
+    var id = UUID()
+    /// File name when added, for display.
+    var name: String
+    /// A bookmark to the file, so it is found again if moved.
+    var bookmark: Data?
+    /// The path when last resolved; used if the bookmark fails.
+    var lastKnownPath: String
+    var pageCount: Int
+
+    init(url: URL, pageCount: Int) {
+        name = url.lastPathComponent
+        bookmark = try? url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil)
+        lastKnownPath = url.path
+        self.pageCount = pageCount
+    }
+
+    /// Finds the file: via the bookmark, then the last known path. Nil if it's gone.
+    func resolve() -> URL? {
+        if let bookmark {
+            var stale = false
+            if let url = try? URL(resolvingBookmarkData: bookmark, options: [.withoutUI],
+                                  relativeTo: nil, bookmarkDataIsStale: &stale),
+               FileManager.default.fileExists(atPath: url.path) {
+                return url
+            }
+        }
+        return FileManager.default.fileExists(atPath: lastKnownPath) ? URL(fileURLWithPath: lastKnownPath) : nil
+    }
+}
+
+/// One page of the packet: page `page` (1-based) of the source `sourceID`.
+nonisolated struct PacketPageEntry: Codable, Sendable, Hashable, Identifiable {
+    var id = UUID()
+    var sourceID: UUID
+    var page: Int
+    var mode: StraightenMode = .automatic
+}
+
+/// The project document. Every change goes through `change(_:undoManager:_:)`, which registers
+/// an undo action; SwiftUI relies on the undo stack to know the document needs saving.
+@Observable
+final class ProjectDocument: Document {
+    static let readableContentTypes: [UTType] = [.scorePrepProject]
+
+    var project: ProjectFile
+
+    init() {
+        project = ProjectFile()
+    }
+
+    /// Applies `body` to the project as one undoable action named `actionName`.
+    func change(_ actionName: String, undoManager: UndoManager?, _ body: (inout ProjectFile) -> Void) {
+        let old = project
+        body(&project)
+        guard project != old else { return }
+        undoManager?.registerUndo(withTarget: self) { document in
+            document.change(actionName, undoManager: undoManager) { $0 = old }
+        }
+        undoManager?.setActionName(actionName)
+    }
+
+    // MARK: Reading and writing
+
+    nonisolated func reader(configuration: sending ReadConfiguration) -> sending FileWrapperDocumentReader<ProjectFile> {
+        FileWrapperDocumentReader(configuration) { directory in
+            guard let data = directory.fileWrappers?["project.json"]?.regularFileContents else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            return try JSONDecoder().decode(ProjectFile.self, from: data)
+        }
+    }
+
+    func apply(snapshot: sending ProjectFile, previous: sending ProjectFile?) async throws {
+        project = snapshot
+    }
+
+    nonisolated func writer(configuration: sending WriteConfiguration) -> sending FileWrapperDocumentWriter<ProjectFile> {
+        FileWrapperDocumentWriter(configuration) { snapshot, _ in
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            let file = FileWrapper(regularFileWithContents: try encoder.encode(snapshot))
+            file.preferredFilename = "project.json"
+            return FileWrapper(directoryWithFileWrappers: ["project.json": file])
+        }
+    }
+
+    func snapshot(contentType: UTType) async throws -> sending ProjectFile {
+        project
+    }
+}

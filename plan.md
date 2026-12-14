@@ -344,14 +344,16 @@ Processing results are **not** saved. Straightening is deterministic and fast (~
 
 ### Tasks
 
-- [ ] Xcode project and app target using the package libraries (macOS 27, Swift 6)
-- [ ] Project document (`.scoreprep` package, `project.json`), with undo for every change (needed for autosave)
-- [ ] Add scans to a packet (file picker and drag and drop); missing or moved scans are found via bookmarks or re-located
-- [ ] Sidebar page list: thumbnails, grouping by source, status badges, remove pages, reorder sources
-- [ ] Background processing with progress and cancel; per-page re-processing when its mode changes
-- [ ] Swipe comparison with linked zoom and pan, and a staff-line overlay (Feature D, first version)
-- [ ] Inspector with page details, report and per-page straightening mode
-- [ ] Export the packet as one PDF
+- [x] Xcode project and app target using the package libraries (macOS 27, Swift 6)
+- [x] Project document (`.scoreprep` package, `project.json`), with undo for every change (needed for autosave)
+- [x] Add scans to a packet (file picker and drag and drop); missing or moved scans are found via bookmarks or re-located
+- [x] Sidebar page list: thumbnails, grouping by source, status badges, remove pages, reorder sources (context menu on a scan's header)
+- [x] Background processing with progress and cancel; per-page re-processing when its mode changes
+- [x] Swipe comparison with linked zoom and pan, and a staff-line overlay (Feature D, first version)
+- [x] Inspector with page details, report and per-page straightening mode
+- [x] Export the packet as one PDF (`PDFStraightener.runPacket`: pages from several scans, per-page mode)
+- [ ] Steve tries the app on real packets; fix what he finds
+- [ ] Drag to reorder individual pages; JPEG quality setting in the app
 - [ ] Later: settings per feature; export folder and tablet versions (Feature C)
 
 ### Distributing to others (later)

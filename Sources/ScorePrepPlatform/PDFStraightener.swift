@@ -4,6 +4,29 @@ import Foundation
 import ImageIO
 import ScorePrepCore
 
+/// How a page of a packet is straightened.
+public enum StraightenMode: String, Sendable, Codable, CaseIterable {
+    /// Rotation plus residual warp, falling back automatically (the default).
+    case automatic
+    /// Rotation only.
+    case rotateOnly = "rotate-only"
+    /// Not straightened; the page is copied unchanged.
+    case off
+}
+
+/// One page of an output packet: page `page` (1-based) of `sources[source]`.
+public struct PacketPage: Sendable, Equatable {
+    public var source: Int
+    public var page: Int
+    public var mode: StraightenMode
+
+    public init(source: Int, page: Int, mode: StraightenMode = .automatic) {
+        self.source = source
+        self.page = page
+        self.mode = mode
+    }
+}
+
 public struct PDFStraightenSettings: Sendable {
     public var options = StraightenOptions()
     /// 1-based page numbers to straighten; nil means all. Other pages are copied unchanged.
@@ -25,8 +48,8 @@ public enum PDFPageStatus: String, Sendable, Codable {
     case rotatedOnly = "rotated-only"
     /// Analysed, but nothing needed (or could safely be) changed, e.g. a text page.
     case unchanged
-    /// Not in the `--pages` selection.
-    case notSelected = "not-selected"
+    /// Not straightened: outside the `--pages` selection, or straightening turned off.
+    case skipped
     /// The page isn't a single supported image (see `reason`).
     case unsupported
     /// Processing failed (see `reason`); the page was copied unchanged.
@@ -53,7 +76,12 @@ public struct PageImageInfo: Sendable, Codable, Equatable {
 }
 
 public struct PDFPageResult: Sendable, Codable {
+    /// Page number in the output (1-based).
     public var page: Int
+    /// Index of the source PDF and page number within it (both equal to the input page for a
+    /// single PDF).
+    public var source = 0
+    public var sourcePage = 0
     public var status: PDFPageStatus
     public var reason: String?
     public var image: PageImageInfo?
@@ -71,8 +99,8 @@ public struct PDFPageResult: Sendable, Codable {
         switch status {
         case .straightened, .rotatedOnly, .unchanged:
             s = report?.summary ?? status.rawValue
-        case .notSelected:
-            s = "not selected, copied"
+        case .skipped:
+            s = "skipped, copied"
         case .unsupported, .failed:
             s = "\(status.rawValue), copied unchanged"
             if let reason { s += " (\(reason))" }
@@ -100,38 +128,64 @@ public enum PDFStraightener {
     public enum Error: Swift.Error, CustomStringConvertible {
         case outputIsInput
         case cannotWrite(URL)
+        case noSuchPage(source: Int, page: Int)
         public var description: String {
             switch self {
             case .outputIsInput: return "the output file must not be the input file"
+            case .noSuchPage(let source, let page): return "source \(source + 1) has no page \(page)"
             case .cannotWrite(let u): return "cannot write PDF to \(u.path)"
             }
         }
     }
 
+    /// Straightens one PDF (all pages, or `settings.pages`) into `output`.
     public static func run(
         input: URL, output: URL, settings: PDFStraightenSettings = .init(),
         progress: (PDFPageResult, _ done: Int, _ total: Int) -> Void = { _, _, _ in }
     ) async throws -> PDFStraightenResult {
+        let count = try ScanPDF(url: input).pageCount
+        let pages = (1..<count + 1).map { n in
+            PacketPage(source: 0, page: n, mode: settings.pages.map { $0.contains(n) } ?? true ? .automatic : .off)
+        }
+        return try await runPacket(sources: [input], pages: pages, output: output, settings: settings,
+                                   progress: progress)
+    }
+
+    /// Builds one PDF from `pages` of `sources`, straightening each page according to its mode.
+    /// Document info (Title, Creator…) is taken from the first source.
+    public static func runPacket(
+        sources: [URL], pages: [PacketPage], output: URL, settings: PDFStraightenSettings = .init(),
+        progress: (PDFPageResult, _ done: Int, _ total: Int) -> Void = { _, _, _ in }
+    ) async throws -> PDFStraightenResult {
         let start = Date()
-        if isSameFile(input, output) { throw Error.outputIsInput }
-        let pdf = try ScanPDF(url: input)
-        let n = pdf.pageCount
+        if sources.contains(where: { isSameFile($0, output) }) { throw Error.outputIsInput }
+        let pdfs = try sources.map { try ScanPDF(url: $0) }
+        let n = pages.count
         if let dir = settings.debugDirectory {
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         }
 
         // Collect page images (cheap: JPEG bytes are copied, not decoded).
         var results = [PDFPageResult?](repeating: nil, count: n + 1)
-        var work: [(Int, PageImage)] = []
-        for number in 1..<n + 1 {
-            switch pdf.content(ofPage: number) {
+        var work: [(Int, PageImage, StraightenMode)] = []
+        for (i, packetPage) in pages.enumerated() {
+            let number = i + 1
+            guard pdfs.indices.contains(packetPage.source),
+                  (1...max(1, pdfs[packetPage.source].pageCount)).contains(packetPage.page)
+            else { throw Error.noSuchPage(source: packetPage.source, page: packetPage.page) }
+            var result = PDFPageResult(page: number, source: packetPage.source, sourcePage: packetPage.page,
+                                       status: .skipped)
+            switch pdfs[packetPage.source].content(ofPage: packetPage.page) {
             case .unsupported(let reason):
-                results[number] = PDFPageResult(page: number, status: .unsupported, reason: reason)
+                result.status = .unsupported
+                result.reason = reason
+                results[number] = result
             case .image(let image):
-                if let pages = settings.pages, !pages.contains(number) {
-                    results[number] = PDFPageResult(page: number, status: .notSelected, image: PageImageInfo(image))
+                if packetPage.mode == .off {
+                    result.image = PageImageInfo(image)
+                    results[number] = result
                 } else {
-                    work.append((number, image))
+                    work.append((number, image, packetPage.mode))
                 }
             }
         }
@@ -148,12 +202,15 @@ public enum PDFStraightener {
             var next = 0
             func addNext() {
                 guard next < work.count else { return }
-                let (number, image) = work[next]
+                let (number, image, mode) = work[next]
                 next += 1
-                group.addTask { processPage(number, image, settings: settings) }
+                group.addTask { processPage(number, image, mode: mode, settings: settings) }
             }
             for _ in 0..<jobs { addNext() }
-            for await (result, image) in group {
+            for await (partial, image) in group {
+                var result = partial
+                result.source = pages[result.page - 1].source
+                result.sourcePage = pages[result.page - 1].page
                 results[result.page] = result
                 encoded[result.page] = image
                 done += 1
@@ -161,18 +218,27 @@ public enum PDFStraightener {
                 addNext()
             }
         }
+        try Task.checkCancellation()
 
         let pageResults = (1..<n + 1).compactMap { results[$0] }
-        try write(pdf, replacing: encoded, to: output)
-        return PDFStraightenResult(input: input.path, output: output.path, pages: pageResults,
-                                   warnings: pdf.droppedFeatures.map { "not carried over: \($0)" },
+        var outputPages: [(CGPDFPage, EncodedPageImage?)] = []
+        for (i, packetPage) in pages.enumerated() {
+            guard let page = pdfs[packetPage.source].page(packetPage.page) else {
+                throw Error.noSuchPage(source: packetPage.source, page: packetPage.page)
+            }
+            outputPages.append((page, encoded[i + 1]))
+        }
+        try write(outputPages, info: pdfs.first?.info ?? [:], to: output)
+        let dropped = Set(pdfs.flatMap(\.droppedFeatures)).sorted()
+        return PDFStraightenResult(input: sources.map(\.path).joined(separator: ", "), output: output.path,
+                                   pages: pageResults, warnings: dropped.map { "not carried over: \($0)" },
                                    seconds: Date().timeIntervalSince(start))
     }
 
     /// Decodes, straightens and re-encodes one page. Returns nil for the image if the page is
     /// to be copied unchanged.
-    static func processPage(_ number: Int, _ image: PageImage, settings: PDFStraightenSettings)
-        -> (PDFPageResult, EncodedPageImage?)
+    static func processPage(_ number: Int, _ image: PageImage, mode: StraightenMode = .automatic,
+                            settings: PDFStraightenSettings) -> (PDFPageResult, EncodedPageImage?)
     {
         let start = Date()
         var result = PDFPageResult(page: number, status: .failed, image: PageImageInfo(image),
@@ -180,7 +246,9 @@ public enum PDFStraightener {
         defer { result.seconds = Date().timeIntervalSince(start) }
         do {
             let raster = try PageImageCodec.decode(image)
-            let straightened = Straightener.straighten(raster, options: settings.options)
+            var options = settings.options
+            if mode == .rotateOnly { options.rotateOnly = true }
+            let straightened = Straightener.straighten(raster, options: options)
             result.report = straightened.report
             result.before = PageMeasurement(straightened.analysis)
             if let dir = settings.debugDirectory {
@@ -210,15 +278,15 @@ public enum PDFStraightener {
 
     // MARK: Writing
 
-    /// Writes all pages of `pdf`, drawing `images[page]` in place of the original image where
-    /// present. Writes to a temporary file first, so a failure never leaves a partial output.
-    static func write(_ pdf: ScanPDF, replacing images: [EncodedPageImage?], to output: URL) throws {
+    /// Writes `pages` in order, drawing the replacement image where there is one and copying the
+    /// source page otherwise. Writes to a temporary file first, so a failure never leaves a
+    /// partial output.
+    static func write(_ pages: [(CGPDFPage, EncodedPageImage?)], info: [String: String], to output: URL) throws {
         let dir = output.deletingLastPathComponent()
         let temp = dir.appendingPathComponent(".\(output.lastPathComponent).\(UUID().uuidString).tmp")
         defer { try? FileManager.default.removeItem(at: temp) }
 
         var aux: [CFString: Any] = [:]
-        let info = pdf.info
         let keys: [(String, CFString)] = [("Title", kCGPDFContextTitle), ("Author", kCGPDFContextAuthor),
                                           ("Subject", kCGPDFContextSubject), ("Keywords", kCGPDFContextKeywords),
                                           ("Creator", kCGPDFContextCreator)]
@@ -226,13 +294,12 @@ public enum PDFStraightener {
         guard let ctx = CGContext(temp as CFURL, mediaBox: nil, aux as CFDictionary) else {
             throw Error.cannotWrite(output)
         }
-        for number in 1..<pdf.pageCount + 1 {
-            guard let page = pdf.page(number) else { continue }
+        for (page, replacement) in pages {
             let (boxes, transform) = pageSetup(page)
             ctx.beginPDFPage(boxes as CFDictionary)
             ctx.saveGState()
             ctx.concatenate(transform)
-            if let replacement = images[number], let cg = replacement.cgImage() {
+            if let replacement, let cg = replacement.cgImage() {
                 ctx.concatenate(replacement.placement)
                 ctx.interpolationQuality = replacement.interpolate ? .default : .none
                 ctx.draw(cg, in: CGRect(x: 0, y: 0, width: 1, height: 1))
@@ -277,7 +344,7 @@ public enum PDFStraightener {
         return (boxes, .identity)
     }
 
-    private static func isSameFile(_ a: URL, _ b: URL) -> Bool {
+    static func isSameFile(_ a: URL, _ b: URL) -> Bool {
         let ra = a.standardizedFileURL.resolvingSymlinksInPath()
         let rb = b.standardizedFileURL.resolvingSymlinksInPath()
         if ra.path == rb.path { return true }

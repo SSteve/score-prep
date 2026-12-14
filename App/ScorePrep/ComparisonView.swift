@@ -12,10 +12,12 @@ struct ComparisonView: View {
 
     /// Divider position as a fraction of the view's width.
     @State private var divider = 0.5
-    /// The image's left edge in the comparison view, measured rather than computed from the
+    /// The image's top-left corner in the comparison view, measured rather than computed from the
     /// scroll offset: the scroll view extends under the floating sidebar, so its offset includes
     /// insets that aren't visible here.
-    @State private var imageMinX: CGFloat = 0
+    @State private var imageOrigin = CGPoint.zero
+    @State private var position = ScrollPosition()
+    @State private var scroll = ScrollState()
     @GestureState private var pinch = 1.0
 
     static let zoomRange = 0.25...8.0
@@ -28,7 +30,7 @@ struct ComparisonView: View {
             let scale = fit * min(max(zoom * pinch, Self.zoomRange.lowerBound), Self.zoomRange.upperBound)
             let content = CGSize(width: pixels.width * scale, height: pixels.height * scale)
             // The divider's position in image coordinates.
-            let split = min(max(0, divider * view.width - imageMinX), content.width)
+            let split = min(max(0, divider * view.width - imageOrigin.x), content.width)
 
             ZStack(alignment: .topLeading) {
                 ScrollView([.horizontal, .vertical]) {
@@ -44,10 +46,14 @@ struct ComparisonView: View {
                         }
                     }
                     .frame(width: content.width, height: content.height)
-                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("comparison")).minX } action: {
-                        imageMinX = $0
+                    .onGeometryChange(for: CGPoint.self) { $0.frame(in: .named("comparison")).origin } action: {
+                        imageOrigin = $0
                     }
                     .frame(minWidth: view.width, minHeight: view.height)
+                }
+                .scrollPosition($position)
+                .onScrollGeometryChange(for: ScrollState.self) { ScrollState($0) } action: { _, state in
+                    scroll = state
                 }
                 .gesture(
                     MagnifyGesture()
@@ -63,9 +69,43 @@ struct ComparisonView: View {
                     labels
                 }
             }
+            .background {
+                PointerInput { steps, location in
+                    zoom(by: pow(1.15, steps), at: location, view: view, pixels: pixels)
+                }
+            }
             .coordinateSpace(.named("comparison"))
         }
         .background(Color(nsColor: .underPageBackgroundColor))
+    }
+
+    /// Zooms by `factor`, keeping the point of the page under `location` where it is.
+    private func zoom(by factor: Double, at location: CGPoint, view: CGSize, pixels: CGSize) {
+        let newZoom = min(max(zoom * factor, Self.zoomRange.lowerBound), Self.zoomRange.upperBound)
+        guard newZoom != zoom else { return }
+        let fit = min(view.width / pixels.width, view.height / pixels.height)
+        let oldSize = CGSize(width: pixels.width * fit * zoom, height: pixels.height * fit * zoom)
+        let newSize = CGSize(width: pixels.width * fit * newZoom, height: pixels.height * fit * newZoom)
+        let f = newZoom / zoom
+        // The image is centred in the content while it's smaller than the view, so its position
+        // in the content changes as well as the scroll offset.
+        func inset(_ viewLength: CGFloat, _ length: CGFloat) -> CGFloat { max(0, (viewLength - length) / 2) }
+        let dx = inset(view.width, newSize.width) - inset(view.width, oldSize.width)
+            + (location.x - imageOrigin.x) * (f - 1)
+        let dy = inset(view.height, newSize.height) - inset(view.height, oldSize.height)
+            + (location.y - imageOrigin.y) * (f - 1)
+        let target = CGPoint(x: scroll.offset.x + dx, y: scroll.offset.y + dy)
+        // Predict where the image will be, so wheel steps that arrive before the next layout
+        // build on this one.
+        imageOrigin = CGPoint(x: location.x - (location.x - imageOrigin.x) * f,
+                              y: location.y - (location.y - imageOrigin.y) * f)
+        zoom = newZoom
+        scroll.contentSize = CGSize(width: max(newSize.width, view.width), height: max(newSize.height, view.height))
+        scroll.offset = scroll.clamped(target)
+        // Scroll once the content has its new size; before that the offset would be clamped to
+        // the old one.
+        let offset = scroll.offset
+        Task { @MainActor in position.scrollTo(point: offset) }
     }
 
     private func page(_ image: CGImage, fits: [StaffFit], lineColor: Color, size: CGSize) -> some View {
@@ -129,6 +169,30 @@ struct ComparisonView: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
             .background(.regularMaterial, in: Capsule())
+    }
+}
+
+/// The parts of the scroll view's geometry needed to zoom and pan it.
+private nonisolated struct ScrollState: Equatable {
+    var offset = CGPoint.zero
+    var contentSize = CGSize.zero
+    var containerSize = CGSize.zero
+    var insets = EdgeInsets()
+
+    init() {}
+
+    init(_ geometry: ScrollGeometry) {
+        offset = geometry.contentOffset
+        contentSize = geometry.contentSize
+        containerSize = geometry.containerSize
+        insets = geometry.contentInsets
+    }
+
+    /// `point` limited to offsets the scroll view can reach.
+    func clamped(_ point: CGPoint) -> CGPoint {
+        let minX = -insets.leading, maxX = max(minX, contentSize.width + insets.trailing - containerSize.width)
+        let minY = -insets.top, maxY = max(minY, contentSize.height + insets.bottom - containerSize.height)
+        return CGPoint(x: min(max(point.x, minX), maxX), y: min(max(point.y, minY), maxY))
     }
 }
 

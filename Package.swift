@@ -26,5 +26,7 @@ let package = Package(
             ]
         ),
         .testTarget(name: "ScorePrepCoreTests", dependencies: ["ScorePrepCore"]),
+        // macOS only (PDF in/out); compiles to nothing elsewhere. Not run in CI.
+        .testTarget(name: "ScorePrepPlatformTests", dependencies: ["ScorePrepCore", "ScorePrepPlatform"]),
     ]
 )

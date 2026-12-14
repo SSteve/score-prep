@@ -151,15 +151,15 @@ The sample scans are in `TestData/`. SMC buys licences for all the music it uses
 - [x] Residual warp-field construction and margin handling
 - [x] Remap: pure Swift bilinear, parallel across rows; chains of corrections are combined into one resample. About 0.3 s per page in release builds, so a Core Image/vImage fast path is **deferred** until it's needed
 - [x] Confidence checks, fallbacks and per-page report
-- [ ] PDF I/O: extract page JPEGs, replace page images, keep metadata and ICC profiles *(M2, macOS)*
-- [ ] PDF I/O for 1-bit bilevel page images (Fall 2025): read, straighten as gray, write back as 1-bit *(M2)*
-- [~] CLI: `straighten-image`, `analyze` and `synth` done. Still to do: `score-prep straighten in.pdf -o out.pdf [--pages 2-55] [--rotate-only] [--debug DIR] [--jpeg-quality 90]` *(M2)*
+- [x] PDF I/O: extract page JPEGs, replace page images, keep metadata and ICC profiles *(M2, macOS)*
+- [x] PDF I/O for 1-bit bilevel page images (Fall 2025): read, straighten as gray, write back as 1-bit *(M2)*
+- [x] CLI: `straighten in.pdf -o out.pdf [--pages 2-55] [--rotate-only] [--debug DIR] [--jpeg-quality 50] [--json] [--jobs N]`; `analyze` also reads PDFs *(M2)*
 - [x] Debug output: overlay of traced points (red) and fitted lines (blue)
 - [x] Validation on both sample files (see results below)
-- [x] Validation script `Scripts/validate_scans.py`: extracts every page with poppler, straightens and re-measures it, and writes `Validation/results.csv` and `Validation/summary.md`
+- [x] Validation script `Scripts/validate_scans.py`: straightens every PDF with `score-prep straighten`, re-measures the written PDFs with `score-prep analyze`, and writes `Validation/results.csv` and `Validation/summary.md` (no poppler since M2)
 - [x] Validation on all 9 sample files, 733 pages (see results below)
-- [ ] Regression tests on real scans in `swift test` (needs the M2 PDF reader, so they'll run on macOS); until then, run the validation script
-- [x] Performance: 65 pages in about 21 s on 2 cores, including image file I/O. Pages are independent, so M2 will process them in parallel
+- [x] Regression tests on real scans in `swift test` (macOS, `ScorePrepPlatformTests`): Pavane pp. 1 and 10, skipped when the LFS files aren't downloaded. Plus a synthetic 4-page PDF (colour JPEG, blank, 1-bit, vector-only)
+- [x] Performance: 65 pages in about 21 s on 2 cores, including image file I/O. M2 processes pages in parallel: 178 pages in 11.5 s on 8 cores
 
 **M1 results on the sample scans**
 
@@ -190,6 +190,32 @@ From `Scripts/validate_scans.py`; full per-page results in `Validation/`.
 | Pages missing the target | 41 | 6 |
 
 The 6 remaining pages (Spring 2026 p. 100; spring 25 part 2 pp. 6, 12, 18, 77, 94) are at 0.11–0.19° and 0.6–1.3 px, on one staff each. They are all faint, thin engravings, where the measurement itself is least reliable; their overlays look straight. Run time is about 10 min for 733 pages on 2 cores.
+
+**M2: whole-PDF processing (2026-12-14)**
+
+How it works:
+
+- **Reading:** each page's content stream is scanned with `CGPDFScanner`. A page that draws exactly one image (and nothing else) is processed; the image's data is taken from the PDF as is (JPEG bytes unchanged; Flate decoded). Anything else (text, vector art, several images, masks, JPEG 2000, CMYK) is reported as *unsupported* and copied unchanged. All 733 sample pages are single images.
+- **Decoding** happens in the image's own colour space, so no colour conversion takes place.
+- **Writing** uses a Quartz PDF context. Quartz embeds JPEG data unchanged, so untouched pages keep their original bytes and straightened pages are compressed once. Page boxes and the image's placement (so its dpi) are kept; colour profiles are kept (untagged RGB is written as sRGB); 1-bit pages are written as 1-bit Flate; Creator, Title, Author, Subject and Keywords are copied. The output is written to a temporary file and moved into place; the output may not be the input.
+- **Not carried over** (warned about if present; none of the samples have them): bookmarks, forms, page labels, XMP metadata. Producer and dates are set by Quartz. /Rotate is baked into the page.
+
+**JPEG quality.** The scanner's JPEGs are low quality (≈ libjpeg 37–55). ImageIO's scale differs from libjpeg's: 0.9 ≈ libjpeg 95 and nearly tripled the file size (Pavane 2.7 → 7.6 MB). The default is **50** (≈ libjpeg 79): re-encoding then changes the image by ≈ 45 dB PSNR, which is invisible, and JPEG pages grow by about 50%. 1-bit pages stay the same size.
+
+**Results on all 733 pages,** with "after" measured on the PDF actually written:
+
+| | M1 (measured on the uncompressed image) | M2 (measured on the output PDF) |
+|---|---|---|
+| Pages straightened / unchanged | 725 / 8 | 725 / 8 |
+| Median page's worst angle after | 0.007° | 0.009° |
+| Worst angle after | 0.19° | 0.18° |
+| Median page's worst bend after | 0.05 px | 0.06 px |
+| Worst bend after | 1.28 px | 1.17 px |
+| Pages missing the target | 6 | 7 |
+| Run time | ≈ 10 min (2 cores) | 1.6 min (8 cores) |
+| Total size | 183 MB in | 254 MB out |
+
+The 7 misses (Fall 2026 part 2 p. 4; Spring 2026 p. 106; spring 25 part 2 pp. 6, 12, 71, 90, 94) are all faint engravings at 0.10–0.18°. At quality 90, pp. 71 and 90 pass; side-by-side renders at 50 and 90 look identical, so the difference is measurement noise from re-encoding faint lines.
 
 ### Feature B — Page numbers (**Preliminary**)
 
@@ -293,7 +319,7 @@ Where lyrics on a scan are hard to read (faint, broken or blurred print), erase 
 ## 6. Testing strategy
 
 - **Synthetic pages with known distortions:** generated staves warped by set amounts. Tests check that the recovered geometry matches within tolerance. These run on Linux and macOS.
-- **Real scans:** the licensed sample PDFs in `TestData/`, checked page by page with `Scripts/validate_scans.py` (needs poppler and a release build). It records the remaining tilt and bend of every music page and which pages were left unchanged. Re-run it after any algorithm change and commit the updated `Validation/` files.
+- **Real scans:** the licensed sample PDFs in `TestData/`, checked page by page with `Scripts/validate_scans.py` (macOS and a release build). The "after" numbers are measured on the written PDFs. It records the remaining tilt and bend of every music page and which pages were left unchanged. Re-run it after any algorithm change and commit the updated `Validation/` files.
 - **Measurement tool:** the same tilt and curvature measurement used in section 3, run on the output, serves as a regression metric.
 - **Manual review:** debug overlays and, later, the swipe preview.
 
@@ -302,7 +328,7 @@ Where lyrics on a scan are hard to read (faint, broken or blurred print), erase 
 ## 7. Milestones
 
 1. **M1 — Core algorithm:** package skeleton, synthetic tests, straightening working on raw images. *(Linux and macOS)* **Done 2026-12-14** (CI green on Linux and macOS).
-2. **M2 — CLI:** PDF in, PDF out, report, debug overlays; validated on the sample file.
+2. **M2 — CLI:** PDF in, PDF out, report, debug overlays; validated on the sample file. **Done 2026-12-14** (branch `m2-pdf-io`).
 3. **M3 — App shell:** open, process, preview (basic before/after), export.
 4. **M4+ — Preliminary features:** B, C, D (full), E, F, G, in an order chosen once their requirements are written up.
 
@@ -323,3 +349,6 @@ Where lyrics on a scan are hard to read (faint, broken or blurred print), erase 
 | 2026-12-14 | M1 merged into `main`. `TestData/` moved to **Git LFS** with history rewritten (`git lfs migrate import`), so the PDFs are in LFS in every commit. GitHub Free includes 10 GiB of LFS storage and 10 GiB/month of bandwidth; CI doesn't fetch LFS files. |
 | 2026-12-14 | macOS job dropped from CI: GitHub's macOS runners had capacity problems (a job waited 15 min and was never started). CI runs the Linux core tests; macOS builds and tests run locally. |
 | 2026-12-14 | Straightening uses a refinement pass by default, with both corrections combined into one resample. Staff lines are snapped to whole pixel rows so faint lines don't fade. |
+| 2026-12-14 | M2 writes PDFs with a Quartz PDF context: JPEG data passes through unchanged, so unchanged pages are byte-identical and straightened pages are compressed once. Pages that aren't a single image are copied unchanged instead of re-rendered. |
+| 2026-12-14 | Default JPEG quality is 50 on ImageIO's scale (≈ libjpeg 79): about +50% for JPEG pages and no visible loss. 90 (≈ libjpeg 95) nearly tripled file sizes. Steve may want a different trade-off. |
+| 2026-12-14 | Validation no longer needs poppler: it runs `score-prep straighten` and measures the written PDF with `score-prep analyze`. |

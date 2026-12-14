@@ -1,23 +1,24 @@
 #!/usr/bin/env python3
 """Run score-prep's straightening over every page of the scans in TestData and report results.
 
-For each PDF page, the embedded scan is extracted with poppler's `pdfimages` (as PPM/PGM),
-straightened with `score-prep straighten-image --measure --json`, and measured before and
-after. Writes:
+Each PDF is straightened with `score-prep straighten --json`, which also measures every page
+before straightening. The output PDF it wrote is then measured with `score-prep analyze --json`,
+so the "after" numbers include the re-encoding (JPEG or 1-bit) exactly as distributed. Writes:
 
   <out>/results.csv   one row per page
   <out>/summary.md    per-file summary and a list of pages that missed the target
 
 Target (see plan.md): worst staff angle < 0.1° and bend < 1 px on every music page.
 
-Requirements: Python 3.9+, poppler (`brew install poppler` on macOS), and a release build:
+Requirements: Python 3.9+, macOS, and a release build:
   swift build -c release
 Usage:
   Scripts/validate_scans.py [PDF ...] [--out Validation] [--jobs N] [--overlays DIR]
 """
 
+from __future__ import annotations
+
 import argparse
-import concurrent.futures as cf
 import csv
 import json
 import os
@@ -35,68 +36,58 @@ BEND_TARGET = 1.0    # pixels
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def page_count(pdf: Path) -> int:
-    out = subprocess.run(["pdfinfo", str(pdf)], capture_output=True, text=True, check=True).stdout
-    for line in out.splitlines():
-        if line.startswith("Pages:"):
-            return int(line.split()[1])
-    raise RuntimeError(f"cannot read page count of {pdf}")
+def run_json(cmd: list) -> object:
+    res = subprocess.run(cmd, capture_output=True, text=True)
+    if res.returncode not in (0, 2):  # 2: some pages failed; they are reported per page
+        raise RuntimeError(f"{' '.join(cmd[:2])} failed: {res.stderr.strip()[:500]}")
+    return json.loads(res.stdout)
 
 
-def image_list(pdf: Path) -> dict:
-    """Page number -> list of (width, height, color, bits per component, encoding, x-ppi)."""
-    out = subprocess.run(["pdfimages", "-list", str(pdf)], capture_output=True, text=True, check=True).stdout
-    pages: dict = {}
-    for line in out.splitlines()[2:]:
-        f = line.split()
-        if len(f) >= 13 and f[2] == "image":
-            pages.setdefault(int(f[0]), []).append((int(f[3]), int(f[4]), f[5], f[7], f[8], f[12]))
-    return pages
-
-
-def process_page(binary: Path, pdf: Path, page: int, images: list, overlays: Path | None) -> dict:
-    row = {"file": pdf.name, "page": page}
-    if len(images) != 1:
-        row.update(action="skipped", reason=f"{len(images)} images on page")
-        return row
-    w, h, color, bpc, enc, ppi = images[0]
-    row.update(width=w, height=h, color=color, bpc=bpc, encoding=enc, dpi=ppi)
+def process_pdf(binary: Path, pdf: Path, jobs: int, overlays: Path | None) -> tuple[list, int]:
+    """Straightens one PDF, measures the output, and returns one row per page."""
     with tempfile.TemporaryDirectory() as tmp:
-        subprocess.run(["pdfimages", "-f", str(page), "-l", str(page), str(pdf), f"{tmp}/p"], check=True)
-        files = sorted(p for p in Path(tmp).iterdir() if p.suffix in (".ppm", ".pgm", ".pbm"))
-        if len(files) != 1:
-            row.update(action="skipped", reason="could not extract image")
-            return row
-        src = files[0]
-        out_suffix = ".pgm" if src.suffix == ".pbm" else src.suffix  # 1-bit input comes back as gray
-        cmd = [str(binary), "straighten-image", str(src), "-o", f"{tmp}/out{out_suffix}", "--measure", "--json"]
-        overlay = None
+        out_pdf = Path(tmp) / "out.pdf"
+        cmd = [str(binary), "straighten", str(pdf), "-o", str(out_pdf), "--json", "--jobs", str(jobs)]
+        debug = Path(tmp) / "debug"
         if overlays is not None:
-            overlay = Path(tmp) / "overlay.ppm"
-            cmd += ["--debug-overlay", str(overlay)]
-        res = subprocess.run(cmd, capture_output=True, text=True)
-        if res.returncode != 0:
-            row.update(action="error", reason=res.stderr.strip()[:200])
-            return row
-        m = json.loads(res.stdout)
-        r = m["report"]
-        before, after = m["before"], m.get("after")
-        row.update(
-            action=r["action"], reason=r.get("reason") or "",
-            staves=r["staffCount"], tilt_deg=round(r["tiltDegrees"], 3),
-            warp_px=round(r["maxWarpPixels"], 2), fit_rms_px=round(r["maxFitRMS"], 2),
-            before_angle_deg=round(before["maxStaffAngleDegrees"], 3),
-            before_bend_px=round(before["maxVerticalExcursionPixels"], 2),
-            seconds=round(m["seconds"], 2),
-        )
-        if after:
-            row.update(after_angle_deg=round(after["maxStaffAngleDegrees"], 3),
-                       after_bend_px=round(after["maxVerticalExcursionPixels"], 2),
-                       after_staves=after["staffCount"])
-        if overlays is not None and overlay is not None and needs_review(row):
-            overlays.mkdir(parents=True, exist_ok=True)
-            shutil.copy(overlay, overlays / f"{pdf.stem} p{page:03d}.ppm")
-    return row
+            cmd += ["--debug", str(debug)]
+        result = run_json(cmd)
+        after = {m["page"]: m for m in run_json([str(binary), "analyze", str(out_pdf), "--json",
+                                                 "--jobs", str(jobs)])}
+        rows = []
+        for p in result["pages"]:
+            row = {"file": pdf.name, "page": p["page"], "action": p["status"], "reason": p.get("reason") or "",
+                   "seconds": round(p.get("seconds", 0), 2)}
+            img = p.get("image")
+            if img:
+                row.update(width=img["width"], height=img["height"],
+                           color="rgb" if img["components"] == 3 else "gray", bpc=img["bitsPerComponent"],
+                           encoding="jpeg" if img["encoding"] == "jpeg" else "flate", dpi=round(img["dpi"]))
+            r = p.get("report")
+            if r:
+                row.update(reason=r.get("reason") or row["reason"], staves=r["staffCount"],
+                           tilt_deg=round(r["tiltDegrees"], 3), warp_px=round(r["maxWarpPixels"], 2),
+                           fit_rms_px=round(r["maxFitRMS"], 2))
+            b = p.get("before")
+            if b:
+                row.update(before_angle_deg=round(b["maxStaffAngleDegrees"], 3),
+                           before_bend_px=round(b["maxVerticalExcursionPixels"], 2))
+            if p.get("inputBytes"):
+                row["in_kb"] = round(p["inputBytes"] / 1024)
+            if p.get("outputBytes"):
+                row["out_kb"] = round(p["outputBytes"] / 1024)
+            a = after.get(p["page"])
+            if row["action"] in ("straightened", "rotated-only") and a and not a.get("skipped"):
+                row.update(after_angle_deg=round(a["maxStaffAngleDegrees"], 3),
+                           after_bend_px=round(a["maxVerticalExcursionPixels"], 2),
+                           after_staves=a["staffCount"])
+            if overlays is not None and needs_review(row):
+                src = debug / f"page-{p['page']:03d}.jpg"
+                if src.exists():
+                    overlays.mkdir(parents=True, exist_ok=True)
+                    shutil.copy(src, overlays / f"{pdf.stem} p{p['page']:03d}.jpg")
+            rows.append(row)
+        return rows, out_pdf.stat().st_size
 
 
 def misses_target(row: dict) -> bool:
@@ -107,7 +98,7 @@ def misses_target(row: dict) -> bool:
 def needs_review(row: dict) -> bool:
     if misses_target(row):
         return True
-    if row.get("action") in ("rotated-only", "error", "skipped"):
+    if row.get("action") in ("rotated-only", "failed", "unsupported"):
         return True
     if row.get("action") == "straightened" and row.get("after_staves", row.get("staves")) != row.get("staves"):
         return True
@@ -118,7 +109,7 @@ def fmt(x, digits=2):
     return "–" if x is None else f"{x:.{digits}f}"
 
 
-def write_summary(rows: list, out: Path, elapsed: float, commit: str) -> None:
+def write_summary(rows: list, sizes: dict, out: Path, elapsed: float, commit: str) -> None:
     by_file: dict = {}
     for r in rows:
         by_file.setdefault(r["file"], []).append(r)
@@ -127,8 +118,9 @@ def write_summary(rows: list, out: Path, elapsed: float, commit: str) -> None:
              f"Target: worst staff angle < {ANGLE_TARGET}° and bend < {BEND_TARGET} px on every music page.", "",
              "Angles are the worst angle anywhere along any staff on the page; bend is the worst "
              "peak-to-peak vertical excursion of a staff's lines. Medians are over straightened pages.", "",
-             "| File | Pages | dpi | Straightened | Rotated only | Unchanged | Other | Before: median / worst angle | After: median / worst angle | After: median / worst bend (px) | Missed target |",
-             "|---|---|---|---|---|---|---|---|---|---|---|"]
+             "Sizes are of the whole input and output PDF.", "",
+             "| File | Pages | dpi | Straightened | Rotated only | Unchanged | Other | Before: median / worst angle | After: median / worst angle | After: median / worst bend (px) | Missed target | Size in → out (MB) |",
+             "|---|---|---|---|---|---|---|---|---|---|---|---|"]
     all_done = []
     for name in sorted(by_file):
         rs = by_file[name]
@@ -136,7 +128,7 @@ def write_summary(rows: list, out: Path, elapsed: float, commit: str) -> None:
         all_done += done
         count = lambda a: sum(1 for r in rs if r.get("action") == a)
         other = len(rs) - count("straightened") - count("rotated-only") - count("unchanged")
-        dpis = sorted({r.get("dpi") for r in rs if r.get("dpi")})
+        dpis = sorted({str(r.get("dpi")) for r in rs if r.get("dpi")})
         ba = [r["before_angle_deg"] for r in done]
         aa = [r["after_angle_deg"] for r in done if "after_angle_deg" in r]
         ab = [r["after_bend_px"] for r in done if "after_bend_px" in r]
@@ -145,13 +137,16 @@ def write_summary(rows: list, out: Path, elapsed: float, commit: str) -> None:
             f"{fmt(statistics.median(ba) if ba else None)}° / {fmt(max(ba) if ba else None)}° | "
             f"{fmt(statistics.median(aa) if aa else None, 3)}° / {fmt(max(aa) if aa else None, 3)}° | "
             f"{fmt(statistics.median(ab) if ab else None)} / {fmt(max(ab) if ab else None)} | "
-            f"{sum(1 for r in rs if misses_target(r))} |")
+            f"{sum(1 for r in rs if misses_target(r))} | "
+            f"{sizes[name][0] / 1e6:.1f} → {sizes[name][1] / 1e6:.1f} |")
     aa = [r["after_angle_deg"] for r in all_done if "after_angle_deg" in r]
     ab = [r["after_bend_px"] for r in all_done if "after_bend_px" in r]
+    total_in = sum(a for a, _ in sizes.values()) / 1e6
+    total_out = sum(b for _, b in sizes.values()) / 1e6
     lines += ["", f"**All files:** {len(rows)} pages, {len(all_done)} straightened; after straightening, "
               f"median angle {fmt(statistics.median(aa) if aa else None, 3)}°, worst {fmt(max(aa) if aa else None, 3)}°; "
               f"median bend {fmt(statistics.median(ab) if ab else None)} px, worst {fmt(max(ab) if ab else None)} px. "
-              f"Run time {elapsed / 60:.1f} min.", ""]
+              f"Total size {total_in:.0f} MB → {total_out:.0f} MB. Run time {elapsed / 60:.1f} min.", ""]
 
     review = [r for r in rows if needs_review(r) or r.get("action") == "unchanged"]
     lines += ["## Pages to review", "",
@@ -179,30 +174,30 @@ def main() -> int:
     if not args.binary.exists():
         print(f"{args.binary} not found; run `swift build -c release` first", file=sys.stderr)
         return 1
-    for tool in ("pdfinfo", "pdfimages"):
-        if shutil.which(tool) is None:
-            print(f"{tool} not found; install poppler", file=sys.stderr)
+    if sys.platform != "darwin":
+        print("PDF processing needs macOS", file=sys.stderr)
+        return 1
+    for pdf in pdfs:
+        if pdf.read_bytes()[:5] != b"%PDF-":
+            print(f"{pdf} is not a PDF (a Git LFS pointer? run `git lfs pull`)", file=sys.stderr)
             return 1
 
     start = time.time()
     rows = []
-    with cf.ThreadPoolExecutor(max_workers=args.jobs) as pool:
-        futures = []
-        for pdf in pdfs:
-            images = image_list(pdf)
-            for page in range(1, page_count(pdf) + 1):
-                futures.append(pool.submit(process_page, args.binary, pdf, page, images.get(page, []), args.overlays))
-        for i, fut in enumerate(cf.as_completed(futures), 1):
-            rows.append(fut.result())
-            if i % 25 == 0 or i == len(futures):
-                print(f"{i}/{len(futures)} pages", file=sys.stderr)
+    sizes = {}
+    for i, pdf in enumerate(pdfs, 1):
+        t = time.time()
+        file_rows, out_size = process_pdf(args.binary, pdf, args.jobs, args.overlays)
+        rows += file_rows
+        sizes[pdf.name] = (pdf.stat().st_size, out_size)
+        print(f"[{i}/{len(pdfs)}] {pdf.name}: {len(file_rows)} pages in {time.time() - t:.0f} s", file=sys.stderr)
     rows.sort(key=lambda r: (r["file"], r["page"]))
     elapsed = time.time() - start
 
     args.out.mkdir(parents=True, exist_ok=True)
     fields = ["file", "page", "width", "height", "color", "bpc", "encoding", "dpi", "action", "reason", "staves",
               "after_staves", "tilt_deg", "warp_px", "fit_rms_px", "before_angle_deg", "before_bend_px",
-              "after_angle_deg", "after_bend_px", "seconds"]
+              "after_angle_deg", "after_bend_px", "seconds", "in_kb", "out_kb"]
     with open(args.out / "results.csv", "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=fields, extrasaction="ignore")
         w.writeheader()
@@ -213,7 +208,7 @@ def main() -> int:
                            capture_output=True, text=True).stdout.strip()
     if dirty:
         commit += " plus uncommitted source changes"
-    write_summary(rows, args.out, elapsed, commit)
+    write_summary(rows, sizes, args.out, elapsed, commit)
     misses = sum(1 for r in rows if misses_target(r))
     print(f"{len(rows)} pages in {elapsed / 60:.1f} min; {misses} missed the target. See {args.out}/summary.md")
     return 0

@@ -1,0 +1,99 @@
+#if canImport(ImageIO)
+import ArgumentParser
+import Foundation
+import ScorePrepCore
+import ScorePrepPlatform
+
+struct Straighten: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(
+        abstract: "Straighten the staff lines on every page of a scanned PDF.",
+        discussion: """
+            Writes a new PDF; the input is never modified. Each page's scanned image is \
+            straightened and re-encoded the way it was stored (JPEG at --jpeg-quality, 1-bit \
+            pages as 1-bit). Pages without staves, pages outside --pages, and pages that aren't \
+            a single scanned image are copied unchanged.
+            """
+    )
+
+    @Argument(help: "Input PDF.")
+    var input: String
+
+    @Option(name: .shortAndLong, help: "Output PDF path (must differ from the input).")
+    var output: String
+
+    @Option(help: "Pages to straighten, e.g. 2-55 or 1,3,7-9 (default: all). Others are copied.")
+    var pages: String?
+
+    @Flag(help: "Only rotate; skip the residual warp.")
+    var rotateOnly = false
+
+    @Option(help: """
+        JPEG quality for re-encoded colour pages, 1–100, on Apple's ImageIO scale. 50 is \
+        about quality 79 in libjpeg or Photoshop terms; the scanner's own JPEGs are about 37–55.
+        """)
+    var jpegQuality = 50
+
+    @Option(name: .customLong("debug"), help: "Directory for debug overlays of the detected staff lines.")
+    var debugDirectory: String?
+
+    @Option(help: "Number of pages to process at once (default: number of cores).")
+    var jobs: Int?
+
+    @Flag(help: "Print the full report as JSON instead of one line per page.")
+    var json = false
+
+    @Flag(name: .shortAndLong, help: "Don't print progress.")
+    var quiet = false
+
+    func validate() throws {
+        guard (1...100).contains(jpegQuality) else { throw ValidationError("--jpeg-quality must be 1–100") }
+        if let jobs, jobs < 1 { throw ValidationError("--jobs must be at least 1") }
+    }
+
+    func run() async throws {
+        let inputURL = URL(fileURLWithPath: input)
+        let outputURL = URL(fileURLWithPath: output)
+        var settings = PDFStraightenSettings()
+        settings.options.rotateOnly = rotateOnly
+        settings.jpegQuality = Double(jpegQuality) / 100
+        settings.debugDirectory = debugDirectory.map { URL(fileURLWithPath: $0, isDirectory: true) }
+        if let jobs { settings.jobs = jobs }
+        if let pages {
+            settings.pages = try PageSelection.parse(pages, pageCount: ScanPDF(url: inputURL).pageCount)
+        }
+
+        let showProgress = !quiet && !json
+        let result = try await PDFStraightener.run(input: inputURL, output: outputURL, settings: settings) {
+            page, done, total in
+            guard showProgress else { return }
+            let width = String(total).count
+            let counter = String(repeating: " ", count: width - String(done).count) + "\(done)/\(total)"
+            var line = "[\(counter)] p\(page.page): \(page.summary)"
+            if page.seconds > 0 { line += String(format: " [%.1f s]", page.seconds) }
+            FileHandle.standardError.write(Data((line + "\n").utf8))
+        }
+
+        if json {
+            try printJSON(result)
+            return
+        }
+        let count = { (s: PDFPageStatus) in result.pages.filter { $0.status == s }.count }
+        var parts = ["\(count(.straightened)) straightened"]
+        for (status, label) in [(PDFPageStatus.rotatedOnly, "rotated only"), (.unchanged, "unchanged"),
+                                (.notSelected, "not selected"), (.unsupported, "unsupported"), (.failed, "failed")]
+        where count(status) > 0 {
+            parts.append("\(count(status)) \(label)")
+        }
+        let inSize = (try? FileManager.default.attributesOfItem(atPath: input)[.size] as? Int) ?? 0
+        let outSize = (try? FileManager.default.attributesOfItem(atPath: output)[.size] as? Int) ?? 0
+        print(String(format: "%@: %d pages (%@) in %.1f s; %.1f MB → %.1f MB",
+                     output, result.pages.count, parts.joined(separator: ", "), result.seconds,
+                     Double(inSize) / 1e6, Double(outSize) / 1e6))
+        for warning in result.warnings { print("warning: \(warning)") }
+        for page in result.pages where page.status == .failed || page.status == .unsupported {
+            print("p\(page.page): \(page.summary)")
+        }
+        if count(.failed) > 0 { throw ExitCode(2) }
+    }
+}
+#endif

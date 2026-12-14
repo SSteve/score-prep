@@ -6,11 +6,17 @@ import ScorePrepPlatform
 #endif
 
 @main
-struct ScorePrep: ParsableCommand {
+struct ScorePrep: AsyncParsableCommand {
+    #if canImport(ImageIO)
+    static let pdfCommands: [any ParsableCommand.Type] = [Straighten.self]
+    #else
+    static let pdfCommands: [any ParsableCommand.Type] = []
+    #endif
+
     static let configuration = CommandConfiguration(
         commandName: "score-prep",
         abstract: "Prepare scanned choir music for distribution.",
-        subcommands: [StraightenImage.self, Analyze.self, Synth.self]
+        subcommands: pdfCommands + [StraightenImage.self, Analyze.self, Synth.self]
     )
 }
 
@@ -78,27 +84,14 @@ struct StraightenImage: ParsableCommand {
     @Flag(help: "Also re-analyse the output and report staff angle and bend before and after.")
     var measure = false
 
-    struct Measurement: Encodable {
-        var staffCount: Int
-        var maxStaffAngleDegrees: Double
-        var maxVerticalExcursionPixels: Double
-        var maxFitRMS: Double
-        init(_ a: PageAnalysis) {
-            staffCount = a.fits.count
-            maxStaffAngleDegrees = a.maxStaffAngleDegrees
-            maxVerticalExcursionPixels = a.maxVerticalExcursion
-            maxFitRMS = a.fits.map(\.rms).max() ?? 0
-        }
-    }
-
     struct MeasuredReport: Encodable {
         var file: String
         var width: Int
         var height: Int
         var channels: Int
         var report: PageReport
-        var before: Measurement
-        var after: Measurement?
+        var before: PageMeasurement
+        var after: PageMeasurement?
         var seconds: Double
     }
 
@@ -114,9 +107,9 @@ struct StraightenImage: ParsableCommand {
             try ImageFiles.save(DebugOverlay.render(image, analysis: result.analysis), debugOverlay)
         }
         if measure {
-            let after = result.report.action == .unchanged ? nil : Measurement(PageAnalyzer.analyze(result.image))
+            let after = result.report.action == .unchanged ? nil : PageMeasurement(PageAnalyzer.analyze(result.image))
             let m = MeasuredReport(file: input, width: image.width, height: image.height, channels: image.channels,
-                                   report: result.report, before: Measurement(result.analysis),
+                                   report: result.report, before: PageMeasurement(result.analysis),
                                    after: after, seconds: seconds)
             if json {
                 try printJSON(m)
@@ -138,41 +131,81 @@ struct StraightenImage: ParsableCommand {
 
 // MARK: - analyze
 
-struct Analyze: ParsableCommand {
+struct Analyze: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
-        abstract: "Measure staff-line tilt and curvature without changing anything."
+        abstract: "Measure staff-line tilt and curvature without changing anything.",
+        discussion: "Inputs can be images or (on macOS) PDFs; every page of a PDF is measured."
     )
 
-    @Argument(help: "Input images.")
+    @Argument(help: "Input images or PDFs.")
     var inputs: [String]
+
+    @Option(help: "Pages of PDF inputs to measure, e.g. 2-55 or 1,3,7-9 (default: all).")
+    var pages: String?
+
+    @Option(help: "Number of PDF pages to measure at once (default: number of cores).")
+    var jobs: Int?
 
     @Flag(help: "Print results as JSON.")
     var json = false
 
-    @Flag(help: "Also list every staff.")
+    @Flag(help: "Also list every staff (image inputs only).")
     var staves = false
 
     struct Result: Encodable {
         var file: String
+        var page: Int?
         var metrics: StaffMetrics?
         var staffCount: Int
         var maxStaffAngleDegrees: Double
         var maxVerticalExcursionPixels: Double
         var maxFitRMS: Double
+        var skipped: String?
+
+        init(file: String, page: Int?, metrics: StaffMetrics?, measurement m: PageMeasurement?, skipped: String?) {
+            self.file = file
+            self.page = page
+            self.metrics = metrics
+            staffCount = m?.staffCount ?? 0
+            maxStaffAngleDegrees = m?.maxStaffAngleDegrees ?? 0
+            maxVerticalExcursionPixels = m?.maxVerticalExcursionPixels ?? 0
+            maxFitRMS = m?.maxFitRMS ?? 0
+            self.skipped = skipped
+        }
+
+        var line: String {
+            let name = page.map { "\(file) p\($0)" } ?? file
+            if let skipped { return "\(name): skipped (\(skipped))" }
+            return String(format: "%@: %d staves, max angle %.3f°, max excursion %.2f px, max rms %.2f px",
+                          name, staffCount, maxStaffAngleDegrees, maxVerticalExcursionPixels, maxFitRMS)
+        }
     }
 
-    func run() throws {
+    func run() async throws {
         var results: [Result] = []
         for path in inputs {
+            if path.lowercased().hasSuffix(".pdf") {
+                #if canImport(ImageIO)
+                let url = URL(fileURLWithPath: path)
+                let selection = try pages.map { try PageSelection.parse($0, pageCount: ScanPDF(url: url).pageCount) }
+                let measured = try await PDFAnalyzer.measure(
+                    url, pages: selection, jobs: jobs ?? ProcessInfo.processInfo.activeProcessorCount)
+                for m in measured {
+                    let r = Result(file: path, page: m.page, metrics: m.metrics, measurement: m.measurement,
+                                   skipped: m.skipped)
+                    results.append(r)
+                    if !json { print(r.line) }
+                }
+                continue
+                #else
+                throw ValidationError("PDF input is only supported on macOS: \(path)")
+                #endif
+            }
             let a = PageAnalyzer.analyze(try ImageFiles.load(path))
-            let r = Result(file: path, metrics: a.metrics, staffCount: a.fits.count,
-                           maxStaffAngleDegrees: a.maxStaffAngleDegrees,
-                           maxVerticalExcursionPixels: a.maxVerticalExcursion,
-                           maxFitRMS: a.fits.map(\.rms).max() ?? 0)
+            let r = Result(file: path, page: nil, metrics: a.metrics, measurement: PageMeasurement(a), skipped: nil)
             results.append(r)
             if !json {
-                print(String(format: "%@: %d staves, max angle %.3f°, max excursion %.2f px, max rms %.2f px",
-                             path, r.staffCount, r.maxStaffAngleDegrees, r.maxVerticalExcursionPixels, r.maxFitRMS))
+                print(r.line)
                 if staves {
                     for (i, f) in a.fits.enumerated() {
                         print(String(format: "  staff %2d: y %6.1f, x %4.0f–%4.0f, lines %d, angle %.3f°, excursion %.2f px, rms %.2f px",

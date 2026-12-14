@@ -18,6 +18,21 @@ public struct PageAnalysis: Sendable {
     public var maxVerticalExcursion: Double { fits.map(\.verticalExcursion).max() ?? 0 }
 }
 
+/// The page-level numbers used to judge straightening (see the target in plan.md).
+public struct PageMeasurement: Sendable, Codable, Equatable {
+    public var staffCount: Int
+    public var maxStaffAngleDegrees: Double
+    public var maxVerticalExcursionPixels: Double
+    public var maxFitRMS: Double
+
+    public init(_ analysis: PageAnalysis) {
+        staffCount = analysis.fits.count
+        maxStaffAngleDegrees = analysis.maxStaffAngleDegrees
+        maxVerticalExcursionPixels = analysis.maxVerticalExcursion
+        maxFitRMS = analysis.fits.map(\.rms).max() ?? 0
+    }
+}
+
 public enum PageAnalyzer {
     public static func analyze(_ image: Raster) -> PageAnalysis {
         let ink = Binarizer.inkMask(image)

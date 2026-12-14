@@ -8,12 +8,10 @@ add results, and log decisions in its "Decisions log" table.
 
 - **M1 (core straightening algorithm) is done** and merged into `main`. Ask the user before
   merging, pushing or opening PRs.
-- **Validated on all 9 sample PDFs (733 pages).** See `Validation/summary.md` and the plan.
-- **Next: M2.** Whole-PDF processing on macOS: extract each page's embedded image, straighten it,
-  write a new PDF, and add a `score-prep straighten in.pdf -o out.pdf` subcommand. See the plan's
-  Feature A task list for details (keep page size, metadata and ICC profiles; leave pages
-  without staves untouched; process pages in parallel). Page images are usually colour JPEG
-  at 200 or 300 dpi, but `SMC Fall 2025 marked music.pdf` mixes in 81 **1-bit** (Flate) pages.
+- **M2 (whole-PDF processing) is done** on branch `m2-pdf-io`, not merged yet:
+  `score-prep straighten in.pdf -o out.pdf`. Validated end to end on all 733 pages (the "after"
+  numbers are measured on the written PDF). See the plan's M2 section.
+- **Next: M3** (app shell), once the user has looked at M2's output.
 - Features B–G are **Preliminary**. The user will supply requirements, so don't build them
   until they have.
 
@@ -27,13 +25,20 @@ add results, and log decisions in its "Decisions log" table.
   the levelled frame, then bilinear remap). `PageAnalyzer` runs the analysis; `SyntheticPage`
   generates distorted test pages; `DebugOverlay` draws the detected lines.
 - `Sources/ScorePrepPlatform` — macOS adapters (`ImageFileIO` via ImageIO/CoreGraphics), all
-  inside `#if canImport(ImageIO)`. The PDF I/O for M2 goes here.
-- `Sources/score-prep` — CLI (swift-argument-parser): `straighten-image [--measure] [--json]`,
-  `analyze [--staves]`, `synth`. Negative option values need `=`, e.g. `--rotation=-0.8`.
+  inside `#if canImport(ImageIO)`. `ScanPDF` reads a page's single image without re-rendering
+  (content stream scanned with `CGPDFScanner`; anything else on the page → `unsupported`,
+  copied as is). `PageImageCodec` decodes it in its own colour space (no conversion) and
+  re-encodes it the same way (JPEG/1-bit/lossless). `PDFStraightener` runs pages in a bounded
+  task group and writes with a Quartz PDF context. `PDFAnalyzer` measures a PDF's pages.
+- `Sources/score-prep` — CLI (swift-argument-parser): `straighten in.pdf -o out.pdf [--pages]
+  [--rotate-only] [--jpeg-quality] [--debug DIR] [--json] [--jobs]` (macOS),
+  `straighten-image [--measure] [--json]`, `analyze [--staves] [--pages]` (images or PDFs), `synth`. Negative option values need `=`, e.g. `--rotation=-0.8`.
   PBM/PGM/PPM work everywhere; PNG/JPEG/TIFF on macOS only.
-- `Scripts/validate_scans.py` — runs straightening over every page of every PDF in `TestData/`
-  and writes `Validation/results.csv` and `Validation/summary.md`.
+- `Scripts/validate_scans.py` — runs `straighten` on every PDF in `TestData/`, measures the output
+  PDFs with `analyze`, and writes `Validation/results.csv` and `Validation/summary.md`.
 - `Tests/ScorePrepCoreTests` — Swift Testing (`import Testing`), on synthetic pages.
+- `Tests/ScorePrepPlatformTests` — macOS only: PDF in/out on a PDF built in the test, plus Pavane
+  pp. 1 and 10 when the LFS files are present (skipped otherwise).
 - `TestData/` — real licensed scans (the choir has licences to copy them for annotation),
   stored in **Git LFS** (`TestData/**` in `.gitattributes`). Run `git lfs install` once before
   cloning; if the PDFs are ~130-byte text pointers, run `git lfs pull`. CI doesn't fetch them
@@ -58,21 +63,22 @@ pushing, especially after changing `ScorePrepPlatform`, the CLI, or anything mac
 and excursion < 1 px on every music page.** Below that, results are within measurement noise
 (fit RMS is 0.3–0.7 px on real scans).
 
-Run the whole set (needs poppler: `brew install poppler`):
+Run the whole set (macOS; no poppler needed any more):
 
 ```sh
 swift build -c release
-Scripts/validate_scans.py                 # all of TestData; ~10 min on 2 cores
+Scripts/validate_scans.py                 # all of TestData; ~1.6 min on 8 cores
 Scripts/validate_scans.py --overlays /tmp/review   # also save overlays of pages to review
 ```
 
-Commit the updated `Validation/` files with any algorithm change. Current results (733 pages):
-725 straightened, median 0.007° / 0.05 px, worst 0.19° / 1.28 px; 6 pages miss the target
-(faint engravings, one staff each). The 8 unchanged pages are all text-only, which is correct.
+Commit the updated `Validation/` files with any algorithm change. Current results (733 pages,
+measured on the written PDFs): 725 straightened, median 0.009° / 0.06 px, worst 0.18° / 1.17 px;
+7 pages miss the target, all faint engravings at 0.10–0.18°. The 8 unchanged pages are all
+text-only, which is correct. Measuring the re-encoded JPEG adds a little noise on faint lines:
+at `--jpeg-quality 90`, two of the 7 pass, but the pages look the same at either quality.
 
-To look at a single page: `pdfimages -f N -l N file.pdf /tmp/p` (writes .ppm/.pbm), then
-`score-prep straighten-image /tmp/p-000.ppm -o out.ppm --debug-overlay dbg.ppm --measure`
-and `score-prep analyze --staves`.
+To look at one page: `score-prep straighten file.pdf -o /tmp/out.pdf --pages N --debug /tmp/dbg`
+(overlay in `/tmp/dbg/page-NNN.jpg`), then `score-prep analyze /tmp/out.pdf --pages N`.
 
 ## Lessons from M1 (don't undo these without re-validating)
 
@@ -97,6 +103,19 @@ and `score-prep analyze --staves`.
 - The refinement pass (re-analyse a gray preview, combine both corrections, resample once) is
   what finds bowed, densely beamed staves the first pass misses. It needs only half as many
   staves as pass 1, because a missed staff keeps its pass-1 correction.
+
+## Lessons from M2
+
+- Quartz's PDF context embeds JPEG data unchanged when drawing a `CGImage` made from JPEG bytes
+  (or a page via `drawPDFPage`), and stores identical images once. So untouched pages stay
+  byte-identical and straightened pages are JPEG-compressed exactly once, by us.
+- ImageIO's JPEG quality scale is not libjpeg's: 0.5 ≈ libjpeg 79, 0.9 ≈ 95. The scanner writes
+  ≈ libjpeg 37–55, so 0.9 nearly tripled file sizes. The default is 0.5 (+~40% size, ≈45 dB).
+- Decode JPEGs by drawing into a bitmap context in the image's own colour space: samples are then
+  copied unchanged, and re-encoding with the PDF's colour space keeps the colours. Untagged
+  DeviceRGB is written by Quartz as ICCBased sRGB, which is how viewers show DeviceRGB anyway.
+- Quartz rewrites document info: Creator, Title, Author, Subject and Keywords are copied;
+  Producer and the dates become Quartz's. It can't write /Rotate, so rotation is baked in.
 
 ## Conventions
 

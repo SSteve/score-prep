@@ -35,8 +35,10 @@ public enum StaffTracer {
 
     /// Traces staff lines in `lineMask` and groups them into staves.
     /// `angle` (radians) is the page's approximate line angle, used to shear the strip
-    /// projections so tilted lines still project sharply.
-    public static func trace(_ lineMask: BitMask, metrics: StaffMetrics, angle: Double) -> [TracedStaff] {
+    /// projections so tilted lines still project sharply. When `gray` is given, line centres
+    /// are weighted by gray level (sub-pixel accurate) rather than by mask pixels.
+    public static func trace(_ lineMask: BitMask, gray: Raster? = nil, metrics: StaffMetrics,
+                             angle: Double) -> [TracedStaff] {
         let w = lineMask.width, h = lineMask.height
         let d = Double(metrics.staffSpace)
         let maxThickness = max(2 * metrics.lineThickness, metrics.lineThickness + 3) + 2
@@ -51,15 +53,26 @@ public enum StaffTracer {
         // 1. Detect line centres in each vertical strip.
         var stripDetections: [[Detection]] = []
         var counts = [Int32](repeating: 0, count: h + 2 * pad)
+        var inkWeight = [Double](repeating: 0, count: h + 2 * pad)
+        let grayData = gray.map { $0.channels == 1 ? $0.data : $0.grayscale().data }
         lineMask.bits.withUnsafeBufferPointer { bits in
             for j in 0..<stripCount {
                 let x0 = j * stripWidth, x1 = x0 + stripWidth
-                for i in counts.indices { counts[i] = 0 }
+                for i in counts.indices { counts[i] = 0; inkWeight[i] = 0 }
                 var shiftSum = 0
                 for x in x0..<x1 {
                     shiftSum += shift[x]
                     let off = pad - shift[x]
                     for y in 0..<h where bits[y * w + x] != 0 { counts[y + off] += 1 }
+                    if let g = grayData {
+                        // Gray-level weight of line pixels and their vertical neighbours.
+                        for y in 0..<h {
+                            let near = bits[y * w + x] != 0
+                                || (y > 0 && bits[(y - 1) * w + x] != 0)
+                                || (y + 1 < h && bits[(y + 1) * w + x] != 0)
+                            if near { inkWeight[y + off] += Double(255 - Int(g[y * w + x])) }
+                        }
+                    }
                 }
                 let meanShift = Double(shiftSum) / Double(stripWidth)
                 let xMid = Double(x0 + x1 - 1) / 2
@@ -74,7 +87,16 @@ public enum StaffTracer {
                         wsum += Double(counts[r]); ysum += Double(counts[r]) * Double(r); r += 1
                     }
                     if r - start <= maxThickness {
-                        let sy = ysum / wsum - Double(pad)
+                        var centre = ysum / wsum
+                        if grayData != nil {
+                            // Refine with gray levels over the segment plus one row each side.
+                            var gw = 0.0, gy = 0.0
+                            for rr in max(start - 1, 0)...min(r, counts.count - 1) {
+                                gw += inkWeight[rr]; gy += inkWeight[rr] * Double(rr)
+                            }
+                            if gw > 0 { centre = gy / gw }
+                        }
+                        let sy = centre - Double(pad)
                         dets.append(Detection(sy: sy, x: xMid, y: sy + meanShift))
                     }
                 }

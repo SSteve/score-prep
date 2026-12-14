@@ -92,6 +92,14 @@ The sample scans are in `TestData/`. SMC buys licences for all the music it uses
 - **Short staves:** page 1 has an indented first system with short staves.
 - **No staves:** page 10 is a handwritten page of French pronunciation notes.
 
+**Seven more files added 2026-12-14** (668 pages, 733 in total with the two above). They add three things the first two files didn't have:
+
+- **300 dpi scans:** both `SMC Fall 2023 … part 1/2` files are 2480 × ~3215 px, 300 dpi JPEG.
+- **1-bit black-and-white pages:** 81 of the 178 pages in `SMC Fall 2025 marked music.pdf` are 1-bit bilevel images (Flate, not JPEG), mixed in with colour JPEG pages in the same PDF. **M2 must read and write these**; writing them back as 1-bit keeps the file small.
+- **Faint, thin engraving:** some publications (e.g. *For Good*, *Splendor* and *Gloria* in the spring files) have 1-px staff lines at gray ≈ 190–225, close to the paper. These drove most of the detection changes listed under Feature A.
+- **Text-only pages:** 8 pages in total (program pages, repertoire lists, a pronunciation guide, a contents page, Pavane's French notes). Straightening correctly leaves them unchanged; they are candidates for Feature F.
+- Tilt ranges up to 4.0° (Fall 2025 p. 84).
+
 ---
 
 ## 4. Features
@@ -116,13 +124,19 @@ The sample scans are in `TestData/`. SMC buys licences for all the music it uses
 
 **Pages without staves** (like page 1): leave them unchanged by default. A later option can straighten them using text lines instead.
 
-**Tasks**
-
 **Changes made during M1:**
 
 - **Rough angle first (step 4):** the horizontal opening now follows a rough page angle, estimated from all ink. Without this, horizontal runs along a staff line are too short to survive the opening on pages tilted more than about 3°.
 - **Extend past traced ends (step 8):** where a staff extends beyond the part that could be traced, the warp continues along the staff's end tangent, capped at ±½ staff space. Previously it was held constant, which left a slight bend at line ends.
 - **Plausibility limit (step 10):** the limit is 3 staff spaces, measured over traced parts only. Strongly splayed pages (Fall p. 16) need about 1.5 staff spaces of correction.
+
+**Changes made while validating on all 733 pages (2026-12-14):**
+
+- **Ink threshold (step 2):** anything at least 55 levels darker than the paper (median gray) counts as ink, capped at 215, as well as anything below Otsu's threshold. Thin, light staff lines at gray ≈ 190 were falling just above Otsu's threshold (≈ 189).
+- **False staves rejected (step 5):** a group of lines whose individual slopes differ by more than 0.25° (hairpins, slurs) is not a staff. A 4-line staff shorter than half the page's typical staff length is dropped. Both kinds were being used to plan the warp.
+- **Sub-pixel line centres (step 5):** line centres are weighted by gray level (the line's pixels plus one row each side) rather than by mask pixels.
+- **Lines land on whole pixel rows (step 8):** within each staff, the warp is adjusted by up to ±0.5 px so each line's centre falls exactly on a pixel row. Without this, a line that landed between rows was spread over two at half strength, and faint 1-px lines visibly faded. Now they come out crisper than in the tilted scan.
+- **Refinement pass:** the page is analysed again after the first correction (on a gray preview), and a second, small correction is computed. Staves the first pass couldn't trace (bowed staves with dense beaming, e.g. Spring 2026 p. 81, where 4 of 12 were missed) are found on the nearly level page. Both corrections are combined and the scan is **resampled once**. The refinement is used if the second pass finds at least half as many staves as the first; a staff it misses keeps its first-pass correction. This roughly doubles processing time (≈ 0.8 s per 200-dpi page).
 
 **Tasks**
 
@@ -135,13 +149,16 @@ The sample scans are in `TestData/`. SMC buys licences for all the music it uses
 - [x] Robust curve fitting with outlier rejection
 - [x] Global-rotation estimate
 - [x] Residual warp-field construction and margin handling
-- [x] Remap: pure Swift bilinear, parallel across rows. About 0.3 s per page in release builds, so a Core Image/vImage fast path is **deferred** until it's needed
+- [x] Remap: pure Swift bilinear, parallel across rows; chains of corrections are combined into one resample. About 0.3 s per page in release builds, so a Core Image/vImage fast path is **deferred** until it's needed
 - [x] Confidence checks, fallbacks and per-page report
 - [ ] PDF I/O: extract page JPEGs, replace page images, keep metadata and ICC profiles *(M2, macOS)*
+- [ ] PDF I/O for 1-bit bilevel page images (Fall 2025): read, straighten as gray, write back as 1-bit *(M2)*
 - [~] CLI: `straighten-image`, `analyze` and `synth` done. Still to do: `score-prep straighten in.pdf -o out.pdf [--pages 2-55] [--rotate-only] [--debug DIR] [--jpeg-quality 90]` *(M2)*
 - [x] Debug output: overlay of traced points (red) and fitted lines (blue)
 - [x] Validation on both sample files (see results below)
-- [ ] Regression tests on real scans (needs the M2 PDF reader, so they'll run on macOS)
+- [x] Validation script `Scripts/validate_scans.py`: extracts every page with poppler, straightens and re-measures it, and writes `Validation/results.csv` and `Validation/summary.md`
+- [x] Validation on all 9 sample files, 733 pages (see results below)
+- [ ] Regression tests on real scans in `swift test` (needs the M2 PDF reader, so they'll run on macOS); until then, run the validation script
 - [x] Performance: 65 pages in about 21 s on 2 cores, including image file I/O. Pages are independent, so M2 will process them in parallel
 
 **M1 results on the sample scans**
@@ -157,6 +174,22 @@ Measured with `score-prep analyze`. "Bend" is the peak-to-peak vertical excursio
 
 - All 63 music pages were straightened. Both pages without staves (Fall p. 1, Pavane p. 10) were left unchanged.
 - The worst remaining angle exceeds the original 0.05° target on 12 pages (0.053–0.080°). Their bends are all under 0.6 px, which is at the level of the measurement noise (fit RMS 0.3–0.7 px) and not visible. **Revised target:** worst angle < 0.1° and bend < 1 px.
+
+**Results on all 9 sample files (733 pages, 2026-12-14)**
+
+From `Scripts/validate_scans.py`; full per-page results in `Validation/`.
+
+| | First run (M1 algorithm) | After the changes above |
+|---|---|---|
+| Pages straightened | 643 (81 1-bit pages could not be read) | 725 |
+| Pages left unchanged | 9 | 8 (all text-only, correctly) |
+| Median page's worst angle after | 0.035° | 0.007° |
+| Worst angle after | 1.49° | 0.19° |
+| Median page's worst bend after | 0.26 px | 0.05 px |
+| Worst bend after | 5.1 px | 1.28 px |
+| Pages missing the target | 41 | 6 |
+
+The 6 remaining pages (Spring 2026 p. 100; spring 25 part 2 pp. 6, 12, 18, 77, 94) are at 0.11–0.19° and 0.6–1.3 px, on one staff each. They are all faint, thin engravings, where the measurement itself is least reliable; their overlays look straight. Run time is about 10 min for 733 pages on 2 cores.
 
 ### Feature B — Page numbers (**Preliminary**)
 
@@ -225,6 +258,8 @@ Pages that contain only text, such as a concert program page (Fall file, page 1)
 - What happens to handwriting on such pages (e.g. Pavane page 10): keep it as an image, leave the page as a scan, or something else?
 - Should an editable text step come between OCR and output, so mistakes can be fixed?
 
+Candidate pages in the test data (the 8 pages straightening leaves unchanged): Fall 2026 part 1 p. 1, Fall 2025 p. 135, Spring 2026 pp. 1, 96, 97, 98, spring 25 part 1 p. 1, Pavane p. 10.
+
 - [ ] Gather requirements
 - [ ] Design
 
@@ -258,7 +293,7 @@ Where lyrics on a scan are hard to read (faint, broken or blurred print), erase 
 ## 6. Testing strategy
 
 - **Synthetic pages with known distortions:** generated staves warped by set amounts. Tests check that the recovered geometry matches within tolerance. These run on Linux and macOS.
-- **Real scans:** the licensed sample PDFs in `TestData/`. Tests check the remaining tilt and curvature on every music page after processing, and that pages without staves are left unchanged.
+- **Real scans:** the licensed sample PDFs in `TestData/`, checked page by page with `Scripts/validate_scans.py` (needs poppler and a release build). It records the remaining tilt and bend of every music page and which pages were left unchanged. Re-run it after any algorithm change and commit the updated `Validation/` files.
 - **Measurement tool:** the same tilt and curvature measurement used in section 3, run on the output, serves as a regression metric.
 - **Manual review:** debug overlays and, later, the swipe preview.
 
@@ -284,3 +319,5 @@ Where lyrics on a scan are hard to read (faint, broken or blurred print), erase 
 | 2026-12-14 | Licensed sample scans are committed to `TestData/` (plain git; switch to Git LFS if the folder grows past ~100 MB). |
 | 2026-12-14 | Tests use Swift Testing (`import Testing`). CI runs the core tests on Linux (`swift:6.0` container) and everything on macOS 15. |
 | 2026-12-14 | Straightening target revised to worst angle < 0.1° and bend < 1 px. A 0.05° angle limit is below the measurement noise on real scans. |
+| 2026-12-14 | Seven more licensed scans added (TestData is now ~183 MB, past the ~100 MB point set for Git LFS). **Open:** whether to move TestData to Git LFS. Doing so rewrites history, so it's Steve's call. |
+| 2026-12-14 | Straightening uses a refinement pass by default, with both corrections combined into one resample. Staff lines are snapped to whole pixel rows so faint lines don't fade. |

@@ -21,8 +21,8 @@ and tests on Linux.
 ## Command-line tool (work in progress)
 
 ```sh
-# Straighten one page image (PPM/PGM everywhere; PNG/JPEG/TIFF on macOS)
-score-prep straighten-image page.png -o page-straight.png --debug-overlay page-lines.png
+# Straighten one page image (PBM/PGM/PPM everywhere; PNG/JPEG/TIFF on macOS)
+score-prep straighten-image page.png -o page-straight.png --debug-overlay page-lines.png --measure
 
 # Measure remaining tilt and curvature
 score-prep analyze --staves page-straight.png
@@ -33,7 +33,10 @@ score-prep synth -o test.ppm --rotation=-0.8 --splay=0.4 --bow=3
 
 Whole-PDF processing (`score-prep straighten in.pdf -o out.pdf`) is milestone M2.
 
-## Test data
+## Test data and validation
 
 `TestData/` holds real scans used to validate the algorithms. The music in them is licensed
 by the choir, which allows copies for annotation.
+
+`Scripts/validate_scans.py` straightens every page of every scan and re-measures it (needs
+poppler: `brew install poppler`, and a release build). Results are in `Validation/`.

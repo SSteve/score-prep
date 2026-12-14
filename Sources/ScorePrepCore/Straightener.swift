@@ -10,6 +10,10 @@ public struct StraightenOptions: Sendable, Equatable {
     public var maxWarpStaffSpaces = 3.0
     /// Staves whose fit residual exceeds this (pixels) are ignored as unreliable.
     public var maxStaffRMS = 1.5
+    /// Re-analyse the straightened page and refine the correction. Staves that could not be
+    /// traced on the original (bowed staves with dense beaming) are usually found once the
+    /// page is nearly level. Both corrections are combined, so the scan is resampled once.
+    public var refine = true
 
     public init() {}
 }
@@ -32,6 +36,8 @@ public struct PageReport: Sendable, Codable, Equatable {
     public var maxWarpPixels: Double
     /// Worst per-staff fit residual, in pixels.
     public var maxFitRMS: Double
+    /// Number of correction passes combined (1, or 2 when refinement was used).
+    public var passes: Int = 1
 
     public var summary: String {
         var s: String
@@ -53,8 +59,26 @@ public struct PageReport: Sendable, Codable, Equatable {
 public struct WarpBand: Sendable, Equatable {
     public var top: Double
     public var bottom: Double
-    /// Vertical displacement per output column: source y = output y + shift[x].
+    /// Vertical displacement per output column: source y = output y + shift[x] − snap(y).
     public var shift: [Float]
+    /// Output rows on which this staff's line centres land (whole numbers), top to bottom.
+    public var lineRows: [Double] = []
+    /// Per-line snap offsets: how far each line was moved to land on its whole row.
+    public var lineSnaps: [Double] = []
+
+    /// Snap offset at output row `y`: interpolated between the lines, constant outside them.
+    func snap(at y: Double) -> Double {
+        guard let firstRow = lineRows.first, let lastRow = lineRows.last else { return 0 }
+        if y <= firstRow { return lineSnaps.first! }
+        if y >= lastRow { return lineSnaps.last! }
+        for i in 1..<lineRows.count where y <= lineRows[i] {
+            let t = (y - lineRows[i - 1]) / max(lineRows[i] - lineRows[i - 1], 1e-6)
+            return lineSnaps[i - 1] * (1 - t) + lineSnaps[i] * t
+        }
+        return lineSnaps.last!
+    }
+    var topSnap: Double { lineSnaps.first ?? 0 }
+    var bottomSnap: Double { lineSnaps.last ?? 0 }
 }
 
 /// The geometric correction for a page: a rotation about the page centre followed by
@@ -73,19 +97,56 @@ public struct Correction: Sendable, Equatable {
             for i in row.indices { row[i] = 0 }
             return
         }
-        if y <= first.top { row = first.shift; return }
-        if y >= last.bottom { row = last.shift; return }
+        func fill(_ band: WarpBand, snap: Double) {
+            let s = Float(snap)
+            for x in row.indices { row[x] = band.shift[x] - s }
+        }
+        if y <= first.top { fill(first, snap: first.topSnap); return }
+        if y >= last.bottom { fill(last, snap: last.bottomSnap); return }
         for (i, band) in bands.enumerated() {
             if y <= band.bottom {
-                if y >= band.top { row = band.shift; return }
+                if y >= band.top { fill(band, snap: band.snap(at: y)); return }
                 // Between the previous band and this one: blend linearly.
                 let prev = bands[i - 1]
-                let t = Float((y - prev.bottom) / max(band.top - prev.bottom, 1e-6))
-                for x in row.indices { row[x] = prev.shift[x] * (1 - t) + band.shift[x] * t }
+                let t = (y - prev.bottom) / max(band.top - prev.bottom, 1e-6)
+                let snap = Float(prev.bottomSnap * (1 - t) + band.topSnap * t)
+                let tf = Float(t)
+                for x in row.indices { row[x] = prev.shift[x] * (1 - tf) + band.shift[x] * tf - snap }
                 return
             }
         }
-        row = last.shift
+        fill(last, snap: last.bottomSnap)
+    }
+}
+
+extension Correction {
+    /// Vertical displacement at an arbitrary output point (x may be fractional).
+    func verticalShift(x: Double, y: Double) -> Double {
+        guard let first = bands.first, let last = bands.last else { return 0 }
+        func shift(_ band: WarpBand) -> Double {
+            let xc = min(max(x, 0), Double(width - 1))
+            let i = Int(xc), f = xc - Double(i)
+            let a = Double(band.shift[i]), b = Double(band.shift[min(i + 1, width - 1)])
+            return a + (b - a) * f
+        }
+        if y <= first.top { return shift(first) - first.topSnap }
+        if y >= last.bottom { return shift(last) - last.bottomSnap }
+        // Binary search for the first band whose bottom is at or below y.
+        var lo = 0, hi = bands.count - 1
+        while lo < hi { let mid = (lo + hi) / 2; if bands[mid].bottom < y { lo = mid + 1 } else { hi = mid } }
+        let band = bands[lo]
+        if y >= band.top { return shift(band) - band.snap(at: y) }
+        let prev = bands[lo - 1]
+        let t = (y - prev.bottom) / max(band.top - prev.bottom, 1e-6)
+        return shift(prev) * (1 - t) + shift(band) * t - (prev.bottomSnap * (1 - t) + band.topSnap * t)
+    }
+
+    /// Maps an output point to the corresponding point of this correction's input.
+    func sourcePoint(x: Double, y: Double) -> (x: Double, y: Double) {
+        let cx = Double(width) / 2, cy = Double(height) / 2
+        let qx = x - cx, qy = y + verticalShift(x: x, y: y) - cy
+        let c = cos(rotation), s = sin(rotation)
+        return (c * qx - s * qy + cx, s * qx + c * qy + cy)
     }
 }
 
@@ -97,7 +158,31 @@ public enum Straightener {
         let analysis = PageAnalyzer.analyze(image)
         let (correction, report) = plan(analysis, options: options)
         guard let correction else { return (image, report, analysis) }
-        return (apply(correction, to: image), report, analysis)
+        guard options.refine, !options.rotateOnly, report.action == .straightened else {
+            return (apply(correction, to: image), report, analysis)
+        }
+
+        // Second pass on a gray preview of the first result.
+        let preview = apply([correction], to: image.grayscale())
+        let second = PageAnalyzer.analyze(preview)
+        var refineOptions = options
+        refineOptions.refine = false
+        let (refinement, report2) = plan(second, options: refineOptions)
+        // The refinement is a small residual correction. A staff the second pass misses keeps
+        // its first-pass correction and takes its neighbours' residual, so it need not find
+        // every staff, just enough to be trustworthy.
+        guard let refinement, report2.action == .straightened,
+              2 * report2.staffCount >= report.staffCount
+        else {
+            return (apply(correction, to: image), report, analysis)
+        }
+        var combined = report
+        combined.passes = 2
+        combined.staffCount = max(report.staffCount, report2.staffCount)
+        combined.tiltDegrees = report.tiltDegrees + report2.tiltDegrees
+        combined.maxWarpPixels = max(report.maxWarpPixels, report2.maxWarpPixels)
+        combined.maxFitRMS = report2.maxFitRMS
+        return (apply([correction, refinement], to: image), combined, analysis)
     }
 
     /// Works out the correction for an analysed page, or nil if the page should be left alone.
@@ -157,9 +242,15 @@ public enum Straightener {
                 shift[x] = Float(g)
                 if Double(x) >= fit.xMin && Double(x) <= fit.xMax { maxWarp = max(maxWarp, abs(g)) }
             }
-            staffBands.append(WarpBand(top: fit.offsets.first! + f0 - d,
-                                       bottom: fit.offsets.last! + f0 + d,
-                                       shift: shift))
+            // Land every line centre exactly on a pixel row: a line between two rows would be
+            // spread over both at half strength, and thin, faint lines would fade.
+            let targets = fit.offsets.map { $0 + f0 }
+            let rows = targets.map { $0.rounded() }
+            staffBands.append(WarpBand(top: targets.first! - d,
+                                       bottom: targets.last! + d,
+                                       shift: shift,
+                                       lineRows: rows,
+                                       lineSnaps: zip(rows, targets).map { $0 - $1 }))
         }
         report.maxWarpPixels = maxWarp
         if maxWarp > options.maxWarpStaffSpaces * d {
@@ -182,8 +273,16 @@ public enum Straightener {
 
     /// Resamples `image` through `correction` (bilinear, white outside the source).
     public static func apply(_ correction: Correction, to image: Raster) -> Raster {
+        apply([correction], to: image)
+    }
+
+    /// Resamples `image` through a chain of corrections in one step: `corrections[0]` applies to
+    /// the original image, `corrections[1]` to its result, and so on.
+    public static func apply(_ corrections: [Correction], to image: Raster) -> Raster {
+        guard let correction = corrections.last else { return image }
+        let earlier = Array(corrections.dropLast().reversed())
         let w = image.width, h = image.height, ch = image.channels
-        precondition(w == correction.width && h == correction.height)
+        precondition(corrections.allSatisfy { $0.width == w && $0.height == h })
         var out = [UInt8](repeating: 255, count: w * h * ch)
         let cx = Double(w) / 2, cy = Double(h) / 2
         let cosT = cos(correction.rotation), sinT = sin(correction.rotation)
@@ -205,8 +304,9 @@ public enum Straightener {
                             // Output → levelled frame (vertical warp) → source (rotation).
                             let qx = Double(x) - cx
                             let qy = Double(y) + Double(shift[x]) - cy
-                            let sx = cosT * qx - sinT * qy + cx
-                            let sy = sinT * qx + cosT * qy + cy
+                            var sx = cosT * qx - sinT * qy + cx
+                            var sy = sinT * qx + cosT * qy + cy
+                            for c in earlier { (sx, sy) = c.sourcePoint(x: sx, y: sy) }
                             let o = (y * w + x) * ch
                             sampleBilinear(src, w, h, ch, sx, sy, dstBase + o)
                         }

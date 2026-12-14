@@ -1,6 +1,7 @@
 import Foundation
 
-/// Minimal binary PGM (P5) / PPM (P6) reading and writing, 8-bit only.
+/// Minimal binary PNM support: reads PBM (P4, 1-bit, returned as 0/255 gray), PGM (P5) and
+/// PPM (P6); writes PGM and PPM. 8-bit only for PGM/PPM.
 /// Used for tests and for the command-line tool on platforms without ImageIO.
 public enum PNM {
     public enum Error: Swift.Error, CustomStringConvertible {
@@ -34,6 +35,20 @@ public enum PNM {
             return s
         }
         let magic = token()
+        if magic == "P4" {
+            guard let w = Int(token()), let h = Int(token()) else { throw Error.unsupported("bad header") }
+            i += 1 // single whitespace after height
+            let rowBytes = (w + 7) / 8
+            guard bytes.count - i >= rowBytes * h else { throw Error.truncated }
+            var data = [UInt8](repeating: 255, count: w * h)
+            for y in 0..<h {
+                let row = i + y * rowBytes
+                for x in 0..<w where bytes[row + x / 8] & (0x80 >> UInt8(x % 8)) != 0 {
+                    data[y * w + x] = 0 // PBM: 1 = black
+                }
+            }
+            return Raster(width: w, height: h, channels: 1, data: data)
+        }
         let channels: Int
         switch magic {
         case "P5": channels = 1

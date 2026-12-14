@@ -43,6 +43,31 @@ import Testing
         #expect(after.maxVerticalExcursion < 0.75, "residual excursion \(after.maxVerticalExcursion) px")
     }
 
+    @Test func combinedCorrectionsMatchSequentialApplication() throws {
+        let image = Self.page.render(.init(rotationDegrees: 1.2, bowPixels: 4)).grayscale()
+        let (c1, _) = Straightener.plan(PageAnalyzer.analyze(image))
+        let first = try #require(c1)
+        let once = Straightener.apply(first, to: image)
+        let (c2, _) = Straightener.plan(PageAnalyzer.analyze(once))
+        let second = try #require(c2)
+        let sequential = Straightener.apply(second, to: once)
+        let combined = Straightener.apply([first, second], to: image)
+        // Sequential application blurs twice, so allow small per-pixel differences on average.
+        var total = 0
+        for (a, b) in zip(sequential.data, combined.data) { total += abs(Int(a) - Int(b)) }
+        let meanDiff = Double(total) / Double(combined.data.count)
+        #expect(meanDiff < 2.0, "mean difference \(meanDiff)")
+    }
+
+    @Test func refinementPassIsUsed() {
+        let image = Self.page.render(.init(rotationDegrees: -0.8, splayDegrees: 0.5, bowPixels: 5))
+        let result = Straightener.straighten(image)
+        #expect(result.report.passes == 2)
+        var once = StraightenOptions()
+        once.refine = false
+        #expect(Straightener.straighten(image, options: once).report.passes == 1)
+    }
+
     @Test func rotateOnlyLeavesSplay() {
         let image = Self.page.render(.init(rotationDegrees: 0.6, splayDegrees: 0.6))
         var options = StraightenOptions()
@@ -112,5 +137,14 @@ import Testing
         #expect(try PNM.decode(PNM.encode(r)) == r)
         let g = Raster(width: 2, height: 2, channels: 1, data: [0, 64, 128, 255])
         #expect(try PNM.decode(PNM.encode(g)) == g)
+    }
+
+    @Test func readsBitmap() throws {
+        // 10×2 PBM: row 0 = 1000000001, row 1 = 0110000000 (1 = black).
+        let bytes = Array("P4\n10 2\n".utf8) + [0b1000_0000, 0b0100_0000, 0b0110_0000, 0b0000_0000]
+        let r = try PNM.decode(bytes)
+        #expect(r.channels == 1 && r.width == 10 && r.height == 2)
+        #expect(r.data == [0, 255, 255, 255, 255, 255, 255, 255, 255, 0,
+                           255, 0, 0, 255, 255, 255, 255, 255, 255, 255])
     }
 }

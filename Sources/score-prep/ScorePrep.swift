@@ -20,13 +20,13 @@ enum ImageFiles {
     static func load(_ path: String) throws -> Raster {
         let url = URL(fileURLWithPath: path)
         switch url.pathExtension.lowercased() {
-        case "pgm", "ppm", "pnm":
+        case "pbm", "pgm", "ppm", "pnm":
             return try PNM.read(url)
         default:
             #if canImport(ImageIO)
             return try ImageFileIO.load(url)
             #else
-            throw ValidationError("only .pgm/.ppm images are supported on this platform: \(path)")
+            throw ValidationError("only .pbm/.pgm/.ppm images are supported on this platform: \(path)")
             #endif
         }
     }
@@ -60,7 +60,7 @@ struct StraightenImage: ParsableCommand {
         abstract: "Straighten the staff lines in one image file."
     )
 
-    @Argument(help: "Input image (.ppm/.pgm everywhere; also .png/.jpg/.tiff on macOS).")
+    @Argument(help: "Input image (.ppm/.pgm/.pbm everywhere; also .png/.jpg/.tiff on macOS).")
     var input: String
 
     @Option(name: .shortAndLong, help: "Output image path.")
@@ -75,16 +75,64 @@ struct StraightenImage: ParsableCommand {
     @Flag(help: "Print the page report as JSON.")
     var json = false
 
+    @Flag(help: "Also re-analyse the output and report staff angle and bend before and after.")
+    var measure = false
+
+    struct Measurement: Encodable {
+        var staffCount: Int
+        var maxStaffAngleDegrees: Double
+        var maxVerticalExcursionPixels: Double
+        var maxFitRMS: Double
+        init(_ a: PageAnalysis) {
+            staffCount = a.fits.count
+            maxStaffAngleDegrees = a.maxStaffAngleDegrees
+            maxVerticalExcursionPixels = a.maxVerticalExcursion
+            maxFitRMS = a.fits.map(\.rms).max() ?? 0
+        }
+    }
+
+    struct MeasuredReport: Encodable {
+        var file: String
+        var width: Int
+        var height: Int
+        var channels: Int
+        var report: PageReport
+        var before: Measurement
+        var after: Measurement?
+        var seconds: Double
+    }
+
     func run() throws {
         let image = try ImageFiles.load(input)
         var options = StraightenOptions()
         options.rotateOnly = rotateOnly
+        let start = Date()
         let result = Straightener.straighten(image, options: options)
+        let seconds = Date().timeIntervalSince(start)
         try ImageFiles.save(result.image, output)
         if let debugOverlay {
             try ImageFiles.save(DebugOverlay.render(image, analysis: result.analysis), debugOverlay)
         }
-        if json { try printJSON(result.report) } else { print("\(input): \(result.report.summary)") }
+        if measure {
+            let after = result.report.action == .unchanged ? nil : Measurement(PageAnalyzer.analyze(result.image))
+            let m = MeasuredReport(file: input, width: image.width, height: image.height, channels: image.channels,
+                                   report: result.report, before: Measurement(result.analysis),
+                                   after: after, seconds: seconds)
+            if json {
+                try printJSON(m)
+            } else {
+                var line = "\(input): \(result.report.summary)"
+                if let after {
+                    line += String(format: "; after: max angle %.3f°, max bend %.2f px",
+                                   after.maxStaffAngleDegrees, after.maxVerticalExcursionPixels)
+                }
+                print(line)
+            }
+        } else if json {
+            try printJSON(result.report)
+        } else {
+            print("\(input): \(result.report.summary)")
+        }
     }
 }
 

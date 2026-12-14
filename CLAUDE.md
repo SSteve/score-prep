@@ -8,10 +8,12 @@ add results, and log decisions in its "Decisions log" table.
 
 - **M1 (core straightening algorithm) is done** on branch `m1-core-straightening`, which is
   not merged into `main` yet. Ask the user before merging, pushing or opening PRs.
-- **Next: M2.** Whole-PDF processing on macOS: extract each page's embedded JPEG, straighten it,
+- **Validated on all 9 sample PDFs (733 pages).** See `Validation/summary.md` and the plan.
+- **Next: M2.** Whole-PDF processing on macOS: extract each page's embedded image, straighten it,
   write a new PDF, and add a `score-prep straighten in.pdf -o out.pdf` subcommand. See the plan's
   Feature A task list for details (keep page size, metadata and ICC profiles; leave pages
-  without staves untouched; process pages in parallel).
+  without staves untouched; process pages in parallel). Page images are usually colour JPEG
+  at 200 or 300 dpi, but `SMC Fall 2025 marked music.pdf` mixes in 81 **1-bit** (Flate) pages.
 - Features B–G are **Preliminary**. The user will supply requirements, so don't build them
   until they have.
 
@@ -26,8 +28,11 @@ add results, and log decisions in its "Decisions log" table.
   generates distorted test pages; `DebugOverlay` draws the detected lines.
 - `Sources/ScorePrepPlatform` — macOS adapters (`ImageFileIO` via ImageIO/CoreGraphics), all
   inside `#if canImport(ImageIO)`. The PDF I/O for M2 goes here.
-- `Sources/score-prep` — CLI (swift-argument-parser): `straighten-image`, `analyze [--staves]`,
-  `synth`. Negative option values need `=`, e.g. `--rotation=-0.8`.
+- `Sources/score-prep` — CLI (swift-argument-parser): `straighten-image [--measure] [--json]`,
+  `analyze [--staves]`, `synth`. Negative option values need `=`, e.g. `--rotation=-0.8`.
+  PBM/PGM/PPM work everywhere; PNG/JPEG/TIFF on macOS only.
+- `Scripts/validate_scans.py` — runs straightening over every page of every PDF in `TestData/`
+  and writes `Validation/results.csv` and `Validation/summary.md`.
 - `Tests/ScorePrepCoreTests` — Swift Testing (`import Testing`), on synthetic pages.
 - `TestData/` — real licensed scans (the choir has licences to copy them for annotation).
 
@@ -47,11 +52,21 @@ CI (`.github/workflows/ci.yml`) runs the core tests on Linux (`swift:6.0`) and e
 and excursion < 1 px on every music page.** Below that, results are within measurement noise
 (fit RMS is 0.3–0.7 px on real scans).
 
-M1 results (`.build/release/score-prep` over every page of both PDFs): worst 0.08° / 0.54 px,
-median 0.03° / 0.22 px. Fall p.1 (typed program) and Pavane p.10 (handwritten notes) are left
-unchanged. Until the PDF reader exists, extract page images with poppler, e.g.
-`pdfimages -j file.pdf dir/p` (on macOS: `brew install poppler`), then use the `.jpg` files
-directly on macOS.
+Run the whole set (needs poppler: `brew install poppler`):
+
+```sh
+swift build -c release
+Scripts/validate_scans.py                 # all of TestData; ~10 min on 2 cores
+Scripts/validate_scans.py --overlays /tmp/review   # also save overlays of pages to review
+```
+
+Commit the updated `Validation/` files with any algorithm change. Current results (733 pages):
+725 straightened, median 0.007° / 0.05 px, worst 0.19° / 1.28 px; 6 pages miss the target
+(faint engravings, one staff each). The 8 unchanged pages are all text-only, which is correct.
+
+To look at a single page: `pdfimages -f N -l N file.pdf /tmp/p` (writes .ppm/.pbm), then
+`score-prep straighten-image /tmp/p-000.ppm -o out.ppm --debug-overlay dbg.ppm --measure`
+and `score-prep analyze --staves`.
 
 ## Lessons from M1 (don't undo these without re-validating)
 
@@ -64,8 +79,18 @@ directly on macOS.
 - The warp plausibility limit is 3 staff spaces, measured over traced parts only. Fall p.16 is
   strongly splayed (2.2° at the top, 0.2° at the bottom) and needs ~1.5 staff spaces. A tighter
   limit silently fell back to rotation only.
-- Both pages without staves must stay byte-identical (tests check this on synthetic
+- Pages without staves must stay byte-identical (tests check this on synthetic
   blank/text pages).
+- Ink threshold: max(Otsu, paper − 55), capped at 215. Faint 1-px staff lines (gray ≈ 190) sit
+  just above Otsu's threshold.
+- Reject false staves: per-line slopes must agree within 0.25° (hairpins and slurs diverge);
+  4-line staves shorter than half the typical staff length are dropped.
+- Line centres are gray-weighted. Mask-pixel centroids snap to whole rows and give ±0.5 px noise.
+- Staff lines are snapped to whole output rows (±0.5 px stretch inside a staff). Otherwise faint
+  lines that land between two rows fade visibly.
+- The refinement pass (re-analyse a gray preview, combine both corrections, resample once) is
+  what finds bowed, densely beamed staves the first pass misses. It needs only half as many
+  staves as pass 1, because a missed staff keeps its pass-1 correction.
 
 ## Conventions
 

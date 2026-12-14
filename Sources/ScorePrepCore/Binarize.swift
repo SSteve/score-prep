@@ -21,11 +21,19 @@ public enum Binarizer {
         return UInt8(threshold)
     }
 
-    /// Ink mask using Otsu's threshold, capped so that faint pencil and light
-    /// background never pull the threshold too close to white.
+    /// Ink mask for staff detection.
+    ///
+    /// Otsu's threshold separates solid ink (noteheads, text) from paper, but thin, light staff
+    /// lines (gray ≈ 190 on some engravings) can fall just above it. So anything at least
+    /// 55 levels darker than the paper (the median gray) also counts as ink, with the
+    /// threshold capped at 215 so JPEG noise around paper-white never does.
     public static func inkMask(_ image: Raster) -> BitMask {
         let gray = image.grayscale()
-        let t = min(otsuThreshold(gray), 200)
+        var hist = [Int](repeating: 0, count: 256)
+        for v in gray.data { hist[Int(v)] += 1 }
+        var paper = 255, seen = 0
+        for v in 0..<256 { seen += hist[v]; if seen * 2 >= gray.data.count { paper = v; break } }
+        let t = UInt8(min(max(Int(otsuThreshold(gray)), paper - 55), 215))
         var mask = BitMask(width: gray.width, height: gray.height)
         for i in 0..<gray.data.count where gray.data[i] <= t { mask.bits[i] = 1 }
         return mask

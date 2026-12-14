@@ -31,14 +31,26 @@ public enum PageAnalyzer {
         let lines = StaffLineMask.extract(from: ink, metrics: metrics, angle: roughAngle)
         let angle = StaffLineMask.dominantAngle(lines)
         result.sweepAngle = angle
-        let traced = StaffTracer.trace(lines, metrics: metrics, angle: angle)
+        let traced = StaffTracer.trace(lines, gray: image, metrics: metrics, angle: angle)
         let xRef = Double(image.width) / 2
+        var candidates: [(TracedStaff, StaffFit)] = []
         for staff in traced {
-            if let fit = StaffFit.fit(lines: staff.lines, xRef: xRef) {
-                result.staves.append(staff)
-                result.fits.append(fit)
-            }
+            // Real staff lines are parallel; diverging groups are hairpins or slurs.
+            guard StaffFit.lineSlopeSpreadDegrees(staff.lines) <= maxLineSlopeSpreadDegrees else { continue }
+            if let fit = StaffFit.fit(lines: staff.lines, xRef: xRef) { candidates.append((staff, fit)) }
+        }
+        // A 4-line "staff" much shorter than the page's typical staff is almost always a
+        // false detection (parallel extender lines, beams, a staff with lines missed).
+        let fullSpans = candidates.filter { $0.1.offsets.count == 5 }.map { $0.1.xMax - $0.1.xMin }.sorted()
+        let typicalSpan = fullSpans.isEmpty ? 0 : fullSpans[fullSpans.count / 2]
+        for (staff, fit) in candidates {
+            if fit.offsets.count < 5 && fit.xMax - fit.xMin < 0.5 * typicalSpan { continue }
+            result.staves.append(staff)
+            result.fits.append(fit)
         }
         return result
     }
+
+    /// Largest allowed difference between the slopes of a staff's lines.
+    public static let maxLineSlopeSpreadDegrees = 0.25
 }

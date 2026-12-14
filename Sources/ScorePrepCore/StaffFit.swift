@@ -118,6 +118,22 @@ public struct StaffFit: Sendable, Equatable, Codable {
                         rms: rms, pointCount: keptX.count)
     }
 
+    /// Difference between the steepest and shallowest straight-line slope of the individual
+    /// lines, in degrees. Real staff lines are parallel (≈ 0); hairpins, slurs and other
+    /// line groups mistaken for a staff are not.
+    public static func lineSlopeSpreadDegrees(_ lines: [[LinePoint]]) -> Double {
+        var slopes: [Double] = []
+        for line in lines where line.count >= 3 {
+            let n = Double(line.count)
+            let mx = line.reduce(0) { $0 + $1.x } / n, my = line.reduce(0) { $0 + $1.y } / n
+            var sxx = 0.0, sxy = 0.0
+            for p in line { sxx += (p.x - mx) * (p.x - mx); sxy += (p.x - mx) * (p.y - my) }
+            if sxx > 0 { slopes.append(atan(sxy / sxx) * 180 / .pi) }
+        }
+        guard let lo = slopes.min(), let hi = slopes.max() else { return .infinity }
+        return hi - lo
+    }
+
     /// Gaussian elimination with partial pivoting. Returns nil for a singular system.
     static func solve(_ a: [[Double]], _ b: [Double]) -> [Double]? {
         let n = b.count

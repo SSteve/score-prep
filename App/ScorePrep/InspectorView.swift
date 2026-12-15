@@ -42,9 +42,10 @@ struct InspectorView: View {
 
     private func pageSection(number: Int, entry: PacketPageEntry) -> some View {
         let state = session.pageStates[entry.id]
-        return Section("Page \(number)") {
-            LabeledContent("Scan", value: project.source(entry.sourceID)?.name ?? "Missing")
-            LabeledContent("Scan page", value: "\(entry.page)")
+        return Section("Page \(number) of \(project.pages.count)") {
+            let source = project.source(entry.sourceID)
+            LabeledContent("Scan", value: source?.name ?? "Missing")
+            LabeledContent("Scan page", value: source.map { "\(entry.page) of \($0.pageCount)" } ?? "\(entry.page)")
             if let image = state?.image {
                 LabeledContent("Image", value: "\(image.width) × \(image.height) px")
                 LabeledContent("Resolution", value: "\(Int(image.dpi.rounded())) dpi")

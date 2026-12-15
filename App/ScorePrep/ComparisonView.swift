@@ -19,20 +19,20 @@ struct ComparisonView: View {
     @State private var position = ScrollPosition()
     @State private var scroll = ScrollState()
     @GestureState private var pinch = 1.0
-    @Environment(\.self) private var environment
-
+    
     static let zoomRange = 0.25...8.0
 
     /// One step of the Zoom In and Zoom Out commands.
     static func zoomedIn(_ zoom: Double) -> Double { min(zoom * 1.5, zoomRange.upperBound) }
     static func zoomedOut(_ zoom: Double) -> Double { max(zoom / 1.5, zoomRange.lowerBound) }
+    static func clampedZoom(_ zoom: Double) -> Double { min(max(zoom, zoomRange.lowerBound), zoomRange.upperBound) }
 
     var body: some View {
         GeometryReader { geometry in
             let view = geometry.size
             let pixels = preview.pixelSize
             let fit = min(view.width / pixels.width, view.height / pixels.height)
-            let scale = fit * min(max(zoom * pinch, Self.zoomRange.lowerBound), Self.zoomRange.upperBound)
+            let scale = fit * Self.clampedZoom(zoom * pinch)
             let content = CGSize(width: pixels.width * scale, height: pixels.height * scale)
             // The divider's position in image coordinates.
             let split = min(max(0, divider * view.width - imageOrigin.x), content.width)
@@ -64,8 +64,7 @@ struct ComparisonView: View {
                     MagnifyGesture()
                         .updating($pinch) { value, state, _ in state = value.magnification }
                         .onEnded { value in
-                            zoom = min(max(zoom * value.magnification, Self.zoomRange.lowerBound),
-                                       Self.zoomRange.upperBound)
+                            zoom = Self.clampedZoom(zoom * value.magnification)
                         }
                 )
 
@@ -86,27 +85,11 @@ struct ComparisonView: View {
 
     /// Zooms by `factor`, keeping the point of the page under `location` where it is.
     private func zoom(by factor: Double, at location: CGPoint, view: CGSize, pixels: CGSize) {
-        let newZoom = min(max(zoom * factor, Self.zoomRange.lowerBound), Self.zoomRange.upperBound)
+        let newZoom = Self.clampedZoom(zoom * factor)
         guard newZoom != zoom else { return }
-        let fit = min(view.width / pixels.width, view.height / pixels.height)
-        let oldSize = CGSize(width: pixels.width * fit * zoom, height: pixels.height * fit * zoom)
-        let newSize = CGSize(width: pixels.width * fit * newZoom, height: pixels.height * fit * newZoom)
-        let f = newZoom / zoom
-        // The image is centred in the content while it's smaller than the view, so its position
-        // in the content changes as well as the scroll offset.
-        func inset(_ viewLength: CGFloat, _ length: CGFloat) -> CGFloat { max(0, (viewLength - length) / 2) }
-        let dx = inset(view.width, newSize.width) - inset(view.width, oldSize.width)
-            + (location.x - imageOrigin.x) * (f - 1)
-        let dy = inset(view.height, newSize.height) - inset(view.height, oldSize.height)
-            + (location.y - imageOrigin.y) * (f - 1)
-        let target = CGPoint(x: scroll.offset.x + dx, y: scroll.offset.y + dy)
-        // Predict where the image will be, so wheel steps that arrive before the next layout
-        // build on this one.
-        imageOrigin = CGPoint(x: location.x - (location.x - imageOrigin.x) * f,
-                              y: location.y - (location.y - imageOrigin.y) * f)
+        imageOrigin = scroll.zoom(from: zoom, to: newZoom, at: location, imageOrigin: imageOrigin,
+                                  view: view, pixels: pixels)
         zoom = newZoom
-        scroll.contentSize = CGSize(width: max(newSize.width, view.width), height: max(newSize.height, view.height))
-        scroll.offset = scroll.clamped(target)
         // Scroll once the content has its new size; before that the offset would be clamped to
         // the old one.
         let offset = scroll.offset
@@ -114,16 +97,8 @@ struct ComparisonView: View {
     }
 
     private func page(_ image: CGImage, fits: [StaffFit], lineColor: Color, size: CGSize) -> some View {
-        Image(decorative: image, scale: 1)
-            .resizable()
-            .interpolation(.high)
-            .frame(width: size.width, height: size.height)
-            .overlay {
-                if showLines {
-                    StaffLines(fits: fits, imageWidth: preview.pixelSize.width)
-                        .stroke(lineColor.opacity(0.75), lineWidth: 1)
-                }
-            }
+        PageImage(image: image, fits: showLines ? fits : nil, imageWidth: preview.pixelSize.width,
+                  lineColor: lineColor, size: size)
     }
 
     private func dividerHandle(width: CGFloat, height: CGFloat) -> some View {
@@ -160,20 +135,126 @@ struct ComparisonView: View {
 
     private var labels: some View {
         HStack {
-            label("Original")
+            ComparisonLabel("Original")
             Spacer()
-            label("Straightened")
+            ComparisonLabel(preview.afterLabel, isWarning: preview.straighteningFailed)
         }
         .padding(10)
         .allowsHitTesting(false)
     }
+}
 
-    private func label(_ text: LocalizedStringKey) -> some View {
-        // The highlight colour from System Settings › Appearance, made opaque so the contrast
-        // below holds whatever is underneath.
-        let background = Color(nsColor: .selectedTextBackgroundColor).resolve(in: environment)
+/// The parts of the scroll view's geometry needed to zoom and pan it.
+nonisolated struct ScrollState: Equatable {
+    var offset = CGPoint.zero
+    var contentSize = CGSize.zero
+    var containerSize = CGSize.zero
+    var insets = EdgeInsets()
+
+    init() {}
+
+    init(_ geometry: ScrollGeometry) {
+        offset = geometry.contentOffset
+        contentSize = geometry.contentSize
+        containerSize = geometry.containerSize
+        insets = geometry.contentInsets
+    }
+
+    /// Zooms from `zoom` to `newZoom` keeping the page point under `location` (view coordinates)
+    /// where it is. Updates the content size and offset (the caller scrolls to `offset` once the
+    /// content has its new size) and returns where the image's top-left corner will be.
+    mutating func zoom(from zoom: Double, to newZoom: Double, at location: CGPoint, imageOrigin: CGPoint,
+                       view: CGSize, pixels: CGSize) -> CGPoint {
+        let fit = min(view.width / pixels.width, view.height / pixels.height)
+        let oldSize = CGSize(width: pixels.width * fit * zoom, height: pixels.height * fit * zoom)
+        let newSize = CGSize(width: pixels.width * fit * newZoom, height: pixels.height * fit * newZoom)
+        let f = newZoom / zoom
+        // The image is centred in the content while it's smaller than the view, so its position
+        // in the content changes as well as the scroll offset.
+        func inset(_ viewLength: CGFloat, _ length: CGFloat) -> CGFloat { max(0, (viewLength - length) / 2) }
+        let dx = inset(view.width, newSize.width) - inset(view.width, oldSize.width)
+            + (location.x - imageOrigin.x) * (f - 1)
+        let dy = inset(view.height, newSize.height) - inset(view.height, oldSize.height)
+            + (location.y - imageOrigin.y) * (f - 1)
+        let target = CGPoint(x: offset.x + dx, y: offset.y + dy)
+        contentSize = CGSize(width: max(newSize.width, view.width), height: max(newSize.height, view.height))
+        offset = clamped(target)
+        // Predict where the image will be, so wheel steps that arrive before the next layout
+        // build on this one.
+        return CGPoint(x: location.x - (location.x - imageOrigin.x) * f,
+                       y: location.y - (location.y - imageOrigin.y) * f)
+    }
+
+    /// `point` limited to offsets the scroll view can reach.
+    func clamped(_ point: CGPoint) -> CGPoint {
+        let minX = -insets.leading, maxX = max(minX, contentSize.width + insets.trailing - containerSize.width)
+        let minY = -insets.top, maxY = max(minY, contentSize.height + insets.bottom - containerSize.height)
+        return CGPoint(x: min(max(point.x, minX), maxX), y: min(max(point.y, minY), maxY))
+    }
+}
+
+/// The fitted staff lines of a page, scaled to the view.
+nonisolated struct StaffLines: Shape {
+    var fits: [StaffFit]
+    var imageWidth: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        let scale = rect.width / imageWidth
+        var path = Path()
+        for fit in fits {
+            for line in fit.offsets.indices {
+                var x = fit.xMin
+                path.move(to: CGPoint(x: x * scale, y: fit.y(line: line, at: x) * scale))
+                while x < fit.xMax {
+                    x = min(x + 8, fit.xMax)
+                    path.addLine(to: CGPoint(x: x * scale, y: fit.y(line: line, at: x) * scale))
+                }
+            }
+        }
+        return path
+    }
+}
+
+/// A page image at a given size, with its detected staff lines drawn over it when `fits` is set.
+struct PageImage: View {
+    let image: CGImage
+    var fits: [StaffFit]?
+    var imageWidth: CGFloat
+    var lineColor: Color
+    var size: CGSize
+
+    var body: some View {
+        Image(decorative: image, scale: 1)
+            .resizable()
+            .interpolation(.high)
+            .frame(width: size.width, height: size.height)
+            .overlay {
+                if let fits {
+                    StaffLines(fits: fits, imageWidth: imageWidth)
+                        .stroke(lineColor.opacity(0.75), lineWidth: 1)
+                }
+            }
+    }
+}
+
+/// A corner label naming one side of a comparison ("Original", "Straightened").
+struct ComparisonLabel: View {
+    let text: LocalizedStringKey
+    /// Shows the label in red, for a page that couldn't be straightened.
+    var isWarning = false
+    @Environment(\.self) private var environment
+
+    init(_ text: LocalizedStringKey, isWarning: Bool = false) {
+        self.text = text
+        self.isWarning = isWarning
+    }
+
+    var body: some View {
+        // The highlight colour from System Settings › Appearance (or red for a warning), made
+        // opaque so the contrast below holds whatever is underneath.
+        let background = Color(nsColor: isWarning ? .systemRed : .selectedTextBackgroundColor).resolve(in: environment)
         let fill = Color.Resolved(red: background.red, green: background.green, blue: background.blue)
-        return Text(text)
+        Text(text)
             .font(.caption.weight(.medium))
             .foregroundStyle(Self.textColor(on: fill))
             .padding(.horizontal, 8)
@@ -192,48 +273,26 @@ struct ComparisonView: View {
     }
 }
 
-/// The parts of the scroll view's geometry needed to zoom and pan it.
-private nonisolated struct ScrollState: Equatable {
-    var offset = CGPoint.zero
-    var contentSize = CGSize.zero
-    var containerSize = CGSize.zero
-    var insets = EdgeInsets()
-
-    init() {}
-
-    init(_ geometry: ScrollGeometry) {
-        offset = geometry.contentOffset
-        contentSize = geometry.contentSize
-        containerSize = geometry.containerSize
-        insets = geometry.contentInsets
-    }
-
-    /// `point` limited to offsets the scroll view can reach.
-    func clamped(_ point: CGPoint) -> CGPoint {
-        let minX = -insets.leading, maxX = max(minX, contentSize.width + insets.trailing - containerSize.width)
-        let minY = -insets.top, maxY = max(minY, contentSize.height + insets.bottom - containerSize.height)
-        return CGPoint(x: min(max(point.x, minX), maxX), y: min(max(point.y, minY), maxY))
-    }
-}
-
-/// The fitted staff lines of a page, scaled to the view.
-private nonisolated struct StaffLines: Shape {
-    var fits: [StaffFit]
-    var imageWidth: CGFloat
-
-    func path(in rect: CGRect) -> Path {
-        let scale = rect.width / imageWidth
-        var path = Path()
-        for fit in fits {
-            for line in fit.offsets.indices {
-                var x = fit.xMin
-                path.move(to: CGPoint(x: x * scale, y: fit.y(line: line, at: x) * scale))
-                while x < fit.xMax {
-                    x = min(x + 8, fit.xMax)
-                    path.addLine(to: CGPoint(x: x * scale, y: fit.y(line: line, at: x) * scale))
-                }
-            }
+extension PagePreview {
+    /// Names what happened to the page, for the label on the "after" side of a comparison.
+    var afterLabel: LocalizedStringKey {
+        switch report?.action {
+        case .straightened: "Straightened"
+        // Automatic mode falls back to rotation only when the bends can't be corrected.
+        case .rotatedOnly: mode == .rotateOnly ? "Rotated" : "Unable to Straighten (Rotated)"
+        // Left alone: fine for a page without music, a failure for one with it.
+        case .unchanged: hasStaves ? "Unable to Straighten" : "Unchanged"
+        case nil: "Not Straightened"
         }
-        return path
+    }
+
+    /// Whether the page has music that couldn't be straightened as its mode asked; the "after"
+    /// label is then shown in red.
+    var straighteningFailed: Bool {
+        switch report?.action {
+        case .rotatedOnly: mode != .rotateOnly
+        case .unchanged: hasStaves
+        case .straightened, nil: false
+        }
     }
 }

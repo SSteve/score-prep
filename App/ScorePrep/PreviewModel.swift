@@ -19,6 +19,10 @@ nonisolated struct PagePreview: Sendable {
     var beforeBytes: Int
     var afterBytes: Int?
     var isJPEG: Bool
+    /// The page's straightening mode when the preview was made.
+    var mode: StraightenMode
+    /// Whether staves were found on the original, i.e. the page has music.
+    var hasStaves = false
 }
 
 /// Loads previews for the selected page in the background and keeps a few recent ones.
@@ -108,7 +112,8 @@ final class PreviewModel {
         var preview = PagePreview(before: before, after: nil,
                                   pixelSize: CGSize(width: image.width, height: image.height),
                                   beforeFits: [], afterFits: [], afterMeasurement: nil, report: nil,
-                                  beforeBytes: image.data.count, afterBytes: nil, isJPEG: image.encoding == .jpeg)
+                                  beforeBytes: image.data.count, afterBytes: nil, isJPEG: image.encoding == .jpeg,
+                                  mode: key.mode)
         guard key.mode != .off else {
             preview.beforeFits = PageAnalyzer.analyze(raster).fits
             return preview
@@ -117,6 +122,7 @@ final class PreviewModel {
         options.rotateOnly = key.mode == .rotateOnly
         let result = Straightener.straighten(raster, options: options)
         preview.beforeFits = result.analysis.fits
+        preview.hasStaves = !result.analysis.staves.isEmpty
         preview.report = result.report
         if result.report.action == .unchanged {
             preview.after = before

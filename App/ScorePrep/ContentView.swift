@@ -16,6 +16,7 @@ struct ContentView: View {
     @State private var showInspector = true
     @State private var showLines = false
     @State private var zoom = 1.0
+    @AppStorage("comparisonMode") private var comparisonMode = ComparisonMode.swipe
     @State private var isAddingScans = false
     @State private var locating: SourceFile?
     @State private var message: String?
@@ -37,6 +38,7 @@ struct ContentView: View {
         .toolbar { toolbar }
         .focusedSceneValue(\.comparisonZoom, $zoom)
         .focusedSceneValue(\.showStaffLines, $showLines)
+        .focusedSceneValue(\.comparisonMode, $comparisonMode)
         .fileImporter(isPresented: $isAddingScans, allowedContentTypes: [.pdf],
                       allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { addScans(urls) }
@@ -81,7 +83,7 @@ struct ContentView: View {
                 ContentUnavailableView(selection.isEmpty ? "No Page Selected" : "\(selection.count) Pages Selected",
                                        systemImage: "doc.on.doc")
             } else if let preview = previews.preview {
-                ComparisonView(preview: preview, zoom: $zoom, showLines: showLines)
+                comparison(preview)
                     .overlay(alignment: .bottomTrailing) {
                         if previews.isLoading {
                             ProgressView().controlSize(.small).padding()
@@ -99,6 +101,14 @@ struct ContentView: View {
                       allowedContentTypes: [.pdf]) { result in
             if case .success(let url) = result, let source = locating { relocate(source, to: url) }
             locating = nil
+        }
+    }
+
+    @ViewBuilder
+    private func comparison(_ preview: PagePreview) -> some View {
+        switch comparisonMode {
+        case .swipe: ComparisonView(preview: preview, zoom: $zoom, showLines: showLines)
+        case .sideBySide: SideBySideView(preview: preview, zoom: $zoom, showLines: showLines)
         }
     }
 
@@ -127,6 +137,13 @@ struct ContentView: View {
             }
         }
         ToolbarItemGroup(placement: .primaryAction) {
+            Picker("Comparison", selection: $comparisonMode) {
+                ForEach(ComparisonMode.allCases, id: \.self) { mode in
+                    Label(mode.title, systemImage: mode.systemImage).tag(mode)
+                }
+            }
+            .pickerStyle(.segmented)
+            .help("Compare by swiping a divider (⌘1) or side by side (⌘2)")
             Toggle("Staff Lines", systemImage: "lines.measurement.horizontal", isOn: $showLines)
                 .help("Show the detected staff lines (⌘L)")
             // The keyboard shortcuts for these are on the View menu items (ViewCommands).

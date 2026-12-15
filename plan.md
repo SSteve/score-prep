@@ -261,10 +261,15 @@ Initial idea for score-prep:
 - An optional overlay of the detected staff lines.
 - Possible later modes: side-by-side, onion skin (opacity slider), difference.
 
-*Details to come from Steve.*
+**M4 requirements (Steve, 2026-12-14):** a **side-by-side** mode, to step quickly through a whole packet and check every page before it goes to the printer. The up and down arrow keys move between pages, as in swipe mode.
 
-- [ ] Gather requirements
-- [ ] Design
+**Design:** a Swipe | Side by Side picker in the toolbar and in the View menu (⌘1, ⌘2), remembered as an app preference. Side by side shows the original on the left and the page as it will be exported on the right, each fitted to its half, with its own label and the staff-line overlay. Zoom is shared; the two scroll views are kept in step in AppKit (`ScrollSync`, on the clip views' bounds changes, allowing for the leading inset of the pane under the floating sidebar). The arrow keys keep working because the page list keeps keyboard focus.
+
+- [x] Gather requirements (side by side first)
+- [x] Side-by-side mode with linked zoom and pan, mode picker and View menu commands
+- [x] The "after" label says what happened, in both modes: Straightened; Rotated (Rotate only mode); Unchanged (no music); Not Straightened (straightening off). A page with music that couldn't be straightened gets a **red** label: "Unable to Straighten", or "Unable to Straighten (Rotated)" when Automatic fell back to rotation. "Has music" = staves were detected (text pages report "no staves/staff lines found").
+- [ ] Steve tries it on a real packet
+- [ ] Later modes, if wanted: onion skin, difference
 
 ### Feature E — Remove scanning artifacts (**Preliminary**)
 

@@ -2,7 +2,7 @@ import AppKit
 import OSLog
 import SwiftUI
 
-private let log = Logger(subsystem: "io.github.ssteve.score-prep", category: "PointerInput")
+private let log = Logger(subsystem: "com.harmonyridgesoftware.score-prep", category: "PointerInput")
 
 /// Mouse input SwiftUI doesn't offer: a scroll wheel turned over the view (zoom) and dragging with
 /// the middle button (pan). Place it as a background filling the view it serves; locations are in

@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 
 extension UTType {
     /// A Score Prep project: a package containing `project.json`.
-    static let scorePrepProject = UTType(exportedAs: "io.github.ssteve.score-prep.project")
+    static let scorePrepProject = UTType(exportedAs: "com.harmonyridgesoftware.score-prep.project")
 }
 
 /// The saved contents of a project (`project.json` inside the `.scoreprep` package).

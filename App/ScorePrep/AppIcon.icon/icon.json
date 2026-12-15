@@ -1,0 +1,100 @@
+{
+  "features" : [
+    "refractivity",
+    "specular-location"
+  ],
+  "fill" : {
+    "linear-gradient" : [
+      "display-p3:0.37255,0.23529,0.60392,1.00000",
+      "srgb:0.18431,0.10196,0.25882,1.00000"
+    ]
+  },
+  "groups" : [
+    {
+      "layers" : [
+        {
+          "image-name" : "3-Bubble.svg",
+          "name" : "3-Bubble",
+          "opacity" : 0.83
+        },
+        {
+          "image-name" : "2-Ticks.svg",
+          "name" : "2-Ticks"
+        },
+        {
+          "blend-mode" : "normal",
+          "fill" : "automatic",
+          "image-name" : "1-Body.svg",
+          "name" : "1-Body"
+        }
+      ],
+      "lighting" : "combined",
+      "name" : "3-Vial",
+      "refractivity" : {
+        "depth" : 0.24,
+        "enabled" : true,
+        "strength" : 0.27
+      },
+      "shadow" : {
+        "kind" : "neutral",
+        "opacity" : 0.5
+      },
+      "specular" : "inside",
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.65
+      }
+    },
+    {
+      "layers" : [
+        {
+          "image-name" : "2-Marks.svg",
+          "name" : "2-Marks"
+        },
+        {
+          "image-name" : "1-Staff.svg",
+          "name" : "1-Staff"
+        }
+      ],
+      "name" : "2-Staff",
+      "shadow" : {
+        "kind" : "none",
+        "opacity" : 0.5
+      },
+      "specular" : false,
+      "translucency" : {
+        "enabled" : false,
+        "value" : 0.3
+      }
+    },
+    {
+      "layers" : [
+        {
+          "image-name" : "2-Grid.svg",
+          "name" : "2-Grid"
+        },
+        {
+          "image-name" : "1-Card.svg",
+          "name" : "1-Card"
+        }
+      ],
+      "lighting" : "combined",
+      "name" : "1-Card",
+      "shadow" : {
+        "kind" : "neutral",
+        "opacity" : 1.38
+      },
+      "specular" : false,
+      "translucency" : {
+        "enabled" : false,
+        "value" : 0.3
+      }
+    }
+  ],
+  "supported-platforms" : {
+    "circles" : [
+      "watchOS"
+    ],
+    "squares" : "shared"
+  }
+}

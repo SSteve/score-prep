@@ -37,7 +37,6 @@ struct ViewCommands: Commands {
             Button("Zoom to Fit Page") { zoom = 1 }
                 .keyboardShortcut("0")
                 .disabled(zoom == nil)
-            Divider()
         }
     }
 }

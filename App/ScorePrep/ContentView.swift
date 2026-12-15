@@ -21,6 +21,11 @@ struct ContentView: View {
     @State private var locating: SourceFile?
     @State private var message: String?
     @State private var window: NSWindow?
+    /// The Go to Page dialog, while it's open, and the number typed in it.
+    @State private var goTo: GoToTarget?
+    @State private var goToText = ""
+    /// Why the typed page couldn't be shown; reported once the dialog has closed.
+    @State private var goToProblem: String?
 
     var body: some View {
         NavigationSplitView {
@@ -32,13 +37,16 @@ struct ContentView: View {
         }
         .inspector(isPresented: $showInspector) {
             InspectorView(project: document.project, selection: selection, session: session,
-                          preview: previews.preview, onSetMode: setMode, onSetJPEGQuality: setJPEGQuality)
+                          preview: previews.preview, onSetMode: setMode, onSetJPEGQuality: setJPEGQuality,
+                          onGoToPage: { showGoTo(.packet) }, onGoToScanPage: { showGoTo(.scan($0)) })
                 .inspectorColumnWidth(min: 260, ideal: 300, max: 420)
         }
         .toolbar { toolbar }
         .focusedSceneValue(\.comparisonZoom, $zoom)
         .focusedSceneValue(\.showStaffLines, $showLines)
         .focusedSceneValue(\.comparisonMode, $comparisonMode)
+        .focusedSceneValue(\.goToPage, goToPageAction)
+        .focusedSceneValue(\.goToScanPage, goToScanPageAction)
         .fileImporter(isPresented: $isAddingScans, allowedContentTypes: [.pdf],
                       allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { addScans(urls) }
@@ -96,6 +104,11 @@ struct ContentView: View {
                 ProgressView("Straightening…")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+        }
+        .sheet(isPresented: Binding(get: { goTo != nil }, set: { if !$0 { goTo = nil } }),
+               onDismiss: showGoToProblem) {
+            GoToPageSheet(title: goToTitle, message: goToMessage, text: $goToText,
+                          onGo: goToPage, onCancel: { goTo = nil })
         }
         .fileImporter(isPresented: Binding(get: { locating != nil }, set: { if !$0 { locating = nil } }),
                       allowedContentTypes: [.pdf]) { result in
@@ -264,6 +277,92 @@ struct ContentView: View {
         }
     }
 
+    // MARK: Go to Page
+
+    /// The View menu's Go to Page action; nil while the packet is empty.
+    private var goToPageAction: (() -> Void)? {
+        guard !document.project.pages.isEmpty else { return nil }
+        return { showGoTo(.packet) }
+    }
+
+    /// The View menu's Go to Scan Page action; nil unless one page of a known scan is selected.
+    private var goToScanPageAction: (() -> Void)? {
+        guard let id = selectedSourceID else { return nil }
+        return { showGoTo(.scan(id)) }
+    }
+
+    /// The scan of the selected page, when exactly one page is selected and its scan is known.
+    private var selectedSourceID: UUID? {
+        guard selection.count == 1, let id = selection.first,
+              let entry = document.project.pages.first(where: { $0.id == id }),
+              document.project.source(entry.sourceID) != nil
+        else { return nil }
+        return entry.sourceID
+    }
+
+    private func showGoTo(_ target: GoToTarget) {
+        guard !document.project.pages.isEmpty else { return }
+        goToText = ""
+        goTo = target
+    }
+
+    private var goToTitle: String {
+        goTo == .packet ? "Go to Page" : "Go to Scan Page"
+    }
+
+    private var goToMessage: String {
+        switch goTo {
+        case .scan(let sourceID):
+            guard let source = document.project.source(sourceID) else { return "" }
+            return "Enter a page of “\(source.name)”, from 1 to \(source.pageCount)."
+        case .packet, nil:
+            return "Enter a page number from 1 to \(document.project.pages.count)."
+        }
+    }
+
+    /// Selects the page typed in the Go to Page dialog, or explains why it can't.
+    private func goToPage() {
+        guard let target = goTo else { return }
+        goTo = nil
+        let text = goToText.trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty else { return }
+        guard let number = Int(text) else {
+            report("“\(text)” isn't a page number.")
+            return
+        }
+        let pages = document.project.pages
+        switch target {
+        case .packet:
+            guard pages.indices.contains(number - 1) else {
+                report("There's no page \(number). The packet has pages 1 to \(pages.count).")
+                return
+            }
+            selection = [pages[number - 1].id]
+        case .scan(let sourceID):
+            guard let source = document.project.source(sourceID) else { return }
+            guard (1...max(source.pageCount, 1)).contains(number) else {
+                report("“\(source.name)” has pages 1 to \(source.pageCount).")
+                return
+            }
+            guard let entry = pages.first(where: { $0.sourceID == sourceID && $0.page == number }) else {
+                report("Page \(number) of “\(source.name)” isn't in the packet.")
+                return
+            }
+            selection = [entry.id]
+        }
+    }
+
+    /// Notes `text` to show in an alert once the Go to Page dialog has closed.
+    private func report(_ text: String) {
+        goToProblem = text
+    }
+
+    private func showGoToProblem() {
+        guard let problem = goToProblem else { return }
+        goToProblem = nil
+        message = problem
+    }
+
     private func exportPDF() {
         let base = document.project.sources.first.map { ($0.name as NSString).deletingPathExtension } ?? "Packet"
         exporter.export(project: document.project, sourceURLs: session.sourceURLs,
@@ -275,6 +374,43 @@ struct ContentView: View {
             if case .idle = exporter.state { return false }
             return true
         }, set: { if !$0 { exporter.dismiss() } })
+    }
+}
+
+/// What the Go to Page dialog's number refers to: a page of the packet, or a page of one scan.
+private enum GoToTarget: Equatable {
+    case packet
+    case scan(UUID)
+}
+
+/// The Go to Page dialog: a page number field, focused when it opens. Return goes, Escape cancels.
+private struct GoToPageSheet: View {
+    let title: String
+    let message: String
+    @Binding var text: String
+    var onGo: () -> Void
+    var onCancel: () -> Void
+    @FocusState private var isFieldFocused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(title).font(.headline)
+            Text(message).foregroundStyle(.secondary)
+            TextField("Page number", text: $text)
+                .textFieldStyle(.roundedBorder)
+                .focused($isFieldFocused)
+            HStack {
+                Spacer()
+                Button("Cancel", role: .cancel, action: onCancel)
+                    .keyboardShortcut(.cancelAction)
+                Button("Go", action: onGo)
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(20)
+        .frame(width: 320)
+        .defaultFocus($isFieldFocused, true)
+        .onAppear { isFieldFocused = true }
     }
 }
 

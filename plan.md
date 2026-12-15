@@ -268,6 +268,7 @@ Initial idea for score-prep:
 - [x] Gather requirements (side by side first)
 - [x] Side-by-side mode with linked zoom and pan, mode picker and View menu commands
 - [x] The "after" label says what happened, in both modes: Straightened; Rotated (Rotate only mode); Unchanged (no music); Not Straightened (straightening off). A page with music that couldn't be straightened gets a **red** label: "Unable to Straighten", or "Unable to Straighten (Rotated)" when Automatic fell back to rotation. "Has music" = staves were detected (text pages report "no staves/staff lines found").
+- [x] Go to Page… (⌘G, View menu, or click "Page X of Y" in the inspector) selects a packet page; clicking the inspector's "Scan page" row, or Go to Scan Page… (⌥⌘G, the Option alternate of Go to Page in the View menu), goes to a page of the selected page's scan. The page list scrolls to the selection.
 - [ ] Steve tries it on a real packet
 - [ ] Later modes, if wanted: onion skin, difference
 

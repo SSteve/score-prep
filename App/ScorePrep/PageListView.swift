@@ -31,42 +31,48 @@ struct PageListView: View {
 
     var body: some View {
         let groups = PageGroup.groups(of: project)
-        List(selection: $selection) {
-            ForEach(Array(groups.enumerated()), id: \.element.id) { index, group in
-                Section {
-                    ForEach(group.pages, id: \.entry.id) { item in
-                        PageRow(number: item.number, entry: item.entry, state: session.pageStates[item.entry.id])
-                            .tag(item.entry.id)
-                    }
-                } header: {
-                    Text(group.source?.name ?? "Missing scan")
-                        .contextMenu {
-                            Button("Move Up") { onMoveGroup(index, -1) }
-                                .disabled(index == 0)
-                            Button("Move Down") { onMoveGroup(index, 1) }
-                                .disabled(index == groups.count - 1)
+        ScrollViewReader { proxy in
+            List(selection: $selection) {
+                ForEach(Array(groups.enumerated()), id: \.element.id) { index, group in
+                    Section {
+                        ForEach(group.pages, id: \.entry.id) { item in
+                            PageRow(number: item.number, entry: item.entry, state: session.pageStates[item.entry.id])
+                                .tag(item.entry.id)
                         }
-                }
-            }
-        }
-        .contextMenu(forSelectionType: UUID.self) { ids in
-            if !ids.isEmpty {
-                Picker("Straightening", selection: Binding(
-                    get: { commonMode(ids) },
-                    set: { if let mode = $0 { onSetMode(ids, mode) } }
-                )) {
-                    ForEach(StraightenMode.allCases, id: \.self) { mode in
-                        Text(mode.title).tag(Optional(mode))
+                    } header: {
+                        Text(group.source?.name ?? "Missing scan")
+                            .contextMenu {
+                                Button("Move Up") { onMoveGroup(index, -1) }
+                                    .disabled(index == 0)
+                                Button("Move Down") { onMoveGroup(index, 1) }
+                                    .disabled(index == groups.count - 1)
+                            }
                     }
                 }
-                Divider()
-                Button("Remove from Packet", role: .destructive) { onRemove(ids) }
             }
-        }
-        .onDeleteCommand { onRemove(selection) }
-        .overlay {
-            if project.pages.isEmpty {
-                Text("No pages").foregroundStyle(.secondary)
+            .contextMenu(forSelectionType: UUID.self) { ids in
+                if !ids.isEmpty {
+                    Picker("Straightening", selection: Binding(
+                        get: { commonMode(ids) },
+                        set: { if let mode = $0 { onSetMode(ids, mode) } }
+                    )) {
+                        ForEach(StraightenMode.allCases, id: \.self) { mode in
+                            Text(mode.title).tag(Optional(mode))
+                        }
+                    }
+                    Divider()
+                    Button("Remove from Packet", role: .destructive) { onRemove(ids) }
+                }
+            }
+            .onDeleteCommand { onRemove(selection) }
+            .overlay {
+                if project.pages.isEmpty {
+                    Text("No pages").foregroundStyle(.secondary)
+                }
+            }
+            // Keep the selected page in view, e.g. after Go to Page.
+            .onChange(of: selection) {
+                if selection.count == 1, let id = selection.first { proxy.scrollTo(id) }
             }
         }
     }

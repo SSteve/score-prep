@@ -11,6 +11,9 @@ struct InspectorView: View {
     let preview: PagePreview?
     var onSetMode: (Set<UUID>, StraightenMode) -> Void
     var onSetJPEGQuality: (Int) -> Void
+    /// Opens the Go to Page dialog for packet pages, or for pages of one scan.
+    var onGoToPage: () -> Void
+    var onGoToScanPage: (UUID) -> Void
 
     /// The slider's value while it's being dragged; committed (one undo step) when released.
     @State private var draftQuality: Double?
@@ -42,15 +45,25 @@ struct InspectorView: View {
 
     private func pageSection(number: Int, entry: PacketPageEntry) -> some View {
         let state = session.pageStates[entry.id]
-        return Section("Page \(number) of \(project.pages.count)") {
-            let source = project.source(entry.sourceID)
+        let source = project.source(entry.sourceID)
+        return Section {
             LabeledContent("Scan", value: source?.name ?? "Missing")
             LabeledContent("Scan page", value: source.map { "\(entry.page) of \($0.pageCount)" } ?? "\(entry.page)")
+                // The whole row opens Go to Scan Page.
+                .contentShape(Rectangle())
+                .onTapGesture { if source != nil { onGoToScanPage(entry.sourceID) } }
+                .help("Go to a page of this scan (⌥⌘G)")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction(named: "Go to Scan Page") { onGoToScanPage(entry.sourceID) }
             if let image = state?.image {
                 LabeledContent("Image", value: "\(image.width) × \(image.height) px")
                 LabeledContent("Resolution", value: "\(Int(image.dpi.rounded())) dpi")
                 LabeledContent("Format", value: image.formatDescription)
             }
+        } header: {
+            Button("Page \(number) of \(project.pages.count)", action: onGoToPage)
+                .buttonStyle(.plain)
+                .help("Go to a page (⌘G)")
         }
     }
 

@@ -7,14 +7,20 @@ extension FocusedValues {
     @Entry var showStaffLines: Binding<Bool>?
     /// How the front project window compares a page before and after.
     @Entry var comparisonMode: Binding<ComparisonMode>?
+    /// Opens the front project window's Go to Page dialog (nil when the packet is empty).
+    @Entry var goToPage: (() -> Void)?
+    /// Opens Go to Scan Page for the selected page's scan (nil unless one page is selected).
+    @Entry var goToScanPage: (() -> Void)?
 }
 
-/// View menu items for the comparison: the mode, the staff-line overlay and zoom. They act on the front
+/// View menu items for the comparison (the mode, the staff-line overlay and zoom) and Go to Page (Go to Scan Page with Option). They act on the front
 /// project window through the focused values it publishes, and are disabled when there is none.
 struct ViewCommands: Commands {
     @FocusedBinding(\.comparisonZoom) private var zoom
     @FocusedBinding(\.showStaffLines) private var showLines
     @FocusedBinding(\.comparisonMode) private var mode
+    @FocusedValue(\.goToPage) private var goToPage
+    @FocusedValue(\.goToScanPage) private var goToScanPage
 
     var body: some Commands {
         CommandGroup(before: .toolbar) {
@@ -37,6 +43,15 @@ struct ViewCommands: Commands {
             Button("Zoom to Fit Page") { zoom = 1 }
                 .keyboardShortcut("0")
                 .disabled(zoom == nil)
+            Divider()
+            Button("Go to Page…") { goToPage?() }
+                .keyboardShortcut("g")
+                .disabled(goToPage == nil)
+                // Shown in place of Go to Page while Option is held (⌥⌘G).
+                .modifierKeyAlternate(.option) {
+                    Button("Go to Scan Page…") { goToScanPage?() }
+                        .disabled(goToScanPage == nil)
+                }
         }
     }
 }

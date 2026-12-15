@@ -8,9 +8,21 @@ extension FocusedValues {
     /// How the front project window compares a page before and after.
     @Entry var comparisonMode: Binding<ComparisonMode>?
     /// Opens the front project window's Go to Page dialog (nil when the packet is empty).
-    @Entry var goToPage: (() -> Void)?
+    @Entry var goToPage: MenuAction?
     /// Opens Go to Scan Page for the selected page's scan (nil unless one page is selected).
-    @Entry var goToScanPage: (() -> Void)?
+    @Entry var goToScanPage: MenuAction?
+}
+
+/// A menu action published as a focused value. A bare closure can't be compared, so SwiftUI would
+/// treat every newly built one as a change and re-evaluate the menus on each update of the window.
+/// Equality is by `id`, which must identify what the action does.
+struct MenuAction: Equatable {
+    let id: AnyHashable
+    let perform: () -> Void
+
+    func callAsFunction() { perform() }
+
+    static func == (lhs: MenuAction, rhs: MenuAction) -> Bool { lhs.id == rhs.id }
 }
 
 /// View menu items for the comparison (the mode, the staff-line overlay and zoom) and Go to Page (Go to Scan Page with Option). They act on the front

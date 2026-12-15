@@ -280,15 +280,15 @@ struct ContentView: View {
     // MARK: Go to Page
 
     /// The View menu's Go to Page action; nil while the packet is empty.
-    private var goToPageAction: (() -> Void)? {
+    private var goToPageAction: MenuAction? {
         guard !document.project.pages.isEmpty else { return nil }
-        return { showGoTo(.packet) }
+        return MenuAction(id: "packet") { showGoTo(.packet) }
     }
 
     /// The View menu's Go to Scan Page action; nil unless one page of a known scan is selected.
-    private var goToScanPageAction: (() -> Void)? {
+    private var goToScanPageAction: MenuAction? {
         guard let id = selectedSourceID else { return nil }
-        return { showGoTo(.scan(id)) }
+        return MenuAction(id: id) { showGoTo(.scan(id)) }
     }
 
     /// The scan of the selected page, when exactly one page is selected and its scan is known.

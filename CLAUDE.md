@@ -12,9 +12,9 @@ add results, and log decisions in its "Decisions log" table.
   `score-prep straighten in.pdf -o out.pdf`. Validated end to end on all 733 pages (the "after"
   numbers are measured on the written PDF). See the plan's M2 section.
 - **M3 (the app) is done** and merged into `main`. Design and task list: plan.md section 5.
-- **M4 is Feature D** (full before/after preview), in progress; work so far is merged into
-  `main`: side-by-side mode, outcome labels on the "after" side, Go to Page / Go to Scan Page.
-  See plan.md Feature D. Build further modes only once Steve asks for them.
+- **M4 (Feature D, full before/after preview) is done** and merged into `main`: side-by-side
+  mode, outcome labels on the "after" side, Go to Page / Go to Scan Page. See plan.md Feature D.
+  Onion skin and difference modes are ideas only; build them only if Steve asks.
 - Features B, C, E, F, G, H are **Preliminary** (M5+). The user will supply requirements, so don't
   build them until they have.
 

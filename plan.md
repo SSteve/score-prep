@@ -248,7 +248,7 @@ Make two versions from the same processed pages:
 - [ ] Gather requirements
 - [ ] Design
 
-### Feature D — Before/after image diff preview (**Preliminary**, milestone M4)
+### Feature D — Before/after image diff preview (**Done**, milestone M4)
 
 M3 already has a first version: swipe comparison with linked zoom and pan, a staff-line overlay, and a page sidebar with status badges.
 
@@ -269,8 +269,8 @@ Initial idea for score-prep:
 - [x] Side-by-side mode with linked zoom and pan, mode picker and View menu commands
 - [x] The "after" label says what happened, in both modes: Straightened; Rotated (Rotate only mode); Unchanged (no music); Not Straightened (straightening off). A page with music that couldn't be straightened gets a **red** label: "Unable to Straighten", or "Unable to Straighten (Rotated)" when Automatic fell back to rotation. "Has music" = staves were detected (text pages report "no staves/staff lines found").
 - [x] Go to Page… (⌘G, View menu, or click "Page X of Y" in the inspector) selects a packet page; clicking the inspector's "Scan page" row, or Go to Scan Page… (⌥⌘G, the Option alternate of Go to Page in the View menu), goes to a page of the selected page's scan. The page list scrolls to the selection.
-- [ ] Steve tries it on a real packet
-- [ ] Later modes, if wanted: onion skin, difference
+- [x] Steve tries it on a real packet (2026-12-14)
+- Later, only if Steve asks: onion skin and difference modes (not part of M4)
 
 ### Feature E — Remove scanning artifacts (**Preliminary**)
 
@@ -418,7 +418,7 @@ For now the app runs only on Steve's Mac (signed to run locally, no sandbox). Be
 1. **M1 — Core algorithm:** package skeleton, synthetic tests, straightening working on raw images. *(Linux and macOS)* **Done 2026-12-14** (CI green on Linux and macOS).
 2. **M2 — CLI:** PDF in, PDF out, report, debug overlays; validated on the sample file. **Done 2026-12-14.**
 3. **M3 — App shell:** packet projects, open, process, preview (basic before/after), export. Design in section 5. **Done 2026-12-14.**
-4. **M4 — Feature D (full before/after preview):** builds on M3's swipe comparison. Starts by gathering Steve's requirements (section 4, Feature D).
+4. **M4 — Feature D (full before/after preview):** side-by-side mode, outcome labels, Go to Page / Go to Scan Page; builds on M3's swipe comparison (section 4, Feature D). **Done 2026-12-14.**
 5. **M5+ — Remaining preliminary features:** B, C, E, F, G, H, in an order chosen once their requirements are written up.
 
 ---
@@ -448,3 +448,4 @@ For now the app runs only on Steve's Mac (signed to run locally, no sandbox). Be
 | 2026-12-14 | M3 done and merged into `main` after Steve tested it on real packets. Feature D (full before/after preview) is **M4**; the other preliminary features follow as M5+. |
 | 2026-12-14 | App identifiers moved to Steve's domain: bundle ID `com.harmonyridgesoftware.score-prep`, project document type `com.harmonyridgesoftware.score-prep.project` (extension still `.scoreprep`). Changing the bundle ID resets the app's Open Recent list. The team ID stays in the gitignored `App/Signing.local.xcconfig`, never in `project.pbxproj`. |
 | 2026-12-14 | Feature H added (Preliminary): white out crossed-off stanzas. Samples: Fall 2025 pp. 1–9, Fall 2026 part 2 pp. 22–30. |
+| 2026-12-14 | M4 (Feature D) done and merged into `main`: side-by-side mode, outcome labels, Go to Page / Go to Scan Page. Onion skin and difference modes stay as ideas until Steve asks for them. |

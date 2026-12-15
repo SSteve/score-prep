@@ -12,9 +12,10 @@ add results, and log decisions in its "Decisions log" table.
   `score-prep straighten in.pdf -o out.pdf`. Validated end to end on all 733 pages (the "after"
   numbers are measured on the written PDF). See the plan's M2 section.
 - **M3 (the app) is done** and merged into `main`. Design and task list: plan.md section 5.
-- **M4 is Feature D** (full before/after preview), building on M3's swipe comparison. It starts
-  with gathering Steve's requirements; don't build it until he has supplied them.
-- Features B, C, E, F, G are **Preliminary** (M5+). The user will supply requirements, so don't
+- **M4 is Feature D** (full before/after preview), in progress; work so far is merged into
+  `main`: side-by-side mode, outcome labels on the "after" side, Go to Page / Go to Scan Page.
+  See plan.md Feature D. Build further modes only once Steve asks for them.
+- Features B, C, E, F, G, H are **Preliminary** (M5+). The user will supply requirements, so don't
   build them until they have.
 
 ## Layout

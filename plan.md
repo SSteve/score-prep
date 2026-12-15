@@ -311,6 +311,31 @@ Where lyrics on a scan are hard to read (faint, broken or blurred print), erase 
 - [ ] Gather requirements
 - [ ] Design
 
+### Feature H — White out crossed-off stanzas (**Preliminary**)
+
+Where a stanza (verse) of the lyrics has been crossed off by hand on the scan, because the choir won't sing it, white it out so the printed copy shows only what is sung.
+
+**Samples (Steve, 2026-12-14):** `SMC Fall 2025 marked music.pdf` pp. 1–9 and `SMC Fall 2026 marked music part 2.pdf` pp. 22–30.
+
+**What the samples show** (pp. 2 and 8 of Fall 2025, pp. 24 and 27 of Fall 2026 part 2 looked at):
+
+- Every vocal staff has two lyric lines, and the crossed-off one is always the second (lower) line: the English singing translation under the Latin in Fall 2025, the Hebrew transliteration under the English in Fall 2026. So in these pieces a "stanza" is a whole lyric line per system, repeated in every voice part.
+- The cross-out is one hand-drawn, roughly horizontal stroke through the middle of the words, often in pieces (broken between syllables) and sometimes running past the end of the text. It's dark in Fall 2025 and faint grey pencil in Fall 2026.
+- The marking isn't always complete: on Fall 2026 p. 27 the same Hebrew line is crossed in the bass but not in the second staff. A purely "find the strokes" approach would leave those uncrossed copies in place.
+- Other pencil marks sit right next to the crossed line and must stay: handwritten pronunciation (the struck-through "Ç" in "Chanukah" on the line above, "eh", "eet", "NB", "M"), dynamics, phrase arcs, and handwritten English above the staves in Fall 2025.
+- Removing the line leaves an empty band under each staff; the remaining layout is otherwise unchanged.
+
+*Details to come from Steve.* Open questions:
+
+- Should the whole lyric line be removed in every voice part once it's identified (e.g. "remove lyric line 2 on pages 1–9"), or only what is actually crossed? The first handles incomplete marking; the second needs no choice of line.
+- Remove the cross-out stroke together with the text (yes, presumably) — and what about pencil marks that touch the removed line (the "M" and extender pencil lines on Fall 2026 p. 24)?
+- Choose by hand in the app (per page range, which line), detect automatically, or detect and confirm?
+- Leave the gap, or close up the systems? Closing up moves engraved content and is much harder.
+- Run after straightening, so lyric lines are level? (Probably.)
+
+- [ ] Gather requirements
+- [ ] Design
+
 ---
 
 ## 5. The app (scope grows with the features)
@@ -394,7 +419,7 @@ For now the app runs only on Steve's Mac (signed to run locally, no sandbox). Be
 2. **M2 — CLI:** PDF in, PDF out, report, debug overlays; validated on the sample file. **Done 2026-12-14.**
 3. **M3 — App shell:** packet projects, open, process, preview (basic before/after), export. Design in section 5. **Done 2026-12-14.**
 4. **M4 — Feature D (full before/after preview):** builds on M3's swipe comparison. Starts by gathering Steve's requirements (section 4, Feature D).
-5. **M5+ — Remaining preliminary features:** B, C, E, F, G, in an order chosen once their requirements are written up.
+5. **M5+ — Remaining preliminary features:** B, C, E, F, G, H, in an order chosen once their requirements are written up.
 
 ---
 
@@ -422,3 +447,4 @@ For now the app runs only on Steve's Mac (signed to run locally, no sandbox). Be
 | 2026-12-14 | App design (M3): a document is a **packet** of one or more scanned PDFs, saved as a small `.scoreprep` project (bookmarks to the scans plus per-page decisions); processing results are recomputed, not saved. The app is for Steve's Mac only for now: macOS 27, no sandbox, signed to run locally. Distribution steps are listed in section 5. |
 | 2026-12-14 | M3 done and merged into `main` after Steve tested it on real packets. Feature D (full before/after preview) is **M4**; the other preliminary features follow as M5+. |
 | 2026-12-14 | App identifiers moved to Steve's domain: bundle ID `com.harmonyridgesoftware.score-prep`, project document type `com.harmonyridgesoftware.score-prep.project` (extension still `.scoreprep`). Changing the bundle ID resets the app's Open Recent list. The team ID stays in the gitignored `App/Signing.local.xcconfig`, never in `project.pbxproj`. |
+| 2026-12-14 | Feature H added (Preliminary): white out crossed-off stanzas. Samples: Fall 2025 pp. 1–9, Fall 2026 part 2 pp. 22–30. |

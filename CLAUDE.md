@@ -17,7 +17,8 @@ add results, and log decisions in its "Decisions log" table.
   Onion skin and difference modes are ideas only; build them only if Steve asks.
 - **Feature B (page numbers) is in progress** on branch `feature-b-page-numbers` (not merged): step
   B1, finding the printed numbers, songs and missing numbers (`score-prep page-numbers in.pdf`), is
-  built and reports only. Drawing numbers (B2) waits for Steve's answers on style. See plan.md.
+  built; the app's review screen (Page Numbers toolbar button: proposals per song, edits, approval) is
+  built. Next: drawing approved numbers on export (B2). Page numbers never change without Steve's approval. See plan.md.
 - Features C, E, F, G, H are **Preliminary** (M5+). The user will supply requirements, so don't
   build them until they have.
 
@@ -41,7 +42,9 @@ add results, and log decisions in its "Decisions log" table.
   typeset "Page" (Vision ignores a lone digit), on a dispatch queue (Vision blocking inside a task
   group deadlocked); `PageNumberSequencer` (core) picks one number per page by dynamic programming
   so numbers rise by one per page, then forms songs, title pages, inferred and renumbered pages.
-  `PDFPageNumbers` runs it over a PDF. `SCOREPREP_READER_DEBUG=DIR` saves the images given to Vision.
+  `PDFPageNumbers` runs it over a PDF. `PageNumberReview` (core) applies Steve's per-page edits
+  (`PageNumberEdit`) and works out each page's change (add / replace / move / remove letter); the app's
+  `PageNumbersModel` and `PageNumberReviewView` show it, and approval is a snapshot in `project.json`. `SCOREPREP_READER_DEBUG=DIR` saves the images given to Vision.
 - `Sources/score-prep` — CLI (swift-argument-parser): `straighten in.pdf -o out.pdf [--pages]
   [--rotate-only] [--jpeg-quality] [--debug DIR] [--json] [--jobs]` (macOS),
   `page-numbers in.pdf [--pages] [--json] [--marks] [--scan-cache FILE]` (macOS; `--scan-cache` saves the

@@ -20,6 +20,9 @@ nonisolated struct PageState: Sendable {
     /// Staff angle and bend before straightening.
     var before: PageMeasurement?
     var thumbnail: CGImage?
+    /// The page numbers read in the page's margins (Feature B); nil until read, or if the page
+    /// couldn't be read.
+    var numbers: PDFPageNumberScan?
 }
 
 /// Per-window runtime state for a project: where its scans are, and the analysis of each page.
@@ -33,6 +36,8 @@ final class PacketSession {
     private(set) var missingSources: [SourceFile] = []
     /// Pages analysed so far in the current run, and the run's size; nil when idle.
     private(set) var progress: (done: Int, total: Int)?
+    /// Goes up each time a page's analysis arrives, so views can recompute what depends on it.
+    private(set) var revision = 0
 
     /// What each page was last analysed with, so unchanged pages aren't redone.
     private var analysedKeys: [UUID: Key] = [:]
@@ -123,6 +128,7 @@ final class PacketSession {
                 if pageStates[job.id] != nil {
                     pageStates[job.id] = state
                     analysedKeys[job.id] = job.key
+                    revision += 1
                 }
                 progress?.done += 1
                 addNext()
@@ -147,13 +153,17 @@ final class PacketSession {
             case .image(let image):
                 state.image = PageImageInfo(image)
                 state.thumbnail = PageImageCodec.thumbnail(image, maxPixelSize: 240)
+                let raster = try PageImageCodec.decode(image)
                 if job.key.mode == .off {
                     state.status = .done(.skipped)
+                    state.numbers = try? await PDFPageNumbers.scanPage(job.key.page, raster)
                     return state
                 }
                 var options = StraightenOptions()
                 options.rotateOnly = job.key.mode == .rotateOnly
-                let result = Straightener.straighten(try PageImageCodec.decode(image), options: options)
+                let result = Straightener.straighten(raster, options: options)
+                // Numbers are read on the original page, using the straightener's analysis of it.
+                state.numbers = try? await PDFPageNumbers.scanPage(job.key.page, raster, analysis: result.analysis)
                 state.report = result.report
                 state.before = PageMeasurement(result.analysis)
                 state.reason = result.report.reason

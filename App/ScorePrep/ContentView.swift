@@ -1,4 +1,5 @@
 import AppKit
+import ScorePrepCore
 import ScorePrepPlatform
 import SwiftUI
 import UniformTypeIdentifiers
@@ -12,6 +13,9 @@ struct ContentView: View {
     @State private var session = PacketSession()
     @State private var previews = PreviewModel()
     @State private var exporter = ExportModel()
+    @State private var numbers = PageNumbersModel()
+    /// Whether the page-number review is shown beside the page.
+    @SceneStorage("showPageNumbers") private var showPageNumbers = false
     @State private var selection: Set<UUID> = []
     @State private var showInspector = true
     @State private var showLines = false
@@ -38,7 +42,8 @@ struct ContentView: View {
         .inspector(isPresented: $showInspector) {
             InspectorView(project: document.project, selection: selection, session: session,
                           preview: previews.preview, onSetMode: setMode, onSetJPEGQuality: setJPEGQuality,
-                          onGoToPage: { showGoTo(.packet) }, onGoToScanPage: { showGoTo(.scan($0)) })
+                          onGoToPage: { showGoTo(.packet) }, onGoToScanPage: { showGoTo(.scan($0)) },
+                          numbers: numbers, onNumberAction: numberAction)
                 .inspectorColumnWidth(min: 260, ideal: 300, max: 420)
         }
         .toolbar { toolbar }
@@ -62,6 +67,7 @@ struct ContentView: View {
         }
         .task { refresh() }
         .onChange(of: document.project) { refresh() }
+        .onChange(of: session.revision) { numbers.update(project: document.project, session: session) }
         .onChange(of: selection) { updatePreview() }
         .sheet(isPresented: exportSheetBinding) { ExportSheet(exporter: exporter) }
         .alert("Score Prep", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
@@ -75,6 +81,21 @@ struct ContentView: View {
 
     @ViewBuilder
     private var detail: some View {
+        if showPageNumbers && !document.project.pages.isEmpty {
+            HSplitView {
+                PageNumberReviewView(model: numbers, approval: numbers.approval(in: document.project),
+                                     selection: $selection, onAction: numberAction, onApprove: approvePageNumbers)
+                    .frame(minWidth: 340, idealWidth: 420, maxWidth: 640)
+                pageDetail
+                    .frame(minWidth: 300)
+            }
+        } else {
+            pageDetail
+        }
+    }
+
+    @ViewBuilder
+    private var pageDetail: some View {
         VStack(spacing: 0) {
             ForEach(session.missingSources) { source in
                 MissingSourceBanner(source: source) { locating = source }
@@ -157,6 +178,8 @@ struct ContentView: View {
             }
             .pickerStyle(.segmented)
             .help("Compare by swiping a divider (⌘1) or side by side (⌘2)")
+            Toggle("Page Numbers", systemImage: "number.square", isOn: $showPageNumbers)
+                .help("Review the proposed page numbers")
             Toggle("Staff Lines", systemImage: "lines.measurement.horizontal", isOn: $showLines)
                 .help("Show the detected staff lines (⌘L)")
             // The keyboard shortcuts for these are on the View menu items (ViewCommands).
@@ -178,6 +201,7 @@ struct ContentView: View {
 
     private func refresh() {
         session.sync(with: document.project)
+        numbers.update(project: document.project, session: session)
         let live = Set(document.project.pages.map(\.id))
         selection = selection.intersection(live)
         if selection.isEmpty, let first = document.project.pages.first {
@@ -240,6 +264,38 @@ struct ContentView: View {
             for i in project.pages.indices where ids.contains(project.pages[i].id) {
                 project.pages[i].mode = mode
             }
+        }
+    }
+
+    private func numberAction(_ ids: Set<UUID>, _ action: PageNumberAction) {
+        guard !ids.isEmpty else { return }
+        let name = switch action {
+        case .setNumber: "Set Page Number"
+        case .leaveUnnumbered: "Leave Unnumbered"
+        case .startSong: "Start Song"
+        case .continueSong: "Continue Song"
+        case .automatic: "Use Automatic Number"
+        }
+        document.change(name, undoManager: undoManager) { project in
+            for i in project.pages.indices where ids.contains(project.pages[i].id) {
+                var edit = project.pages[i].numbering ?? PageNumberEdit()
+                switch action {
+                case .setNumber(let value): edit.number = .number(value)
+                case .leaveUnnumbered: edit.number = .none
+                case .startSong: edit.songStart = true
+                case .continueSong: edit.songStart = false
+                case .automatic: edit = PageNumberEdit()
+                }
+                project.pages[i].numbering = edit.isEmpty ? nil : edit
+            }
+        }
+    }
+
+    /// Saves the current proposal as approved. Pages are changed only as approved.
+    private func approvePageNumbers() {
+        let proposal = numbers.proposal
+        document.change("Approve Page Numbers", undoManager: undoManager) { project in
+            project.approvedPageNumbers = ApprovedPageNumbers(date: .now, pages: proposal)
         }
     }
 

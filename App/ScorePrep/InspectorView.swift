@@ -14,6 +14,9 @@ struct InspectorView: View {
     /// Opens the Go to Page dialog for packet pages, or for pages of one scan.
     var onGoToPage: () -> Void
     var onGoToScanPage: (UUID) -> Void
+    /// The page-number review (Feature B), and edits to it.
+    let numbers: PageNumbersModel
+    var onNumberAction: (Set<UUID>, PageNumberAction) -> Void
 
     /// The slider's value while it's being dragged; committed (one undo step) when released.
     @State private var draftQuality: Double?
@@ -22,6 +25,12 @@ struct InspectorView: View {
     @State private var qualityText = ""
     @FocusState private var isEditingQuality: Bool
 
+    /// The page number field's text while it's being edited.
+    @State private var numberText = ""
+    /// The page whose number is being typed, so the text goes to it even if the selection changes.
+    @State private var numberPage: UUID?
+    @FocusState private var isEditingNumber: Bool
+
     static let qualityRange = 10...100
 
     var body: some View {
@@ -29,6 +38,7 @@ struct InspectorView: View {
         Form {
             if selected.count == 1, let (index, entry) = selected.first {
                 pageSection(number: index + 1, entry: entry)
+                pageNumberSection(entry: entry)
                 straighteningSection(entry: entry, state: session.pageStates[entry.id])
             } else if selected.count > 1 {
                 Section("\(selected.count) Pages Selected") {
@@ -64,6 +74,73 @@ struct InspectorView: View {
             Button("Page \(number) of \(project.pages.count)", action: onGoToPage)
                 .buttonStyle(.plain)
                 .help("Go to a page (⌘G)")
+        }
+    }
+
+    @ViewBuilder
+    private func pageNumberSection(entry: PacketPageEntry) -> some View {
+        Section("Page Number") {
+            if let row = numbers.row(entry.id) {
+                let r = row.reviewed
+                LabeledContent("Printed", value: r.printedDescription)
+                // Typed numbers are applied on Return or when the field loses focus.
+                TextField("Number", text: Binding(
+                    get: { isEditingNumber && numberPage == entry.id ? numberText : (r.number.map(String.init) ?? "") },
+                    set: { numberText = $0 }
+                ), prompt: Text("None"))
+                .multilineTextAlignment(.trailing)
+                .monospacedDigit()
+                .focused($isEditingNumber)
+                .onSubmit(commitNumber)
+                // Selecting another page ends the edit: the typed number goes to the page it was typed for.
+                .onChange(of: entry.id) {
+                    guard isEditingNumber else { return }
+                    commitNumber()
+                    numberPage = nil
+                    isEditingNumber = false
+                }
+                .onChange(of: isEditingNumber) { _, editing in
+                    if editing {
+                        numberPage = entry.id
+                        numberText = r.number.map(String.init) ?? ""
+                    } else {
+                        commitNumber()
+                        numberPage = nil
+                    }
+                }
+                LabeledContent("Change", value: r.change.title)
+                LabeledContent("Decided by", value: r.statusTitle)
+                Toggle("Starts a song", isOn: Binding(
+                    get: { row.startsSong },
+                    set: { onNumberAction([entry.id], $0 ? .startSong : .continueSong) }
+                ))
+                HStack {
+                    Button("Leave Unnumbered") { onNumberAction([entry.id], .leaveUnnumbered) }
+                        .disabled(r.number == nil)
+                    Spacer()
+                    Button("Use Automatic") { onNumberAction([entry.id], .automatic) }
+                        .disabled(entry.numbering == nil)
+                }
+            } else if numbers.pending > 0 {
+                Text("Reading page numbers…").foregroundStyle(.secondary)
+            } else {
+                Text("Not read.").foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    /// Applies the typed page number. Empty leaves the page unnumbered; anything else that isn't a
+    /// positive number puts the current value back.
+    private func commitNumber() {
+        guard let id = numberPage, let row = numbers.row(id) else { return }
+        let current = row.reviewed.number
+        let text = numberText.trimmingCharacters(in: .whitespaces)
+        if text.isEmpty {
+            if current != nil { onNumberAction([id], .leaveUnnumbered) }
+        } else if let value = Int(text), value > 0 {
+            if value != current { onNumberAction([id], .setNumber(value)) }
+        } else {
+            numberText = current.map(String.init) ?? ""
         }
     }
 

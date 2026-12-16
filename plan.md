@@ -329,6 +329,18 @@ Answered from the B1 results (Steve, 2026-12-16):
 - fa25 pp. 151–157: p. 151 starts a new song with no title page, so the publisher's numbering from 24 is right (24, 25, 25A → 26, … 29 → 30). This is what B1 already does; now a regression test.
 - **Proposed changes come first.** Wherever page numbers would change (added, renumbered, whited out), the program shows the proposed changes and waits for Steve's approval before writing anything.
 
+**Review screen (2026-12-16)**
+
+Toolbar button **Page Numbers** (`number.square`) shows the review beside the page:
+
+- Pages grouped by song ("Song 3 · pages 40–52", "Not in a Song"), each with the printed number and where it is, how its number was decided, the proposed number, and an icon for the change: add, replace (white out and write new), move to the outer corner, remove a hand-written letter, or none. Filters: All Pages, Changes, To Check (unknown and guessed pages).
+- Selecting a row selects the page, so the comparison and the inspector follow. The inspector's **Page Number** section edits it: type a number (the song's following pages are numbered on from it), Starts a song, Leave Unnumbered, Use Automatic. The same actions are on the list's context menu (several pages at once). Every edit is undoable.
+- **Approve Changes…** saves a snapshot of the proposal in the project (`approvedPageNumbers`). The label shows Not approved / Approved (date) / Changed since approval: any later edit or re-reading that changes the proposal needs approving again. B2 will change only pages whose proposal matches the approval.
+- Edits are saved per page (`PacketPageEntry.numbering`, a `PageNumberEdit`) and applied on top of the sequencer's plan by `PageNumberReview` (core, tested), so re-reading pages doesn't lose them. Numbers are read during the same background analysis as straightening, on the original page.
+- Change rules (`PageNumberReview.change`): no number → none; nothing printed at the top (missing, cut off, or bottom only) → add; printed value differs → replace; right value not in the outer top corner (inner corner or centre) → move; right value and place but a letter after it → remove letter.
+
+Checked in the app on fa25 (178 pages): 14 songs, 34 pages to change; a typed number numbers the rest of its song on, Undo restores it, approval and "changed since approval" work.
+
 - [x] First requirements (above)
 - [x] Examples from Steve (more welcome)
 - [x] Analyse the examples
@@ -336,8 +348,10 @@ Answered from the B1 results (Steve, 2026-12-16):
 - [x] B1: find existing numbers, songs and missing numbers; CLI report (`score-prep page-numbers`), on branch `feature-b-page-numbers`, not merged
 - [ ] Steve reviews the B1 results (below), especially the pages left as unknown or guessed
 - [x] fa25 pp. 151–157 question answered (a new song at 24)
+- [x] Review screen in the app (built before B2, since nothing may change before Steve approves; see "Review screen" below)
+- [ ] Steve tries the review screen on a real packet
 - [ ] B2: draw the numbers and white out the old ones (needs the style answers); only after the proposed changes are shown and approved
-- [ ] B3: songs and numbers in the app, easy to edit
+- [x] B3: songs and numbers in the app, easy to edit (the review screen)
 - [x] Gather remaining requirements (style of the added numbers)
 - [ ] Design
 
@@ -566,3 +580,4 @@ For now the app runs only on Steve's Mac (signed to run locally, no sandbox). Be
 | 2026-12-16 | B1 built (branch `feature-b-page-numbers`): `score-prep page-numbers` finds printed numbers (own margin-mark detection, Vision with a "Page" prefix), fits each song's sequence, and reports found / inferred / renumbered / guessed / title / unknown per page. All of Steve's examples pass and are regression tests. Unsure pages are left as unknown or marked guessed rather than numbered confidently. |
 | 2026-12-16 | Page-number changes are always shown to Steve as proposals and applied only after he approves them; nothing is drawn or whited out without that review. fa25 p. 151 is a new song (no title page) numbered from the publisher's 24. |
 | 2026-12-16 | Added page numbers imitate the publisher's font, size and position closely enough not to draw attention; numbers in the inner corner move to the outer corner; blank folder-layout pages get no number. |
+| 2026-12-16 | Page-number review screen built before drawing (B2): proposals are shown per song with the change for each page, edits are saved per page on top of the automatic plan, and an approval snapshot is saved in the project; drawing will apply only what matches it. |

@@ -1,0 +1,208 @@
+import ScorePrepCore
+import SwiftUI
+
+/// Edits to page numbers, applied to the pages given.
+nonisolated enum PageNumberAction: Sendable {
+    case setNumber(Int)
+    case leaveUnnumbered
+    case startSong
+    case continueSong
+    case automatic
+}
+
+/// The proposed page numbers, song by song, with what would change on each page. Nothing is
+/// changed until Steve approves the proposal.
+struct PageNumberReviewView: View {
+    let model: PageNumbersModel
+    let approval: PageNumbersModel.Approval
+    @Binding var selection: Set<UUID>
+    var onAction: (Set<UUID>, PageNumberAction) -> Void
+    var onApprove: () -> Void
+
+    @AppStorage("pageNumberFilter") private var filter = Filter.all
+    @State private var confirmingApproval = false
+
+    enum Filter: String, CaseIterable {
+        case all, changes, check
+        var title: String {
+            switch self {
+            case .all: "All Pages"
+            case .changes: "Changes"
+            case .check: "To Check"
+            }
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            Divider()
+            if model.pending > 0 {
+                ProgressView("Reading page numbers… \(model.pending) pages to go")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                list
+            }
+        }
+        .confirmationDialog(approveTitle, isPresented: $confirmingApproval) {
+            Button("Approve") { onApprove() }
+        } message: {
+            Text(approveMessage)
+        }
+    }
+
+    // MARK: Header
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Page Numbers").font(.headline)
+                Spacer()
+                approvalLabel
+            }
+            if model.pending == 0 {
+                Text(summary)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+            HStack {
+                Picker("Show", selection: $filter) {
+                    ForEach(Filter.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                Spacer()
+                Button("Approve Changes…") { confirmingApproval = true }
+                    .disabled(!canApprove)
+                    .help("Approve the proposed page numbers. Nothing is changed before you do.")
+            }
+        }
+        .padding(12)
+    }
+
+    private var summary: String {
+        var parts = ["\(model.songCount) songs", "\(model.changeCount) pages to change"]
+        if model.attentionCount > 0 { parts.append("\(model.attentionCount) to check") }
+        return parts.joined(separator: " · ")
+    }
+
+    @ViewBuilder
+    private var approvalLabel: some View {
+        switch approval {
+        case .notReady:
+            EmptyView()
+        case .notApproved:
+            Label("Not approved", systemImage: "circle.dashed")
+                .foregroundStyle(.secondary)
+        case .approved(let date):
+            Label("Approved \(date.formatted(date: .abbreviated, time: .shortened))", systemImage: "checkmark.seal.fill")
+                .foregroundStyle(.green)
+        case .changedSinceApproval:
+            Label("Changed since approval", systemImage: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+        }
+    }
+
+    private var canApprove: Bool {
+        switch approval {
+        case .notApproved, .changedSinceApproval: true
+        case .notReady, .approved: false
+        }
+    }
+
+    private var approveTitle: String {
+        "Approve \(model.changeCount) page-number change\(model.changeCount == 1 ? "" : "s")?"
+    }
+
+    private var approveMessage: String {
+        var text = "Only approved changes are made to the pages, and only in exported files: the scans themselves are never changed. Any later edit needs approving again."
+        if model.attentionCount > 0 {
+            text += " \(model.attentionCount) page\(model.attentionCount == 1 ? " is" : "s are") still marked to check; they will be changed as listed."
+        }
+        return text
+    }
+
+    // MARK: List
+
+    private var list: some View {
+        let groups = model.groups.compactMap { group -> SongGroup? in
+            let rows = group.rows.filter(include)
+            guard !rows.isEmpty else { return nil }
+            var shown = group
+            shown.rows = rows
+            return shown
+        }
+        return ScrollViewReader { proxy in
+            List(selection: $selection) {
+                ForEach(groups) { group in
+                    Section(group.title) {
+                        ForEach(group.rows) { row in
+                            ReviewRow(row: row).tag(row.id)
+                        }
+                    }
+                }
+            }
+            .overlay {
+                if groups.isEmpty {
+                    ContentUnavailableView(filter == .check ? "Nothing to Check" : "No Changes",
+                                           systemImage: "checkmark.circle")
+                }
+            }
+            .contextMenu(forSelectionType: UUID.self) { ids in
+                if !ids.isEmpty { menu(ids) }
+            }
+            .onChange(of: selection) {
+                if selection.count == 1, let id = selection.first { proxy.scrollTo(id) }
+            }
+        }
+    }
+
+    private func include(_ row: PageNumberRow) -> Bool {
+        switch filter {
+        case .all: true
+        case .changes: row.reviewed.change != .none
+        case .check: row.reviewed.needsAttention
+        }
+    }
+
+    @ViewBuilder
+    private func menu(_ ids: Set<UUID>) -> some View {
+        Button("Start a Song Here") { onAction(ids, .startSong) }
+        Button("Continue the Previous Song") { onAction(ids, .continueSong) }
+        Divider()
+        Button("Leave Unnumbered") { onAction(ids, .leaveUnnumbered) }
+        Button("Use Automatic Number") { onAction(ids, .automatic) }
+    }
+}
+
+private struct ReviewRow: View {
+    let row: PageNumberRow
+
+    var body: some View {
+        let r = row.reviewed
+        HStack(spacing: 10) {
+            Text("\(row.number)")
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+                .frame(width: 34, alignment: .trailing)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Printed: \(r.printedDescription)")
+                Text(r.statusTitle)
+                    .font(.caption)
+                    .foregroundStyle(r.needsAttention ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+            }
+            Spacer()
+            Text(r.number.map(String.init) ?? "—")
+                .font(.title3.monospacedDigit().weight(r.change == .none ? .regular : .semibold))
+                .foregroundStyle(r.number == nil ? .secondary : .primary)
+                .frame(minWidth: 30, alignment: .trailing)
+            Image(systemName: r.change.systemImage)
+                .foregroundStyle(r.change == .none ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.blue))
+                .frame(width: 18)
+                .help(r.change.title)
+        }
+        .padding(.vertical, 1)
+        .accessibilityElement(children: .combine)
+    }
+}

@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import ScorePrepCore
 import ScorePrepPlatform
 import SwiftUI
 import UniformTypeIdentifiers
@@ -20,6 +21,9 @@ nonisolated struct ProjectFile: Codable, Sendable, Equatable {
     var pages: [PacketPageEntry] = []
     /// JPEG quality for re-encoded colour pages, 1–100 on ImageIO's scale.
     var jpegQuality = 50
+    /// The page-number changes Steve approved (Feature B), if any. Nothing is changed on a page
+    /// unless it matches the current proposal.
+    var approvedPageNumbers: ApprovedPageNumbers?
 
     func source(_ id: UUID) -> SourceFile? { sources.first { $0.id == id } }
 }
@@ -62,6 +66,23 @@ nonisolated struct PacketPageEntry: Codable, Sendable, Hashable, Identifiable {
     var sourceID: UUID
     var page: Int
     var mode: StraightenMode = .automatic
+    /// A correction to the page's number or song start; nil to use what was found.
+    var numbering: PageNumberEdit?
+}
+
+/// A snapshot of the proposed page-number changes taken when they were approved.
+nonisolated struct ApprovedPageNumbers: Codable, Sendable, Equatable {
+    var date: Date
+    var pages: [ApprovedPageNumber]
+}
+
+/// One page of an approval: the number it gets and what is done to it.
+nonisolated struct ApprovedPageNumber: Codable, Sendable, Equatable, Hashable {
+    var pageID: UUID
+    var number: Int?
+    var change: PageNumberChange
+    /// The printed number the change was worked out from, e.g. "25A"; nil if none was found.
+    var printed: String?
 }
 
 /// The project document. Every change goes through `change(_:undoManager:_:)`, which registers

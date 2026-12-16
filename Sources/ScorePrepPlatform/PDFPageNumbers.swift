@@ -56,7 +56,12 @@ public enum PDFPageNumbers {
     }
 
     public static func scanPage(_ number: Int, _ raster: Raster) async throws -> PDFPageNumberScan {
-        let analysis = PageAnalyzer.analyze(raster)
+        try await scanPage(number, raster, analysis: PageAnalyzer.analyze(raster))
+    }
+
+    /// Scans a page already analysed (e.g. by the straightener, which analyses the original first).
+    public static func scanPage(_ number: Int, _ raster: Raster, analysis: PageAnalysis) async throws
+        -> PDFPageNumberScan {
         let marks = MarginMarks.find(ink: Binarizer.inkMask(raster), analysis: analysis)
         let readings = try await PageNumberReader.read(marks, in: raster)
         return PDFPageNumberScan(page: number, staffCount: analysis.fits.count, width: raster.width,

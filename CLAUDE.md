@@ -74,6 +74,23 @@ pushing, especially after changing `ScorePrepPlatform`, the CLI, or anything mac
 
 ## Validating on the real scans
 
+### Abbreviations for scan files
+
+During development, we will refer to specific pages in the files in the TestData folder. In order to make it easier
+to refer to files, we'll abbreviate their names.
+
+| File Name | Abbreviation |
+|---|---|
+| SMC Fall 2023 marked music part 1.pdf | fa23-1 |
+| SMC Fall 2023 marked music part 2.pdf | fa23-2 |
+| SMC Fall 2025 marked music.pdf | fa25 |
+| SMC Fall 2026 marked music part 2.pdf | fa26-2 |
+| SMC spring 25 part 1 marked.pdf | sp25-1 |
+| SMC spring 25 part 2 marked.pdf | sp25-2 |
+| SMC Spring 2026 marked music.pdf | sp26 |
+| SMC_Fall_2026_marked_music_part_1.pdf | fa26-1 |
+| SMC_Spring_2026_Pavane_re-marked.pdf | pavane |
+
 `analyze` reports, per page, the worst staff angle anywhere along a staff and the "excursion"
 (peak-to-peak vertical bend of a staff's lines). **Target after straightening: angle < 0.1°
 and excursion < 1 px on every music page.** Below that, results are within measurement noise

@@ -219,16 +219,92 @@ The 7 misses (Fall 2026 part 2 p. 4; Spring 2026 p. 106; spring 25 part 2 pp. 6,
 
 ### Feature B — Page numbers (**Preliminary**)
 
-Make sure every page of the distributed packet has a page number.
+Make sure every page of music in the distributed packet has a page number.
 
-*Details to come from Steve.* Open questions:
+**Requirements from Steve (2026-12-15):**
 
-- Should packet numbers replace, sit next to, or only fill in for the publisher's own page numbers (many scans already have one, e.g. "4", "21", "9")?
-- Position (outer corner? top or bottom?), font and size.
+- **Numbers are per song, not per packet.** Each song is numbered from its own first page, as the publisher numbered it.
+- **Most songs already have page numbers**, but some are missing (lost in scanning, e.g. cropped off). Others are not where we want them.
+- **Every page of music has a page number, except a song's title page.**
+- **Preferred position: top of the page, outer corner.** Upper right on odd-numbered pages, upper left on even-numbered pages.
+
+**Examples** (Steve to add, using the scan abbreviations in `CLAUDE.md`):
+
+*Page numbers are 1-based like people use, not 0-based like computers use.*
+
+- Some songs have measure numbers above the staff. These should not be confused with page numbers.
+	- fa23-1 pp.6-56
+	- fa25 pp.2-13, pp.54-62
+- Pages with missing or cut off page numbers:
+	- fa25 p.106
+	- fa26-2 p.23, p.29
+	- sp25-1 p.17, p.19, pp.21-25 (These are especially tricky because there is a bar number above the staff that could be mistaken for a page number.)
+- Pages with the page number at the bottom:
+	- sp25-1 p.18, p.20, pp.26-28
+- Cover pages with no page number (this is acceptable):
+	- fa25 p.108
+	- fa26-2 p.1, p.8
+- Cover pages with a page number (this is also acceptable):
+	- fa26-2 p.22, p.60
+- Sometimes we insert pages where there is a repeat in order to keep sings from having to turn pages backward. This can cause our rule requiring published even-numbered pages to be on the left and odd-numbered pages to be on the right to be broken. We have to accept that rule breakage.
+	- fa25 pp.115-131 (Note: the person who initially marked the music hand-wrote letter suffixes. We will renumber the pages from the first inserted page to the end of the song. Old:New page numbers are 9A:10, 10:11, 11:12, 11A:13, 12:14, 13:15, 14:16, 15:17, 15A:18, 16:19, 17:20, 16A:21, 17A:22, 15B:23, 18:24, 19:25, 20:26, 21:27, 22:28 *We aren't concerned with the page number on the pronunciation guide.*)
+	- fa25 pp.151-157 (This is another case where we will renumber pages.)
+	
+
+*To come.*
+
+**Analysis of the examples (2026-12-16)**
+
+Looked at each example page, plus an OCR survey of the top and bottom edges of all 733 pages (Apple Vision).
+
+What the scans show:
+
+- **Where numbers are printed.** Most publishers put them at the top outer corner, as we want. Exceptions: the Carus *Te Deum* (sp25-1 pp. 16–28) prints them at the **bottom** outer corner; some publishers also repeat the page number in a footer with the catalogue number (fa25 pp. 55–56: "1304-5", "1304-6").
+- **Bar numbers look like page numbers.** On almost every page the first system starts with a bar number above the staff at the left (fa23-1 p. 7: "19"; fa25 p. 3: "22"). On even pages that is the same corner as the page number. What tells them apart: the page number is nearer the page edge and above everything else, and page numbers go up by one per page while bar numbers jump by the number of bars on a page.
+- **Missing and cut-off numbers.** fa25 p. 106 ("13" cut off at the right edge), fa26-2 p. 23 (p. 4, no number) and p. 29 (only the "0" of "10" left). sp25-1 p. 17 (the *Te Deum*'s p. 4) has none, and p. 25's bottom "12" is half cut off.
+- **Inserted repeat pages** are photocopies of an earlier page with a hand-written letter after the printed number, and also after the rehearsal numbers in boxes (fa25 p. 116: "9A" and box "56A"). Some are hand-numbered only (fa25 p. 153: "25A"). Because they are copies, the program could recognise them by comparing them with the song's earlier pages.
+- **Title pages** sometimes carry a number (fa26-2 p. 22: "3"; p. 60: "2"), so a song's first numbered page is often 2 or 3, not 1.
+- **A song can start part-way through a publication:** fa26-2 p. 38 has no title page and starts at printed p. 5.
+- **Clues to song boundaries:** title pages; a barcode, publisher's address or copyright block on a song's first or last page (fa26-2 p. 37); running footers with the song's title ("HANUKAH FANTASY – SATB", "IT'S BEGINNING TO LOOK LIKE CHRISTMAS – SAB"); the page number sequence restarting. Multi-movement works have movement headings in the middle of a song (fa23-1 p. 30: "IV. Veni, Sancte Spiritus").
+
+What this means for reading the existing numbers:
+
+- **Vision alone is not enough.** On whole pages it found a number confirmed by a neighbouring page on only 268 of 733 pages. On cropped corners it still skipped clearly printed lone digits (fa26-2 p. 24: a clean "5" in an empty corner, nothing returned even when cropped tightly and enlarged). Vision tends to ignore single characters.
+- **Likely approach (to design):** find small isolated marks in the margins ourselves, read them (Vision where it works, otherwise matching against digits already read in the same song, which share a font), then fit each song's sequence (+1 per page) so the gaps fill themselves in. A bar number or a misread then shows up as breaking the sequence. Everything stays editable in the app.
+
+**Answers from Steve (2026-12-16):**
+
+- **sp25-1 pp. 19 and 21–24** have cut-off page numbers (at the bottom), not missing ones; p. 17 has none.
+- **Bottom numbers** (sp25-1) are left as they are; a number is added at the top.
+- **Renumbered repeats** (fa25 pp. 115–131, 151–157): the hand-written letter after a page number is whited out; hand-written letters in rehearsal boxes ("56A") stay. The new number follows the placement rule (odd upper right, even upper left). Where the new number's corner differs from the old number's (new number odd on a page printed with an even number, or the reverse), the old number is whited out.
+- **Multi-movement works** are one song, numbered straight through as the publisher did.
+- **Songs that start part-way through a publication** (fa26-2 p. 38, printed p. 5) keep the publisher's numbering.
+- **Song boundaries:** not always easy to tell. Most songs have a title page; style changes, a final barline, and publishing information or a barcode at the bottom of the last page are clues; some songs have no title page (fa26-2 p. 38). The program does its best and shows the boundaries in a way that is easy to edit.
+
+Still open (needed before drawing numbers, not before finding them):
+
+- Font and size of the numbers we add: match the publisher's style or one fixed style? How far from the page edges?
+- A page whose printed number is at the top but in the inner corner (not seen in the samples so far): move it, or leave it?
 - Should blank pages inserted for folder layout (Feature C) be numbered?
-- Should page numbers be detected on the scan (OCR via Vision) so pages that already have them can be skipped?
 
-- [ ] Gather requirements
+**Design, step B1: find the existing numbers (no changes to pages)**
+
+Built first because it doesn't depend on the open questions. Output is a report (CLI `score-prep page-numbers in.pdf`), later the app's song list.
+
+1. **Find marks** (`ScorePrepCore`, `MarginMarks`): connected ink components in the band above the first staff and below the last, grouped into tokens (digits side by side), kept if they are digit-sized (relative to the staff space) and isolated (no other ink close around them). Components touching the image edge are ignored.
+2. **Read marks** (`ScorePrepPlatform`, `PageNumberReader`): all of a page's tokens are pasted into one image, one per row, each after a typeset "p.", and read by Vision in one request. (Vision ignores a lone digit but reads "p. 5".) A token reads as a number with an optional letter: "9", "9A".
+3. **Fit sequences** (`ScorePrepCore`, `PageNumberSequencer`): dynamic programming over the pages picks at most one candidate per page so that chosen numbers go up by one from page to page (a gap of up to two unreadable pages is allowed if the numbers skip accordingly), with a lettered or repeated number allowed as an inserted repeat. Candidates near the outer top corner or the bottom score higher; a candidate that links to nothing is dropped, so stray bar numbers fall out.
+4. **Songs:** each linked run is a song. A page just before a run with no number of its own is the song's title page. Pages in a run's gaps get inferred numbers. From a song's first lettered or repeated page to its end, pages are renumbered consecutively (Steve's rule above).
+5. **Report** per page: song, printed number and where, the number it should carry, and how it was decided (found / inferred / renumbered / title page / unknown).
+
+Validation: Steve's examples (fa25 p. 106 → 13; fa26-2 p. 23 → 4, p. 29 → 10; sp25-1 p. 17 → 4; the fa25 renumbering table; fa26-2 p. 38 starting at 5; title pages fa25 p. 108, fa26-2 pp. 1, 8, 22, 60).
+
+- [x] First requirements (above)
+- [x] Examples from Steve (more welcome)
+- [x] Analyse the examples
+- [x] Gather requirements for finding numbers and songs (answers above)
+- [ ] B1: find existing numbers, songs and missing numbers; CLI report
+- [ ] Gather remaining requirements (style of the added numbers)
 - [ ] Design
 
 ### Feature C — Folder and tablet layouts (**Preliminary**)
@@ -450,3 +526,6 @@ For now the app runs only on Steve's Mac (signed to run locally, no sandbox). Be
 | 2026-12-14 | Feature H added (Preliminary): white out crossed-off stanzas. Samples: Fall 2025 pp. 1–9, Fall 2026 part 2 pp. 22–30. |
 | 2026-12-14 | M4 (Feature D) done and merged into `main`: side-by-side mode, outcome labels, Go to Page / Go to Scan Page. Onion skin and difference modes stay as ideas until Steve asks for them. |
 | 2026-12-14 | App icon: a white gridded card with a staff, lavender crop brackets and line-end dots (`#A16FF6`), and a green spirit-level vial on the middle line, on a violet gradient (`#5F3C9A → #2F1A42`). Chosen from six rounds of mock-ups. Built as a Liquid Glass icon in Icon Composer (`App/ScorePrep/AppIcon.icon`); the layers and their settings are in `App/IconSource/`. Only the vial is fully glass, with refraction on macOS 27. |
+| 2026-12-15 | Feature B requirements started: page numbers are per song; every music page except a song's title page gets one; preferred position is the top outer corner (upper right on odd pages, upper left on even). Examples to come from Steve. |
+| 2026-12-16 | Feature B examples analysed. Apple Vision misses lone digits, so existing page numbers will be found by our own margin-mark detection plus fitting each song's +1 sequence, with Vision as one reader among others. Questions for Steve listed under Feature B. |
+| 2026-12-16 | Feature B answers recorded (see Feature B). B1, finding existing numbers and songs without changing pages, is built first on branch `feature-b-page-numbers`; drawing and whiting out wait for the style questions. Vision reads lone digits when each is pasted after a typeset "p.". |

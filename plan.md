@@ -281,11 +281,11 @@ What this means for reading the existing numbers:
 - **Songs that start part-way through a publication** (fa26-2 p. 38, printed p. 5) keep the publisher's numbering.
 - **Song boundaries:** not always easy to tell. Most songs have a title page; style changes, a final barline, and publishing information or a barcode at the bottom of the last page are clues; some songs have no title page (fa26-2 p. 38). The program does its best and shows the boundaries in a way that is easy to edit.
 
-Still open (needed before drawing numbers, not before finding them):
+Style of added numbers (Steve, 2026-12-16):
 
-- Font and size of the numbers we add: match the publisher's style or one fixed style? How far from the page edges?
-- A page whose printed number is at the top but in the inner corner (not seen in the samples so far): move it, or leave it?
-- Should blank pages inserted for folder layout (Feature C) be numbered?
+- **Font:** match the publisher's as nearly as possible. It needn't be exact, just close enough not to draw attention. Size and distance from the edges are taken from the song's own printed numbers (fallback: the packet's).
+- **Inner corner:** a number at the top in the inner corner is always moved to the outer corner, and the old one whited out.
+- **Blank pages** inserted for folder layout (Feature C) get no number.
 
 **Design, step B1: find the existing numbers (no changes to pages)**
 
@@ -338,7 +338,7 @@ Answered from the B1 results (Steve, 2026-12-16):
 - [x] fa25 pp. 151–157 question answered (a new song at 24)
 - [ ] B2: draw the numbers and white out the old ones (needs the style answers); only after the proposed changes are shown and approved
 - [ ] B3: songs and numbers in the app, easy to edit
-- [ ] Gather remaining requirements (style of the added numbers)
+- [x] Gather remaining requirements (style of the added numbers)
 - [ ] Design
 
 ### Feature C — Folder and tablet layouts (**Preliminary**)
@@ -565,3 +565,4 @@ For now the app runs only on Steve's Mac (signed to run locally, no sandbox). Be
 | 2026-12-16 | Feature B answers recorded (see Feature B). B1, finding existing numbers and songs without changing pages, is built first on branch `feature-b-page-numbers`; drawing and whiting out wait for the style questions. Vision reads lone digits when each is pasted after a typeset "p.". |
 | 2026-12-16 | B1 built (branch `feature-b-page-numbers`): `score-prep page-numbers` finds printed numbers (own margin-mark detection, Vision with a "Page" prefix), fits each song's sequence, and reports found / inferred / renumbered / guessed / title / unknown per page. All of Steve's examples pass and are regression tests. Unsure pages are left as unknown or marked guessed rather than numbered confidently. |
 | 2026-12-16 | Page-number changes are always shown to Steve as proposals and applied only after he approves them; nothing is drawn or whited out without that review. fa25 p. 151 is a new song (no title page) numbered from the publisher's 24. |
+| 2026-12-16 | Added page numbers imitate the publisher's font, size and position closely enough not to draw attention; numbers in the inner corner move to the outer corner; blank folder-layout pages get no number. |

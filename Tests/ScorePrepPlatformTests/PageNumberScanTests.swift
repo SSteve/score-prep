@@ -1,0 +1,60 @@
+#if canImport(Vision) && canImport(ImageIO)
+import Foundation
+import Testing
+@testable import ScorePrepCore
+@testable import ScorePrepPlatform
+
+/// Steve's Feature B examples (plan.md), on the real scans. Skipped when the Git LFS files
+/// haven't been downloaded.
+@Suite struct PageNumberScanTests {
+    static func plan(_ file: String, pages: ClosedRange<Int>) async throws -> [Int: PageNumberAssignment] {
+        let url = try #require(scan(file))
+        let scans = try await PDFPageNumbers.scan(url, pages: Set(pages))
+        let plan = PageNumberSequencer.plan(PDFPageNumbers.inputs(scans))
+        return Dictionary(uniqueKeysWithValues: plan.pages.map { ($0.page, $0) })
+    }
+
+    /// fa25: p. 106's cut-off number, title page p. 108, and the renumbered repeats of pp. 116–134.
+    @Test(.enabled(if: scan("SMC Fall 2025 marked music.pdf") != nil)) func fall2025() async throws {
+        let p = try await Self.plan("SMC Fall 2025 marked music.pdf", pages: 104...136)
+        #expect(p[106]?.number == 13 && p[106]?.status == .inferred)
+        #expect(p[108]?.status == .titlePage)
+        #expect(p[115]?.number == 9 && p[115]?.status == .found)
+        // Old:new from plan.md: 9A:10, 10:11, ..., 15B:23, ..., 22:28.
+        #expect((116...134).map { p[$0]?.number } == (10...28).map { $0 })
+        #expect((116...134).allSatisfy { p[$0]?.status == .renumbered })
+        #expect(p[135]?.status == .noMusic)
+    }
+
+    /// fa26-2: missing p. 23 and cut-off p. 29; title pages with a number (p. 22); a song
+    /// without a title page starting at printed p. 5 (p. 38).
+    @Test(.enabled(if: scan("SMC Fall 2026 marked music part 2.pdf") != nil)) func fall2026part2() async throws {
+        let p = try await Self.plan("SMC Fall 2026 marked music part 2.pdf", pages: 1...40)
+        #expect(p[1]?.status == .titlePage)
+        #expect(p[8]?.status == .titlePage)
+        #expect(p[22]?.number == 3)
+        #expect(p[23]?.number == 4 && p[23]?.status == .inferred)
+        #expect(p[29]?.number == 10 && p[29]?.status == .inferred)
+        #expect(p[38]?.number == 5 && p[38]?.status == .found)
+        #expect(p[38]?.song != p[37]?.song)
+    }
+
+    /// sp25-1: the Te Deum, numbered at the bottom, with p. 4 (p. 17) missing.
+    @Test(.enabled(if: scan("SMC spring 25 part 1 marked.pdf") != nil)) func spring2025part1() async throws {
+        let p = try await Self.plan("SMC spring 25 part 1 marked.pdf", pages: 14...29)
+        #expect(p[16]?.status == .titlePage)
+        #expect((17...29).map { p[$0]?.number } == (4...16).map { $0 })
+        #expect(p[18]?.printed.map { $0.y > 0.5 } == true)
+    }
+}
+
+/// A test scan, or nil if Git LFS hasn't downloaded it (the file is then a small text pointer).
+func scan(_ name: String) -> URL? {
+    let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        .deletingLastPathComponent().appendingPathComponent("TestData").appendingPathComponent(name)
+    guard let handle = try? FileHandle(forReadingFrom: url),
+          let head = try? handle.read(upToCount: 5), head == Data("%PDF-".utf8)
+    else { return nil }
+    return url
+}
+#endif

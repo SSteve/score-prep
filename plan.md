@@ -299,11 +299,43 @@ Built first because it doesn't depend on the open questions. Output is a report 
 
 Validation: Steve's examples (fa25 p. 106 → 13; fa26-2 p. 23 → 4, p. 29 → 10; sp25-1 p. 17 → 4; the fa25 renumbering table; fa26-2 p. 38 starting at 5; title pages fa25 p. 108, fa26-2 pp. 1, 8, 22, 60).
 
+**B1 results (2026-12-16)**
+
+All of Steve's examples come out as described, and are regression tests (`Tests/ScorePrepPlatformTests/PageNumberScanTests.swift`, skipped without the LFS files): fa25 p. 106 → 13 and the whole renumbering table (pp. 116–134 → 10–28, including "11A" on p. 119, which Vision can't read); fa26-2 pp. 23 and 29 → 4 and 10, p. 38 starting a song at 5, title pages pp. 1 and 8, p. 22 and p. 60 keeping their printed 3 and 2; sp25-1 title page p. 16, p. 17 → 4, the bottom numbers of pp. 18–28; no bar numbers taken for page numbers on fa23-1 pp. 6–56 and fa25 pp. 2–13, 54–62.
+
+On all 733 pages (about 17 s), 54 songs:
+
+| Status | Pages | Meaning |
+|---|---|---|
+| found | 575 | printed number read and kept |
+| inferred | 76 | no readable number; worked out from the song's other pages |
+| renumbered | 24 | inserted repeats and the pages after them (fa25 only) |
+| guessed | 10 | unnumbered pages at the end of a song, guessed to continue it (check) |
+| title page | 30 | |
+| no music | 8 | text pages |
+| unknown | 10 | left for a person (below) |
+
+Left as unknown: fa23-2 pp. 18–21 (a song numbered by hand with circled ①–④, which aren't read; claiming them for the next song, which starts at printed 8, would have been wrong), sp25-2 pp. 1–6 (no page numbers visible; p. 7 is printed 10, so the pages don't fit).
+
+How it works, and what was learned building it:
+
+- **Vision and lone digits:** Vision returns nothing for a lone digit, but reads it after a typeset word. "p." didn't work (read as Cyrillic "р", so the digit came back Cyrillic too, even with the language set to English); "Page" does. Faint gray digits next to the black prefix were skipped until each crop's contrast was stretched. A mark that still doesn't read in the batch is read again on its own if it is near a corner. Vision calls block, so they run on a dispatch queue: run inside a task group, 8 pages at once deadlocked the concurrency thread pool.
+- **Hand-written letters** ("9A") are much taller than the printed digits; read as one mark, the digits shrink and only the letter is read. Marks are also offered split into runs of similar height, and a lone letter A–D just right of a number becomes its suffix.
+- **Sequencing rules** (each added after a real failure): a link between a top and a bottom number costs extra; a link implying an unread repeat ("11", ?, "12") needs the earlier number to be part of a run already, both in the same band, and the numbering to continue afterwards; a lettered page can't start a song; a 2 or 3 alone in the outer top corner may stand alone (2-page songs); a song claims unnumbered pages before its first number only if they fit (at most two, or exactly pages 1 to n − 1); up to three unnumbered pages after a song's last number are "guessed" to continue it.
+- **Not used yet:** comparing inserted repeats with the song's earlier pages (they are photocopies), and running footers with the song's title. Either could make song boundaries and repeats more certain.
+
+Questions from the B1 results:
+
+- fa25 pp. 151–157 (Steve's second renumbering example): p. 150 is printed 16 and p. 151 printed 24, so p. 151 starts a new song in the report (24, 25, 25A → 26, … 29 → 30). Is pp. 151–157 the rest of the song before it, with pages 17–23 left out? If so, should the numbers continue from 16 (17, 18, …) or keep the publisher's 24, 25, …?
+
 - [x] First requirements (above)
 - [x] Examples from Steve (more welcome)
 - [x] Analyse the examples
 - [x] Gather requirements for finding numbers and songs (answers above)
-- [ ] B1: find existing numbers, songs and missing numbers; CLI report
+- [x] B1: find existing numbers, songs and missing numbers; CLI report (`score-prep page-numbers`), on branch `feature-b-page-numbers`, not merged
+- [ ] Steve reviews the B1 results (below), especially the pages left as unknown or guessed
+- [ ] B2: draw the numbers and white out the old ones (needs the style answers)
+- [ ] B3: songs and numbers in the app, easy to edit
 - [ ] Gather remaining requirements (style of the added numbers)
 - [ ] Design
 
@@ -529,3 +561,4 @@ For now the app runs only on Steve's Mac (signed to run locally, no sandbox). Be
 | 2026-12-15 | Feature B requirements started: page numbers are per song; every music page except a song's title page gets one; preferred position is the top outer corner (upper right on odd pages, upper left on even). Examples to come from Steve. |
 | 2026-12-16 | Feature B examples analysed. Apple Vision misses lone digits, so existing page numbers will be found by our own margin-mark detection plus fitting each song's +1 sequence, with Vision as one reader among others. Questions for Steve listed under Feature B. |
 | 2026-12-16 | Feature B answers recorded (see Feature B). B1, finding existing numbers and songs without changing pages, is built first on branch `feature-b-page-numbers`; drawing and whiting out wait for the style questions. Vision reads lone digits when each is pasted after a typeset "p.". |
+| 2026-12-16 | B1 built (branch `feature-b-page-numbers`): `score-prep page-numbers` finds printed numbers (own margin-mark detection, Vision with a "Page" prefix), fits each song's sequence, and reports found / inferred / renumbered / guessed / title / unknown per page. All of Steve's examples pass and are regression tests. Unsure pages are left as unknown or marked guessed rather than numbered confidently. |

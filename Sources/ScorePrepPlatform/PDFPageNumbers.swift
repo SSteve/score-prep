@@ -1,0 +1,96 @@
+#if canImport(Vision) && canImport(ImageIO)
+import Foundation
+import ScorePrepCore
+
+/// The page numbers found on one PDF page.
+public struct PDFPageNumberScan: Sendable, Codable {
+    public var page: Int
+    public var staffCount: Int
+    /// Size of the page image, in pixels.
+    public var width = 0
+    public var height = 0
+    public var readings: [MarkReading]
+    /// Set if the page wasn't scanned (not a single supported image, or decoding failed).
+    public var skipped: String?
+}
+
+/// Finds the existing page numbers of a PDF's pages and works out songs and missing numbers.
+/// Changes nothing.
+public enum PDFPageNumbers {
+    public static func scan(
+        _ url: URL, pages selection: Set<Int>? = nil,
+        jobs: Int = ProcessInfo.processInfo.activeProcessorCount
+    ) async throws -> [PDFPageNumberScan] {
+        let pdf = try ScanPDF(url: url)
+        var results: [PDFPageNumberScan] = []
+        var work: [(Int, PageImage)] = []
+        for number in 1..<pdf.pageCount + 1 where selection?.contains(number) ?? true {
+            switch pdf.content(ofPage: number) {
+            case .unsupported(let reason):
+                results.append(PDFPageNumberScan(page: number, staffCount: 0, readings: [], skipped: reason))
+            case .image(let image):
+                work.append((number, image))
+            }
+        }
+        await withTaskGroup(of: PDFPageNumberScan.self) { group in
+            var next = 0
+            func addNext() {
+                guard next < work.count else { return }
+                let (number, image) = work[next]
+                next += 1
+                group.addTask {
+                    do {
+                        return try await scanPage(number, try PageImageCodec.decode(image))
+                    } catch {
+                        return PDFPageNumberScan(page: number, staffCount: 0, readings: [], skipped: "\(error)")
+                    }
+                }
+            }
+            for _ in 0..<max(1, jobs) { addNext() }
+            for await r in group {
+                results.append(r)
+                addNext()
+            }
+        }
+        return results.sorted { $0.page < $1.page }
+    }
+
+    public static func scanPage(_ number: Int, _ raster: Raster) async throws -> PDFPageNumberScan {
+        let analysis = PageAnalyzer.analyze(raster)
+        let marks = MarginMarks.find(ink: Binarizer.inkMask(raster), analysis: analysis)
+        let readings = try await PageNumberReader.read(marks, in: raster)
+        return PDFPageNumberScan(page: number, staffCount: analysis.fits.count, width: raster.width,
+                                 height: raster.height, readings: readings, skipped: nil)
+    }
+
+    /// The sequencer's input for scanned pages: every reading that parsed as a number.
+    public static func inputs(_ scans: [PDFPageNumberScan]) -> [PageNumberInput] {
+        scans.map { s in
+            PageNumberInput(page: s.page, staffCount: s.staffCount, candidates: s.readings.compactMap { r in
+                // Parsed again (not r.value), so saved scans follow changes to the parser.
+                let (value, parsedSuffix) = PageNumberReader.parse(r.text)
+                guard let v = value else { return nil }
+                let m = r.mark
+                let suffix = parsedSuffix.isEmpty ? letterAfter(m, in: s.readings) : parsedSuffix
+                return PageNumberCandidate(value: v, suffix: suffix,
+                                           x: (Double(m.x) + Double(m.width) / 2) / Double(max(1, s.width)),
+                                           y: (Double(m.y) + Double(m.height) / 2) / Double(max(1, s.height)),
+                                           confidence: r.confidence)
+            })
+        }
+    }
+
+    /// A single letter written just to the right of a number mark (the "A" of "9A"), if any.
+    static func letterAfter(_ m: MarginMark, in readings: [MarkReading]) -> String {
+        for r in readings where r.mark != m && r.text.count == 1 {
+            guard "ABCDabcd".contains(r.text) else { continue }
+            let o = r.mark
+            let gap = o.x - (m.x + m.width)
+            let overlap = min(m.y + m.height, o.y + o.height) - max(m.y, o.y)
+            if gap >= -m.height / 4, gap <= 2 * m.height, overlap > 0 { return r.text.uppercased() }
+        }
+        return ""
+    }
+}
+
+#endif

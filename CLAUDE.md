@@ -15,7 +15,10 @@ add results, and log decisions in its "Decisions log" table.
 - **M4 (Feature D, full before/after preview) is done** and merged into `main`: side-by-side
   mode, outcome labels on the "after" side, Go to Page / Go to Scan Page. See plan.md Feature D.
   Onion skin and difference modes are ideas only; build them only if Steve asks.
-- Features B, C, E, F, G, H are **Preliminary** (M5+). The user will supply requirements, so don't
+- **Feature B (page numbers) is in progress** on branch `feature-b-page-numbers` (not merged): step
+  B1, finding the printed numbers, songs and missing numbers (`score-prep page-numbers in.pdf`), is
+  built and reports only. Drawing numbers (B2) waits for Steve's answers on style. See plan.md.
+- Features C, E, F, G, H are **Preliminary** (M5+). The user will supply requirements, so don't
   build them until they have.
 
 ## Layout
@@ -33,9 +36,16 @@ add results, and log decisions in its "Decisions log" table.
   copied as is). `PageImageCodec` decodes it in its own colour space (no conversion) and
   re-encodes it the same way (JPEG/1-bit/lossless). `PDFStraightener` runs pages in a bounded
   task group and writes with a Quartz PDF context. `PDFAnalyzer` measures a PDF's pages.
+- Page numbers (Feature B): `MarginMarks` (core) finds small isolated marks above the first staff
+  and below the last; `PageNumberReader` (platform) reads them with Vision, each pasted after a
+  typeset "Page" (Vision ignores a lone digit), on a dispatch queue (Vision blocking inside a task
+  group deadlocked); `PageNumberSequencer` (core) picks one number per page by dynamic programming
+  so numbers rise by one per page, then forms songs, title pages, inferred and renumbered pages.
+  `PDFPageNumbers` runs it over a PDF. `SCOREPREP_READER_DEBUG=DIR` saves the images given to Vision.
 - `Sources/score-prep` — CLI (swift-argument-parser): `straighten in.pdf -o out.pdf [--pages]
   [--rotate-only] [--jpeg-quality] [--debug DIR] [--json] [--jobs]` (macOS),
-  `straighten-image [--measure] [--json]`, `analyze [--staves] [--pages]` (images or PDFs), `synth`. Negative option values need `=`, e.g. `--rotation=-0.8`.
+  `page-numbers in.pdf [--pages] [--json] [--marks] [--scan-cache FILE]` (macOS; `--scan-cache` saves the
+  slow part so the sequencer can be re-tuned quickly), `straighten-image [--measure] [--json]`, `analyze [--staves] [--pages]` (images or PDFs), `synth`. Negative option values need `=`, e.g. `--rotation=-0.8`.
   PBM/PGM/PPM work everywhere; PNG/JPEG/TIFF on macOS only.
 - `App/` — the macOS app (SwiftUI, macOS 27, the new `Document` API). `App/ScorePrep.xcodeproj` is
   hand-written (folder-synced group `App/ScorePrep`, local package reference `..`). Default actor

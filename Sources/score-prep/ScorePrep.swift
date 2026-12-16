@@ -7,7 +7,9 @@ import ScorePrepPlatform
 
 @main
 struct ScorePrep: AsyncParsableCommand {
-    #if canImport(ImageIO)
+    #if canImport(Vision) && canImport(ImageIO)
+    static let pdfCommands: [any ParsableCommand.Type] = [Straighten.self, PageNumbers.self]
+    #elseif canImport(ImageIO)
     static let pdfCommands: [any ParsableCommand.Type] = [Straighten.self]
     #else
     static let pdfCommands: [any ParsableCommand.Type] = []

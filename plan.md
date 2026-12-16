@@ -324,9 +324,10 @@ How it works, and what was learned building it:
 - **Sequencing rules** (each added after a real failure): a link between a top and a bottom number costs extra; a link implying an unread repeat ("11", ?, "12") needs the earlier number to be part of a run already, both in the same band, and the numbering to continue afterwards; a lettered page can't start a song; a 2 or 3 alone in the outer top corner may stand alone (2-page songs); a song claims unnumbered pages before its first number only if they fit (at most two, or exactly pages 1 to n − 1); up to three unnumbered pages after a song's last number are "guessed" to continue it.
 - **Not used yet:** comparing inserted repeats with the song's earlier pages (they are photocopies), and running footers with the song's title. Either could make song boundaries and repeats more certain.
 
-Questions from the B1 results:
+Answered from the B1 results (Steve, 2026-12-16):
 
-- fa25 pp. 151–157 (Steve's second renumbering example): p. 150 is printed 16 and p. 151 printed 24, so p. 151 starts a new song in the report (24, 25, 25A → 26, … 29 → 30). Is pp. 151–157 the rest of the song before it, with pages 17–23 left out? If so, should the numbers continue from 16 (17, 18, …) or keep the publisher's 24, 25, …?
+- fa25 pp. 151–157: p. 151 starts a new song with no title page, so the publisher's numbering from 24 is right (24, 25, 25A → 26, … 29 → 30). This is what B1 already does; now a regression test.
+- **Proposed changes come first.** Wherever page numbers would change (added, renumbered, whited out), the program shows the proposed changes and waits for Steve's approval before writing anything.
 
 - [x] First requirements (above)
 - [x] Examples from Steve (more welcome)
@@ -334,7 +335,8 @@ Questions from the B1 results:
 - [x] Gather requirements for finding numbers and songs (answers above)
 - [x] B1: find existing numbers, songs and missing numbers; CLI report (`score-prep page-numbers`), on branch `feature-b-page-numbers`, not merged
 - [ ] Steve reviews the B1 results (below), especially the pages left as unknown or guessed
-- [ ] B2: draw the numbers and white out the old ones (needs the style answers)
+- [x] fa25 pp. 151–157 question answered (a new song at 24)
+- [ ] B2: draw the numbers and white out the old ones (needs the style answers); only after the proposed changes are shown and approved
 - [ ] B3: songs and numbers in the app, easy to edit
 - [ ] Gather remaining requirements (style of the added numbers)
 - [ ] Design
@@ -562,3 +564,4 @@ For now the app runs only on Steve's Mac (signed to run locally, no sandbox). Be
 | 2026-12-16 | Feature B examples analysed. Apple Vision misses lone digits, so existing page numbers will be found by our own margin-mark detection plus fitting each song's +1 sequence, with Vision as one reader among others. Questions for Steve listed under Feature B. |
 | 2026-12-16 | Feature B answers recorded (see Feature B). B1, finding existing numbers and songs without changing pages, is built first on branch `feature-b-page-numbers`; drawing and whiting out wait for the style questions. Vision reads lone digits when each is pasted after a typeset "p.". |
 | 2026-12-16 | B1 built (branch `feature-b-page-numbers`): `score-prep page-numbers` finds printed numbers (own margin-mark detection, Vision with a "Page" prefix), fits each song's sequence, and reports found / inferred / renumbered / guessed / title / unknown per page. All of Steve's examples pass and are regression tests. Unsure pages are left as unknown or marked guessed rather than numbered confidently. |
+| 2026-12-16 | Page-number changes are always shown to Steve as proposals and applied only after he approves them; nothing is drawn or whited out without that review. fa25 p. 151 is a new song (no title page) numbered from the publisher's 24. |

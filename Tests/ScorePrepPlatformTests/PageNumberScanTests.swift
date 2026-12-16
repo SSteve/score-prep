@@ -26,6 +26,18 @@ import Testing
         #expect(p[135]?.status == .noMusic)
     }
 
+    /// fa25: p. 151 starts a new song with no title page at the publisher's 24 (Steve,
+    /// 2026-12-16), and 25A on p. 153 renumbers the rest of it: 26–30.
+    @Test(.enabled(if: scan("SMC Fall 2025 marked music.pdf") != nil)) func fall2025SecondRepeat() async throws {
+        let p = try await Self.plan("SMC Fall 2025 marked music.pdf", pages: 146...162)
+        #expect(p[150]?.number == 16 && p[150]?.status == .found)
+        #expect(p[151]?.song != p[150]?.song)
+        #expect(p[151]?.number == 24 && p[152]?.number == 25)
+        #expect((153...157).map { p[$0]?.number } == (26...30).map { $0 })
+        #expect((153...157).allSatisfy { p[$0]?.status == .renumbered })
+        #expect(p[158]?.status == .titlePage)
+    }
+
     /// fa26-2: missing p. 23 and cut-off p. 29; title pages with a number (p. 22); a song
     /// without a title page starting at printed p. 5 (p. 38).
     @Test(.enabled(if: scan("SMC Fall 2026 marked music part 2.pdf") != nil)) func fall2026part2() async throws {

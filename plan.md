@@ -104,7 +104,7 @@ The sample scans are in `TestData/`. SMC buys licences for all the music it uses
 
 ## 4. Features
 
-### Feature A — Straighten staff lines (**Planned**, first milestone)
+### Feature A — Straighten staff lines (**Done**, milestones M1 and M2)
 
 **Goal:** make every staff line horizontal and straight, whether the page is rotated, splayed or slightly curved. Notes, lyrics and handwriting must move with the staves around them.
 

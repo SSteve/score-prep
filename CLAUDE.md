@@ -186,3 +186,4 @@ To look at one page: `score-prep straighten file.pdf -o /tmp/out.pdf --pages N -
 - Never modify input PDFs. Always write new files.
 - Swift 6 language mode with strict concurrency. Use `UncheckedSendable` only for raw buffers
   shared across `DispatchQueue.concurrentPerform` workers that write disjoint rows.
+- For code reviews, follow REVIEW.md

@@ -567,7 +567,7 @@ Processing results are **not** saved. Straightening is deterministic and fast (~
 - [x] View menu: Zoom In, Zoom Out and Zoom to Fit Page (⌘+, ⌘−, ⌘0). `ViewCommands` reaches the front window through focused-scene bindings; the shortcuts moved from the toolbar buttons to the menu items
 - [x] View menu: "Show Staff Lines" toggle (⌘L; no clash in the app)
 - [ ] Later: settings per feature; export folder and tablet versions (Feature C)
-- [ ] Later (Steve, 2026-12-16): remember the window's position and size between runs.
+- [x] Remember the window's position and size between runs (Steve, 2026-12-16; done 2026-12-17): AppKit frame autosave under `ProjectWindow` in user defaults (`ProjectWindows.rememberFrame`). Only one window holds the saved frame at a time; the untitled window that a project replaces hands it over.
 - [ ] Later (Steve, 2026-12-16): a project with scans opened but no other changes quits without asking to save. (Adding scans is itself an undoable change today, which is what marks the document edited.)
 
 ### Lessons: reordering the sidebar (2026-12-17)

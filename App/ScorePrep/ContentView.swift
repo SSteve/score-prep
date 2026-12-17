@@ -312,6 +312,7 @@ struct ContentView: View {
         case .leaveUnnumbered: "Leave Unnumbered"
         case .startSong: "Start Song"
         case .continueSong: "Continue Song"
+        case .leaveAsIs(let on): on ? "Leave Page As It Is" : "Allow Page Changes"
         case .automatic: "Use Automatic Number"
         }
         document.change(name, undoManager: undoManager) { project in
@@ -322,6 +323,7 @@ struct ContentView: View {
                 case .leaveUnnumbered: edit.number = .none
                 case .startSong: edit.songStart = true
                 case .continueSong: edit.songStart = false
+                case .leaveAsIs(let on): edit.leaveAsIs = on
                 case .automatic: edit = PageNumberEdit()
                 }
                 project.pages[i].numbering = edit.isEmpty ? nil : edit

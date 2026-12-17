@@ -108,7 +108,16 @@ struct InspectorView: View {
                         numberPage = nil
                     }
                 }
-                LabeledContent("Change", value: r.change.title)
+                // Off: the page keeps its number for the song, but nothing is drawn on it.
+                Toggle(isOn: Binding(
+                    get: { !r.leftAsIs },
+                    set: { onNumberAction([entry.id], .leaveAsIs(!$0)) }
+                )) {
+                    Text("Change")
+                    Text(r.changeDescription)
+                }
+                .disabled(r.neededChange == .none && !r.leftAsIs)
+                .help("Turn off to leave this page as it is: it keeps its number, but nothing is added, whited out or moved.")
                 LabeledContent("Decided by", value: r.statusTitle)
                 Toggle("Starts a song", isOn: Binding(
                     get: { row.startsSong },

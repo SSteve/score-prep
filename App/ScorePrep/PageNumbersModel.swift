@@ -162,6 +162,12 @@ extension ReviewedPage {
         }
     }
 
+    /// What will be done to the page, e.g. "Add number" or "Left as is (would add number)".
+    var changeDescription: String {
+        guard leftAsIs else { return change.title }
+        return neededChange == .none ? "Left as is" : "Left as is (would \(neededChange.title.lowercased()))"
+    }
+
     /// The printed number and where it is, e.g. "25A, top centre".
     var printedDescription: String {
         guard let p = printed else { return "None found" }

@@ -8,6 +8,7 @@ struct PageNumberOverlayInfo: Equatable {
     var number: Int?
     var decidedBy: String
     var change: PageNumberChange
+    var leftAsIs: Bool
     var needsAttention: Bool
 
     init(row: PageNumberRow, songTitle: String) {
@@ -15,6 +16,7 @@ struct PageNumberOverlayInfo: Equatable {
         number = row.reviewed.number
         decidedBy = row.reviewed.statusTitle
         change = row.reviewed.change
+        leftAsIs = row.reviewed.leftAsIs
         needsAttention = row.reviewed.needsAttention
     }
 }
@@ -51,6 +53,10 @@ struct PageNumberOverlay: View {
                 Label(info.change.title, systemImage: info.change.systemImage)
                     .font(.callout)
                     .foregroundStyle(Color(red: 0, green: 0.3, blue: 0.8))
+            } else if info.leftAsIs {
+                Label("Left as is", systemImage: "hand.raised.fill")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
             }
         }
         .multilineTextAlignment(.center)

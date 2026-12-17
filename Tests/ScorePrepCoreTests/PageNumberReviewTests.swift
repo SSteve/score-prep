@@ -48,6 +48,27 @@ import Testing
         #expect(r[2].change == .replace)
     }
 
+    @Test func pageLeftAsIsKeepsItsNumberButIsNotChanged() {
+        // Page 1's printed 1 wasn't found; Steve sets 1 and leaves the page as it is.
+        let plan = PageNumberSequencer.plan([Self.page(1), Self.page(2, [2]), Self.page(3, [3])])
+        let r = PageNumberReview.review(plan, edits: [0: PageNumberEdit(number: .number(1), leaveAsIs: true)])
+        #expect(r[0].number == 1 && r[0].leftAsIs)
+        #expect(r[0].change == .none && r[0].neededChange == .add)
+        // Following pages still count on from it, and are changed as usual.
+        let r2 = PageNumberReview.review(plan, edits: [0: PageNumberEdit(number: .number(4), leaveAsIs: true)])
+        #expect(r2.map(\.number) == [4, 5, 6])
+        #expect(r2.map(\.change) == [.none, .replace, .replace])
+    }
+
+    @Test func editDecodesWithoutLeaveAsIs() throws {
+        let old = #"{"number":{"number":{"_0":4}}}"#.data(using: .utf8)!
+        let edit = try JSONDecoder().decode(PageNumberEdit.self, from: old)
+        #expect(edit == PageNumberEdit(number: .number(4)))
+        let kept = PageNumberEdit(number: .automatic, leaveAsIs: true)
+        #expect(try JSONDecoder().decode(PageNumberEdit.self, from: JSONEncoder().encode(kept)) == kept)
+        #expect(!kept.isEmpty)
+    }
+
     @Test func numberEditStopsAtTheNextSongAndAtTheNextEdit() {
         // Two songs: 1–3, then title page and 2–3.
         let plan = PageNumberSequencer.plan([Self.page(1, [1]), Self.page(2, [2]), Self.page(3, [3]),

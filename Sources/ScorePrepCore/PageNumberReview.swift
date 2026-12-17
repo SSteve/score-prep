@@ -17,13 +17,34 @@ public struct PageNumberEdit: Sendable, Codable, Equatable, Hashable {
     /// true: a song starts on this page. false: no song starts here (the page continues the song
     /// before it). nil: as the sequencer decided.
     public var songStart: Bool?
+    /// true: the page itself is never changed (nothing added, whited out or moved), though it keeps
+    /// its number for the song, e.g. when the number is printed but wasn't found.
+    public var leaveAsIs: Bool
 
-    public init(number: Number = .automatic, songStart: Bool? = nil) {
+    public init(number: Number = .automatic, songStart: Bool? = nil, leaveAsIs: Bool = false) {
         self.number = number
         self.songStart = songStart
+        self.leaveAsIs = leaveAsIs
     }
 
-    public var isEmpty: Bool { number == .automatic && songStart == nil }
+    public var isEmpty: Bool { number == .automatic && songStart == nil && !leaveAsIs }
+
+    private enum CodingKeys: String, CodingKey { case number, songStart, leaveAsIs }
+
+    // Projects saved before `leaveAsIs` existed have no such key.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        number = try c.decode(Number.self, forKey: .number)
+        songStart = try c.decodeIfPresent(Bool.self, forKey: .songStart)
+        leaveAsIs = try c.decodeIfPresent(Bool.self, forKey: .leaveAsIs) ?? false
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(number, forKey: .number)
+        try c.encodeIfPresent(songStart, forKey: .songStart)
+        if leaveAsIs { try c.encode(true, forKey: .leaveAsIs) }
+    }
 }
 
 /// What the page-number step would do to a page. Nothing is done until the changes are approved.
@@ -61,7 +82,12 @@ public struct ReviewedPage: Sendable, Equatable {
     /// The sequencer's status for the page (found, inferred, …).
     public var status: PageNumberAssignment.Status
     public var source: Source
+    /// What will be done to the page: `.none` when it is left as is.
     public var change: PageNumberChange
+    /// What the page's number would need if it weren't left as is.
+    public var neededChange: PageNumberChange = .none
+    /// A person chose to leave the page as it is (`PageNumberEdit.leaveAsIs`).
+    public var leftAsIs = false
 
     /// True when nobody, neither the sequencer nor a person, has decided the page's number.
     public var needsAttention: Bool {
@@ -144,7 +170,9 @@ public enum PageNumberReview {
         }
         for i in 0..<n {
             if result[i].song == nil, result[i].source == .automatic { result[i].number = nil }
-            result[i].change = change(printed: result[i].printed, number: result[i].number)
+            result[i].neededChange = change(printed: result[i].printed, number: result[i].number)
+            result[i].leftAsIs = edits[i]?.leaveAsIs ?? false
+            result[i].change = result[i].leftAsIs ? .none : result[i].neededChange
         }
         return result
     }

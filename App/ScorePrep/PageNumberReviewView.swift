@@ -7,6 +7,8 @@ nonisolated enum PageNumberAction: Sendable {
     case leaveUnnumbered
     case startSong
     case continueSong
+    /// true: never change the page itself; it keeps its number for the song.
+    case leaveAsIs(Bool)
     case automatic
 }
 
@@ -173,6 +175,9 @@ struct PageNumberReviewView: View {
         Divider()
         Button("Leave Unnumbered") { onAction(ids, .leaveUnnumbered) }
         Button("Use Automatic Number") { onAction(ids, .automatic) }
+        Divider()
+        Button("Leave Page As It Is") { onAction(ids, .leaveAsIs(true)) }
+        Button("Allow Page Changes") { onAction(ids, .leaveAsIs(false)) }
     }
 }
 
@@ -197,10 +202,10 @@ private struct ReviewRow: View {
                 .font(.title3.monospacedDigit().weight(r.change == .none ? .regular : .semibold))
                 .foregroundStyle(r.number == nil ? .secondary : .primary)
                 .frame(minWidth: 30, alignment: .trailing)
-            Image(systemName: r.change.systemImage)
+            Image(systemName: r.leftAsIs ? "hand.raised.fill" : r.change.systemImage)
                 .foregroundStyle(r.change == .none ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.blue))
                 .frame(width: 18)
-                .help(r.change.title)
+                .help(r.changeDescription)
         }
         .padding(.vertical, 1)
         .accessibilityElement(children: .combine)

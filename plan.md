@@ -343,6 +343,8 @@ Toolbar button **Page Numbers** (`number.square`) shows the review beside the pa
 
 The panel sits over the middle of the page's top half (Steve, 2026-12-16), so it and the printed number at the top can be seen together.
 
+**Leave a page as it is (Steve, 2026-12-16):** the inspector's Change row has a switch. Off: the page keeps its number (the song's following pages count on from it), but nothing is drawn, whited out or moved on it, e.g. when the printed number is there but wasn't found. The row then reads "Left as is (would add number)"; the list shows a raised-hand icon and the panel "Left as is". Also on the list's context menu (Leave Page As It Is / Allow Page Changes). Saved as `PageNumberEdit.leaveAsIs`; switching it changes the proposal, so it needs approving again.
+
 Checked in the app on fa25 (178 pages): 14 songs, 34 pages to change; a typed number numbers the rest of its song on, Undo restores it, approval and "changed since approval" work.
 
 - [x] First requirements (above)
@@ -354,6 +356,7 @@ Checked in the app on fa25 (178 pages): 14 songs, 34 pages to change; a typed nu
 - [x] fa25 pp. 151–157 question answered (a new song at 24)
 - [x] Review screen in the app (built before B2, since nothing may change before Steve approves; see "Review screen" below)
 - [ ] Steve tries the review screen on a real packet
+- [ ] Find out why the reader missed the printed "4" on sp25-2 p. 1 (Laudate Coeli Dominum title page: a clear "4" in the top-left corner, reported as "None found"). Start with `score-prep page-numbers --pages 1 --marks` and `SCOREPREP_READER_DEBUG`, to see whether `MarginMarks` missed the mark or Vision misread it.
 - [ ] B2: draw the numbers and white out the old ones (needs the style answers); only after the proposed changes are shown and approved
 - [x] B3: songs and numbers in the app, easy to edit (the review screen)
 - [x] Gather remaining requirements (style of the added numbers)
@@ -586,3 +589,4 @@ For now the app runs only on Steve's Mac (signed to run locally, no sandbox). Be
 | 2026-12-16 | Page-number changes are always shown to Steve as proposals and applied only after he approves them; nothing is drawn or whited out without that review. fa25 p. 151 is a new song (no title page) numbered from the publisher's 24. |
 | 2026-12-16 | Added page numbers imitate the publisher's font, size and position closely enough not to draw attention; numbers in the inner corner move to the outer corner; blank folder-layout pages get no number. |
 | 2026-12-16 | Page-number review screen built before drawing (B2): proposals are shown per song with the change for each page, edits are saved per page on top of the automatic plan, and an approval snapshot is saved in the project; drawing will apply only what matches it. |
+| 2026-12-16 | A page can be left as it is while keeping its number (`leaveAsIs`), rather than left unnumbered: Leave Unnumbered would break the song's count when a printed number simply wasn't found. |

@@ -19,7 +19,7 @@ add results, and log decisions in its "Decisions log" table.
   B1, finding the printed numbers, songs and missing numbers (`score-prep page-numbers in.pdf`), is
   built; the app's review screen (Page Numbers toolbar button: proposals per song, edits, approval) is
   built; B2, drawing approved numbers on export, is built (the "after" side marks each change; hold
-  Space to see the page as it was). Next: Steve tries it; reading more of the numbers B1 misses. Page
+  Space to see the page as it was). Next: Steve tries it. B1's misses are good enough (decided 2026-12-17). Page
   numbers never change without Steve's approval. See plan.md.
 - Features C, E, F, G, H are **Preliminary** (M5+). The user will supply requirements, so don't
   build them until they have.
@@ -48,7 +48,7 @@ add results, and log decisions in its "Decisions log" table.
   (`PageNumberEdit`) and works out each page's change (add / replace / move / remove letter); the app's
   `PageNumbersModel` and `PageNumberReviewView` show it, and approval is a snapshot in `project.json`.
   B2: `PageNumberLayout` (core) plans each change (white-outs, place, font) from `PageGeometry`, an
-  `InkGrid` and the marks' `MarkStyle`, refusing to draw over ink or near an unread number-sized mark;
+  `InkGrid` and the marks' `MarkStyle`, refusing to draw over ink or near an unread number-sized mark (for an add, that mark is taken as the page's number, printed but not read: `printedUnread`, no change and no warning);
   `PageNumberRenderer` (platform) whites out, straightens (`Straightener.corrections`), then draws. The
   export draws only drawings exactly as approved. In the app, `PageNumberMarks` draws the boxes and
   onion skin on the "after" side and `HoldSpace` shows the page as it was. `SCOREPREP_READER_DEBUG=DIR` saves the images given to Vision.

@@ -193,7 +193,7 @@ private struct ReviewRow: View {
                 .frame(width: 34, alignment: .trailing)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Printed: \(r.printedDescription)")
-                Text(row.layout.problem?.title ?? r.statusTitle)
+                Text(row.layout.problem?.title ?? row.statusTitle)
                     .font(.caption)
                     .foregroundStyle(row.needsAttention ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
             }

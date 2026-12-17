@@ -15,13 +15,23 @@ nonisolated struct PageNumberRow: Identifiable, Sendable, Equatable {
     /// What would be drawn and whited out, or why the proposed change can't be made.
     var layout = PageNumberLayoutResult()
 
-    /// What will be done to the page: the review's change, unless it can't be made.
-    var change: PageNumberChange { layout.problem == nil ? reviewed.change : .none }
+    /// What will be done to the page: the review's change, unless it can't be made or the page's
+    /// number turns out to be printed (unread) where it would be added.
+    var change: PageNumberChange {
+        layout.problem == nil && layout.printedUnread == nil ? reviewed.change : .none
+    }
+    /// How the number was decided: "Printed, not read" when the number was worked out and a
+    /// number-sized mark sits where it would be added.
+    @MainActor var statusTitle: String {
+        layout.printedUnread != nil && reviewed.source == .automatic ? "Printed, not read" : reviewed.statusTitle
+    }
+
     /// Needs a person: nobody decided its number, or its change can't be made.
     var needsAttention: Bool { reviewed.needsAttention || layout.problem != nil }
 
     /// What will be done to the page, e.g. "Add number" or "Left as is (would add number)".
     @MainActor var changeDescription: String {
+        if layout.printedUnread != nil, !reviewed.leftAsIs { return "No change (number printed, not read)" }
         guard let problem = layout.problem else { return reviewed.changeDescription }
         return "\(problem.title): \(reviewed.change.title.lowercased()) not done"
     }

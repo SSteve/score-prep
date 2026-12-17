@@ -125,7 +125,21 @@ import Testing
         let unread = Self.mark(PixelRect(x: 40, y: 108, width: 20, height: 30), value: nil)
         let r = PageNumberLayout.plan([refPage, add], inputs: [Self.input(printed: Self.ref, value: 3),
                                                                Self.input(printed: nil, marks: [unread])])
-        #expect(r[1].problem == .probablyPrinted)
+        // Not a problem: the page keeps its printed number, and nothing is drawn.
+        #expect(r[1].problem == nil && r[1].drawing == nil)
+        #expect(r[1].printedUnread == PixelRect(x: 40, y: 108, width: 20, height: 30))
+    }
+
+    @Test func numberSizedMarkNearAReplacementIsStillAProblem() {
+        // A wrong 9 printed in the outer corner, to be replaced by 4, and another unread mark
+        // the size of a number beside it: which one is the page's number isn't clear.
+        let refPage = Self.reviewed(1, number: 3, printed: Self.ref, value: 3, change: .none)
+        let old = PixelRect(x: 116, y: 110, width: 18, height: 30)
+        let replace = Self.reviewed(2, number: 4, printed: old, value: 9, change: .replace)
+        let unread = Self.mark(PixelRect(x: 40, y: 108, width: 20, height: 30), value: nil)
+        let r = PageNumberLayout.plan([refPage, replace], inputs: [Self.input(printed: Self.ref, value: 3),
+                                                                   Self.input(printed: old, value: 9, marks: [unread])])
+        #expect(r[1].problem == .probablyPrinted && r[1].printedUnread == nil)
     }
 
     @Test func barNumbersAboveTheStaffDontBlock() throws {

@@ -16,7 +16,7 @@ struct PageNumberOverlayInfo: Equatable {
     init(row: PageNumberRow, songTitle: String) {
         song = songTitle
         number = row.reviewed.number
-        decidedBy = row.reviewed.statusTitle
+        decidedBy = row.statusTitle
         change = row.change
         leftAsIs = row.reviewed.leftAsIs
         needsAttention = row.needsAttention

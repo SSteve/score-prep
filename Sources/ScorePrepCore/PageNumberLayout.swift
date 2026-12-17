@@ -173,7 +173,8 @@ public struct PageNumberLayoutResult: Sendable, Equatable {
         /// Something is printed or written where the number would go. Nothing is changed.
         case blocked
         /// A mark the size of a number is near where the number would go: most likely the
-        /// page's number, printed but not read. Nothing is changed.
+        /// page's number, printed but not read. Nothing is changed. (Only for a replace, move or
+        /// letter removal; when a number would be added, such a mark is `printedUnread`.)
         case probablyPrinted
         /// The printed number to white out couldn't be found on the page. Nothing is changed.
         case oldNumberNotFound
@@ -187,9 +188,16 @@ public struct PageNumberLayoutResult: Sendable, Equatable {
     public var problem: Problem?
     /// For `.blocked`: the number that would have been drawn, to show where.
     public var blockedDrawing: PageNumberDrawing?
+    /// A number was to be added, but a mark the size of a number is where it would go: the
+    /// page's own number, printed but not read (B1 infers the number from its neighbours). The
+    /// page is left as it is, and that's not a problem: in a check of 20 such pages, 19 had their
+    /// number printed (Steve, 2026-12-17). The mark, in the original page's pixels.
+    public var printedUnread: PixelRect?
 
-    public init(drawing: PageNumberDrawing? = nil, problem: Problem? = nil, blockedDrawing: PageNumberDrawing? = nil) {
+    public init(drawing: PageNumberDrawing? = nil, problem: Problem? = nil, blockedDrawing: PageNumberDrawing? = nil,
+                printedUnread: PixelRect? = nil) {
         self.drawing = drawing; self.problem = problem; self.blockedDrawing = blockedDrawing
+        self.printedUnread = printedUnread
     }
 }
 
@@ -285,6 +293,8 @@ public enum PageNumberLayout {
             let summary = p.song.flatMap { songSummaries[$0] } ?? packet
             switch drawing(for: p, number: number, input: inputs[i], summary: summary, fallbackFont: packet?.font) {
             case .success(let d): return PageNumberLayoutResult(drawing: d)
+            case .failure(let e) where e.problem == .probablyPrinted && p.change == .add:
+                return PageNumberLayoutResult(printedUnread: e.mark)
             case .failure(let e): return PageNumberLayoutResult(problem: e.problem, blockedDrawing: e.drawing)
             }
         }
@@ -359,6 +369,8 @@ public enum PageNumberLayout {
     struct Failure: Error {
         var problem: PageNumberLayoutResult.Problem
         var drawing: PageNumberDrawing? = nil
+        /// For `.probablyPrinted`: the mark that looks like a number.
+        var mark: PixelRect? = nil
     }
 
     static func drawing(for p: ReviewedPage, number: Int, input: PageLayoutInput, summary: Summary?,
@@ -457,14 +469,16 @@ public enum PageNumberLayout {
             guard let left = g.musicLeft, let right = g.musicRight, let top = g.staffTop(at: r.midX) else { return false }
             return top - r.maxY < 2.5 * unit && r.midX > left - unit && r.midX < right
         }
-        let numberLike = input.marks.contains { m in
+        let numberLike = input.marks.first { m in
             let r = PixelRect(m.mark)
             return m.mark.band == .top && r.intersects(near) && !replaced.contains(where: { $0.intersects(r) })
                 && !isBarNumber(r)
                 && r.height >= 0.6 * digitHeight && r.height <= 1.6 * digitHeight
                 && r.width <= 1.2 * digitHeight * Double(max(2, String(number).count))
         }
-        if numberLike { return .failure(Failure(problem: .probablyPrinted, drawing: result)) }
+        if let numberLike {
+            return .failure(Failure(problem: .probablyPrinted, drawing: result, mark: PixelRect(numberLike.mark)))
+        }
         // Clear around the number: wide on its own line (an unread number beside it), less so
         // above and below (bar numbers and words often sit just under the margin).
         let wide = PixelRect(x: box.x - 3 * digitHeight, y: box.y - 0.15 * digitHeight,

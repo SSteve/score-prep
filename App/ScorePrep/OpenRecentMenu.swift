@@ -64,40 +64,34 @@ final class RecentScans {
 /// documents) and "Scans" (`RecentScans`), each sorted by name, then Clear Menu. Choosing a scan
 /// adds it to the project in the front window, or to a new project if none is open.
 ///
-/// SwiftUI's document menu lists only documents, so this replaces the submenu of AppKit's Open
-/// Recent item. It is put back whenever a menu opens, in case SwiftUI rebuilt the menu bar.
-///
-/// The submenu is kept filled in, not only filled when it opens: macOS leaves out an item whose
-/// submenu is empty when its menu opens, so with no recent projects the whole Open Recent item
-/// was missing from the File menu (Steve, 2026-12-17).
+/// AppKit's Open Recent lists only documents, so this fills AppKit's Open Recent submenu itself,
+/// as its delegate. The submenu itself must stay AppKit's: SwiftUI rebuilds the File menu when
+/// it opens and keeps the Open Recent item only while it has that submenu. Replacing the submenu
+/// (the first version) made the whole item disappear (Steve, 2026-12-17). The delegate is set
+/// again whenever a menu opens, in case the menu bar was rebuilt.
 @MainActor
 final class OpenRecentMenu: NSObject, NSMenuDelegate {
     static let shared = OpenRecentMenu()
 
-    private let menu = NSMenu(title: "Open Recent")
+    /// AppKit's Open Recent submenu, once found.
+    private var menu = NSMenu(title: "Open Recent")
 
     func install() {
-        menu.delegate = self
-        menu.autoenablesItems = false
         NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil,
                                                queue: .main) { _ in
-            MainActor.assumeIsolated {
-                OpenRecentMenu.shared.attach()
-                OpenRecentMenu.shared.rebuild()
-            }
+            MainActor.assumeIsolated { OpenRecentMenu.shared.attach() }
         }
         attach()
-        rebuild()
     }
 
-    /// Puts this menu in place of AppKit's Open Recent submenu (the one with Clear Menu).
+    /// Becomes the delegate of AppKit's Open Recent submenu, which then lists what this adds.
     func attach() {
         for top in NSApp.mainMenu?.items ?? [] {
-            for item in top.submenu?.items ?? [] {
-                guard let submenu = item.submenu, submenu !== menu else { continue }
-                if submenu.items.contains(where: { $0.action == #selector(NSDocumentController.clearRecentDocuments(_:)) }) {
-                    item.submenu = menu
-                }
+            for item in top.submenu?.items ?? [] where item.title == "Open Recent" {
+                guard let submenu = item.submenu, submenu.delegate !== self else { continue }
+                menu = submenu
+                submenu.autoenablesItems = false
+                submenu.delegate = self
             }
         }
     }
@@ -105,11 +99,6 @@ final class OpenRecentMenu: NSObject, NSMenuDelegate {
     // MARK: Building the menu
 
     func menuNeedsUpdate(_ menu: NSMenu) {
-        rebuild()
-    }
-
-    /// Fills the menu with the current recent projects and scans; always at least Clear Menu.
-    func rebuild() {
         menu.removeAllItems()
         let projects = NSDocumentController.shared.recentDocumentURLs
             .filter { FileManager.default.fileExists(atPath: $0.path) }

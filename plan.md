@@ -301,25 +301,27 @@ Validation: Steve's examples (fa25 p. 106 → 13; fa26-2 p. 23 → 4, p. 29 → 
 
 **B1 results (2026-12-16)**
 
-All of Steve's examples come out as described, and are regression tests (`Tests/ScorePrepPlatformTests/PageNumberScanTests.swift`, skipped without the LFS files): fa25 p. 106 → 13 and the whole renumbering table (pp. 116–134 → 10–28, including "11A" on p. 119, which Vision can't read); fa26-2 pp. 23 and 29 → 4 and 10, p. 38 starting a song at 5, title pages pp. 1 and 8, p. 22 and p. 60 keeping their printed 3 and 2; sp25-1 title page p. 16, p. 17 → 4, the bottom numbers of pp. 18–28; no bar numbers taken for page numbers on fa23-1 pp. 6–56 and fa25 pp. 2–13, 54–62.
+All of Steve's examples come out as described, and are regression tests (`Tests/ScorePrepPlatformTests/PageNumberScanTests.swift`, skipped without the LFS files): fa25 p. 106 → 13 and the whole renumbering table (pp. 116–134 → 10–28, including "11A" on p. 119, which Vision can't read); fa26-2 pp. 23 and 29 → 4 and 10, p. 38 starting a song at 5, title pages pp. 1 and 8, p. 22 and p. 60 keeping their printed 3 and 2; sp25-1 title page p. 16, p. 17 → 4, the bottom numbers of pp. 18–28; sp25-2 p. 1 read as its printed 4 (pp. 1–7 → 4–10) and p. 81 starting a song at 3; no bar numbers taken for page numbers on fa23-1 pp. 6–56 and fa25 pp. 2–13, 54–62.
 
-On all 733 pages (about 17 s), 54 songs:
+On all 733 pages (about 17 s), 54 songs (updated 2026-12-16 after the sp25-2 p. 1 fix below):
 
 | Status | Pages | Meaning |
 |---|---|---|
-| found | 575 | printed number read and kept |
-| inferred | 76 | no readable number; worked out from the song's other pages |
+| found | 583 | printed number read and kept |
+| inferred | 77 | no readable number; worked out from the song's other pages |
 | renumbered | 24 | inserted repeats and the pages after them (fa25 only) |
-| guessed | 10 | unnumbered pages at the end of a song, guessed to continue it (check) |
+| guessed | 7 | unnumbered pages at the end of a song, guessed to continue it (check) |
 | title page | 30 | |
 | no music | 8 | text pages |
-| unknown | 10 | left for a person (below) |
+| unknown | 4 | left for a person (below) |
 
-Left as unknown: fa23-2 pp. 18–21 (a song numbered by hand with circled ①–④, which aren't read; claiming them for the next song, which starts at printed 8, would have been wrong), sp25-2 pp. 1–6 (no page numbers visible; p. 7 is printed 10, so the pages don't fit).
+Left as unknown: fa23-2 pp. 18–21 (a song numbered by hand with circled ①–④, which aren't read; claiming them for the next song, which starts at printed 8, would have been wrong).
+
+**sp25-2 p. 1 (2026-12-16):** the printed "4" in the top-left corner was found by `MarginMarks` but read as nothing by Vision. It is small (16 px) with a heavy upright and a faint thin diagonal, so Vision saw "+" or nothing; the paper was already white, so contrast wasn't the cause. A corner mark that doesn't read in the batch or alone now gets a third try with the ink thickened by half a pixel (each pixel halfway to the darkest of its 3 × 3 neighbours), only as a last try, so other digits aren't thickened. Then pp. 1–6, previously unknown, become 4–9 (p. 7 is printed 10). Across all 733 pages only pages that were inferred, guessed or unknown changed, all to a printed number that agrees with them, among them sp25-2 p. 81, which now starts Over the Rainbow at its printed 3 (it was guessed to continue For Good, whose last page, p. 80, has the barcode). Regression test `spring2025part2`.
 
 How it works, and what was learned building it:
 
-- **Vision and lone digits:** Vision returns nothing for a lone digit, but reads it after a typeset word. "p." didn't work (read as Cyrillic "р", so the digit came back Cyrillic too, even with the language set to English); "Page" does. Faint gray digits next to the black prefix were skipped until each crop's contrast was stretched. A mark that still doesn't read in the batch is read again on its own if it is near a corner. Vision calls block, so they run on a dispatch queue: run inside a task group, 8 pages at once deadlocked the concurrency thread pool.
+- **Vision and lone digits:** Vision returns nothing for a lone digit, but reads it after a typeset word. "p." didn't work (read as Cyrillic "р", so the digit came back Cyrillic too, even with the language set to English); "Page" does. Faint gray digits next to the black prefix were skipped until each crop's contrast was stretched. A mark that still doesn't read in the batch is read again on its own if it is near a corner, then once more with the ink thickened. Vision calls block, so they run on a dispatch queue: run inside a task group, 8 pages at once deadlocked the concurrency thread pool.
 - **Hand-written letters** ("9A") are much taller than the printed digits; read as one mark, the digits shrink and only the letter is read. Marks are also offered split into runs of similar height, and a lone letter A–D just right of a number becomes its suffix.
 - **Sequencing rules** (each added after a real failure): a link between a top and a bottom number costs extra; a link implying an unread repeat ("11", ?, "12") needs the earlier number to be part of a run already, both in the same band, and the numbering to continue afterwards; a lettered page can't start a song; a 2 or 3 alone in the outer top corner may stand alone (2-page songs); a song claims unnumbered pages before its first number only if they fit (at most two, or exactly pages 1 to n − 1); up to three unnumbered pages after a song's last number are "guessed" to continue it.
 - **Not used yet:** comparing inserted repeats with the song's earlier pages (they are photocopies), and running footers with the song's title. Either could make song boundaries and repeats more certain.
@@ -356,7 +358,7 @@ Checked in the app on fa25 (178 pages): 14 songs, 34 pages to change; a typed nu
 - [x] fa25 pp. 151–157 question answered (a new song at 24)
 - [x] Review screen in the app (built before B2, since nothing may change before Steve approves; see "Review screen" below)
 - [ ] Steve tries the review screen on a real packet
-- [ ] Find out why the reader missed the printed "4" on sp25-2 p. 1 (Laudate Coeli Dominum title page: a clear "4" in the top-left corner, reported as "None found"). Start with `score-prep page-numbers --pages 1 --marks` and `SCOREPREP_READER_DEBUG`, to see whether `MarginMarks` missed the mark or Vision misread it.
+- [x] Find out why the reader missed the printed "4" on sp25-2 p. 1 (Laudate Coeli Dominum title page: a clear "4" in the top-left corner, reported as "None found"). Start with `score-prep page-numbers --pages 1 --marks` and `SCOREPREP_READER_DEBUG`, to see whether `MarginMarks` missed the mark or Vision misread it.
 - [ ] B2: draw the numbers and white out the old ones (needs the style answers); only after the proposed changes are shown and approved
 - [x] B3: songs and numbers in the app, easy to edit (the review screen)
 - [x] Gather remaining requirements (style of the added numbers)
@@ -590,3 +592,4 @@ For now the app runs only on Steve's Mac (signed to run locally, no sandbox). Be
 | 2026-12-16 | Added page numbers imitate the publisher's font, size and position closely enough not to draw attention; numbers in the inner corner move to the outer corner; blank folder-layout pages get no number. |
 | 2026-12-16 | Page-number review screen built before drawing (B2): proposals are shown per song with the change for each page, edits are saved per page on top of the automatic plan, and an approval snapshot is saved in the project; drawing will apply only what matches it. |
 | 2026-12-16 | A page can be left as it is while keeping its number (`leaveAsIs`), rather than left unnumbered: Leave Unnumbered would break the song's count when a printed number simply wasn't found. |
+| 2026-12-16 | Faint thin digits (sp25-2 p. 1's "4") are read by thickening the ink, but only as a last try for corner marks that don't read otherwise, so marks that already read are unaffected. On all 733 pages, unknown went from 10 to 4, guessed from 10 to 7 and found from 575 to 583; no page's number changed for the worse. |

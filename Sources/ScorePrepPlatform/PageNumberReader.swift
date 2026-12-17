@@ -46,20 +46,24 @@ public enum PageNumberReader {
         let gray = image.grayscale()
         var results = try recognize(marks, in: gray)
         // Vision sometimes skips a row of the batch that it reads fine on its own. Marks near a
-        // corner (where page numbers are) that didn't read as a number get a second try alone.
+        // corner (where page numbers are) that didn't read as a number get a second try alone,
+        // then a third with the ink thickened: a faint thin stroke (the diagonal of the "4" on
+        // sp25-2 p. 1) otherwise leaves Vision seeing "+" or nothing.
         for i in marks.indices where results[i].value == nil {
             let m = marks[i]
             let cx = (Double(m.x) + Double(m.width) / 2) / Double(gray.width)
             let cy = (Double(m.y) + Double(m.height) / 2) / Double(gray.height)
             guard cy < 0.15 || cy > 0.88, cx < 0.3 || cx > 0.7 || cy > 0.88 else { continue }
-            let again = try recognize([m], in: gray)[0]
-            if again.value != nil { results[i] = again }
+            for thicken in [false, true] {
+                let again = try recognize([m], in: gray, thicken: thicken)[0]
+                if again.value != nil { results[i] = again; break }
+            }
         }
         return results
     }
 
     /// Reads marks in one Vision request: each mark on its own row, after a typeset "Page".
-    static func recognize(_ marks: [MarginMark], in gray: Raster) throws -> [MarkReading] {
+    static func recognize(_ marks: [MarginMark], in gray: Raster, thicken: Bool = false) throws -> [MarkReading] {
         // Scale each mark to the same height; keep a little paper around it.
         var crops: [(CGImage, Double)] = []   // image, drawn width
         var maxWidth = 0.0
@@ -67,7 +71,7 @@ public enum PageNumberReader {
             let pad = max(2, Int(Double(m.height) * 0.25))
             let x0 = max(0, m.x - pad), y0 = max(0, m.y - pad)
             let x1 = min(gray.width, m.x + m.width + pad), y1 = min(gray.height, m.y + m.height + pad)
-            guard let crop = cgImage(gray, x0: x0, y0: y0, x1: x1, y1: y1) else { continue }
+            guard let crop = cgImage(gray, x0: x0, y0: y0, x1: x1, y1: y1, thicken: thicken) else { continue }
             let scale = markHeight / Double(m.height)
             let dw = Double(x1 - x0) * scale
             crops.append((crop, dw))
@@ -153,7 +157,7 @@ public enum PageNumberReader {
         return (nil, "")
     }
 
-    static func cgImage(_ gray: Raster, x0: Int, y0: Int, x1: Int, y1: Int) -> CGImage? {
+    static func cgImage(_ gray: Raster, x0: Int, y0: Int, x1: Int, y1: Int, thicken: Bool = false) -> CGImage? {
         let w = x1 - x0, h = y1 - y0
         guard w > 0, h > 0 else { return nil }
         var bytes = [UInt8](repeating: 255, count: w * h)
@@ -170,6 +174,19 @@ public enum PageNumberReader {
             for i in bytes.indices {
                 let v = min(max((Double(bytes[i]) - Double(ink)) / range, 0), 1)
                 bytes[i] = UInt8(255 * v * v)   // squaring darkens anti-aliased edges a little
+            }
+        }
+        if thicken {
+            // Half a pixel more ink: each pixel moves halfway to the darkest of its 3 × 3 neighbours.
+            let src = bytes
+            for y in 0..<h {
+                for x in 0..<w {
+                    var darkest = src[y * w + x]
+                    for ny in max(0, y - 1)...min(h - 1, y + 1) {
+                        for nx in max(0, x - 1)...min(w - 1, x + 1) { darkest = min(darkest, src[ny * w + nx]) }
+                    }
+                    bytes[y * w + x] = UInt8((Int(darkest) + Int(src[y * w + x])) / 2)
+                }
             }
         }
         guard let provider = CGDataProvider(data: Data(bytes) as CFData) else { return nil }

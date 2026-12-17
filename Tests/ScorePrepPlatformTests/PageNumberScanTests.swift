@@ -58,6 +58,18 @@ import Testing
         #expect((17...29).map { p[$0]?.number } == (4...16).map { $0 })
         #expect(p[18]?.printed.map { $0.y > 0.5 } == true)
     }
+
+    /// sp25-2: Laudate Coeli Dominum starts at a small printed "4" with a faint diagonal, which
+    /// Vision reads only with the ink thickened; pp. 1–6 are then 4–9. Over the Rainbow starts at
+    /// a printed 3 on p. 81, the page after For Good's last.
+    @Test(.enabled(if: scan("SMC spring 25 part 2 marked.pdf") != nil)) func spring2025part2() async throws {
+        let p = try await Self.plan("SMC spring 25 part 2 marked.pdf", pages: 1...10)
+        #expect(p[1]?.number == 4 && p[1]?.status == .found)
+        #expect((1...7).map { p[$0]?.number } == (4...10).map { $0 })
+        let q = try await Self.plan("SMC spring 25 part 2 marked.pdf", pages: 76...86)
+        #expect(q[81]?.number == 3 && q[81]?.status == .found)
+        #expect(q[81]?.song != q[80]?.song)
+    }
 }
 
 /// A test scan, or nil if Git LFS hasn't downloaded it (the file is then a small text pointer).

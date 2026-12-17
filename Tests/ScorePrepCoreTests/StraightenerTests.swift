@@ -147,4 +147,60 @@ import Testing
         #expect(r.data == [0, 255, 255, 255, 255, 255, 255, 255, 255, 0,
                            255, 0, 0, 255, 255, 255, 255, 255, 255, 255])
     }
+
+    // MARK: Ink near the edges (page numbers close to the top, sp26 pp. 17, 19, 21, 27)
+
+    /// `image` with black rectangles (x, y, width, height) painted on it.
+    static func painted(_ image: Raster, _ boxes: [(Int, Int, Int, Int)]) -> Raster {
+        var image = image.grayscale()
+        for (x0, y0, bw, bh) in boxes {
+            for y in y0..<y0 + bh { for x in x0..<x0 + bw { image.data[y * image.width + x] = 0 } }
+        }
+        return image
+    }
+
+    /// Ink pixels of `image` within `box`.
+    static func ink(_ image: Raster, in box: (Int, Int, Int, Int)) -> Int {
+        var n = 0
+        for y in max(box.1, 0)..<min(box.1 + box.3, image.height) {
+            for x in max(box.0, 0)..<min(box.0 + box.2, image.width) where image.data[y * image.width + x] < 128 { n += 1 }
+        }
+        return n
+    }
+
+    @Test(arguments: [-1.2, 1.2])
+    func numbersNearTheTopEdgeStayOnThePage(_ degrees: Double) throws {
+        // Number-sized marks 4 px below the top edge, in both corners: rotating about the centre
+        // lifts one corner by ~11 px, which would push its mark off the page.
+        let w = StraightenerTests.page.width
+        let marks = [(60, 4, 16, 22), (w - 76, 4, 16, 22)]
+        let image = Self.painted(StraightenerTests.page.render(.init(rotationDegrees: degrees)), marks)
+        let (corrections, report, _) = Straightener.corrections(for: image)
+        #expect(report.action == .straightened)
+        #expect((report.inkOffsetY ?? 0) > 0)
+        let result = Straightener.apply(corrections, to: image)
+        for mark in marks {
+            // Where the mark's centre lands, and all of the mark's ink around it.
+            let c = Straightener.outputPoint(corrections, x: Double(mark.0) + 8, y: Double(mark.1) + 11)
+            #expect(c.y >= 11 - 1.5, "mark centre lands at y \(c.y)")
+            let around = (Int(c.x) - 16, Int(c.y) - 20, 32, 40)
+            #expect(Self.ink(result, in: around) >= 16 * 22 * 9 / 10)
+        }
+        // Still level after the move.
+        let after = PageAnalyzer.analyze(result)
+        #expect(after.maxStaffAngleDegrees < 0.1)
+    }
+
+    @Test func pageWithoutEdgeInkIsNotMoved() {
+        let report = Straightener.straighten(StraightenerTests.page.render(.init(rotationDegrees: -1.2))).report
+        #expect(report.inkOffsetX == nil && report.inkOffsetY == nil)
+    }
+
+    @Test func scannerBorderDoesNotMoveThePage() {
+        // A dark band along the whole bottom edge is the scanner's, not the music's.
+        let w = StraightenerTests.page.width, h = StraightenerTests.page.height
+        let image = Self.painted(StraightenerTests.page.render(.init(rotationDegrees: -1.2)), [(0, h - 6, w, 6)])
+        let report = Straightener.straighten(image).report
+        #expect(report.inkOffsetY == nil)
+    }
 }

@@ -38,6 +38,10 @@ public struct PageReport: Sendable, Codable, Equatable {
     public var maxFitRMS: Double
     /// Number of correction passes combined (1, or 2 when refinement was used).
     public var passes: Int = 1
+    /// Whole pixels the result was moved right and down so that ink near the edges (page
+    /// numbers in the corners) isn't pushed off the page by the rotation; nil if not moved.
+    public var inkOffsetX: Int?
+    public var inkOffsetY: Int?
 
     public var summary: String {
         var s: String
@@ -49,6 +53,9 @@ public struct PageReport: Sendable, Codable, Equatable {
             s = String(format: "rotated only: tilt %+.2f°, %d staves", tiltDegrees, staffCount)
         case .unchanged:
             s = "unchanged"
+        }
+        if inkOffsetX != nil || inkOffsetY != nil {
+            s += String(format: ", moved %+d, %+d px to keep ink on the page", inkOffsetX ?? 0, inkOffsetY ?? 0)
         }
         if let reason { s += " (\(reason))" }
         return s
@@ -82,7 +89,7 @@ public struct WarpBand: Sendable, Equatable {
 }
 
 /// The geometric correction for a page: a rotation about the page centre followed by
-/// a smooth vertical warp in the rotated frame.
+/// a smooth vertical warp in the rotated frame, then a move by whole pixels.
 public struct Correction: Sendable, Equatable {
     public var width: Int
     public var height: Int
@@ -90,6 +97,10 @@ public struct Correction: Sendable, Equatable {
     public var rotation: Double
     /// Bands sorted top to bottom. Empty means rotation only.
     public var bands: [WarpBand]
+    /// Whole pixels the result is moved right and down after rotating and warping. Whole
+    /// pixels, so staff lines stay on whole rows.
+    public var offsetX = 0
+    public var offsetY = 0
 
     /// Vertical displacement for output row `y`, written into `row` (count == width).
     func displacement(forRow y: Double, into row: inout [Float]) {
@@ -143,6 +154,7 @@ extension Correction {
 
     /// Maps an output point to the corresponding point of this correction's input.
     func sourcePoint(x: Double, y: Double) -> (x: Double, y: Double) {
+        let x = x - Double(offsetX), y = y - Double(offsetY)
         let cx = Double(width) / 2, cy = Double(height) / 2
         let qx = x - cx, qy = y + verticalShift(x: x, y: y) - cy
         let c = cos(rotation), s = sin(rotation)
@@ -168,8 +180,21 @@ public enum Straightener {
         let analysis = PageAnalyzer.analyze(image)
         let (correction, report) = plan(analysis, options: options)
         guard let correction else { return ([], report, analysis) }
+        // Last: move the result so ink near the edges stays on the page.
+        func finished(_ corrections: [Correction], _ report: PageReport)
+            -> (corrections: [Correction], report: PageReport, analysis: PageAnalysis)
+        {
+            let offset = inkOffset(corrections, ink: Binarizer.inkMask(image))
+            guard offset != (0, 0) else { return (corrections, report, analysis) }
+            var corrections = corrections, report = report
+            corrections[corrections.count - 1].offsetX = offset.x
+            corrections[corrections.count - 1].offsetY = offset.y
+            report.inkOffsetX = offset.x == 0 ? nil : offset.x
+            report.inkOffsetY = offset.y == 0 ? nil : offset.y
+            return (corrections, report, analysis)
+        }
         guard options.refine, !options.rotateOnly, report.action == .straightened else {
-            return ([correction], report, analysis)
+            return finished([correction], report)
         }
 
         // Second pass on a gray preview of the first result.
@@ -184,7 +209,7 @@ public enum Straightener {
         guard let refinement, report2.action == .straightened,
               2 * report2.staffCount >= report.staffCount
         else {
-            return ([correction], report, analysis)
+            return finished([correction], report)
         }
         var combined = report
         combined.passes = 2
@@ -192,7 +217,119 @@ public enum Straightener {
         combined.tiltDegrees = report.tiltDegrees + report2.tiltDegrees
         combined.maxWarpPixels = max(report.maxWarpPixels, report2.maxWarpPixels)
         combined.maxFitRMS = report2.maxFitRMS
-        return ([correction, refinement], combined, analysis)
+        return finished([correction, refinement], combined)
+    }
+
+    /// How far to move the result of `corrections` (whole pixels, right and down) so that the
+    /// least ink of the original lands off the page; (0, 0) when nothing is lost anyway. Rotating
+    /// about the centre lifts one top corner and lowers the other, by up to 17 px for 1.2° on a
+    /// letter page at 200 dpi, which pushed page numbers printed close to the top edge off the
+    /// page (sp26 pp. 17, 19, 21, 27). Each axis is chosen on its own; ties go to the smaller move.
+    ///
+    /// Only ink near the edges can be lost. Long thin shapes (more than a tenth of the page long,
+    /// less than a fiftieth thick) are the scanner's or the paper's edge, or a ruled line, not
+    /// content; neither they nor specks count, so they can't outweigh a page number. Shapes are
+    /// followed beyond the edge zone, so a staff near the edge (lines joined by barlines) is
+    /// whole, not a thin line. Shapes under 30 px of ink are specks. Nor do slivers along an edge and within 1% of the page from it
+    /// (four times longer than thick): pieces of the paper's edge, often broken into dashes. A page
+    /// number cut by the scanner's edge (sp26 p. 17) is about as tall as wide, so it still counts.
+    /// Before these were left out, the paper's edge moved pages by up to 44 px for nothing: a
+    /// tilted shadow along the bottom of sp25-2 p. 20, a 70 px piece in a corner of fa25 p. 137,
+    /// a dashed line down the left of fa25 p. 9 (a single 10 px dash of it moved the page 25 px).
+    static func inkOffset(_ corrections: [Correction], ink: BitMask) -> (x: Int, y: Int) {
+        let w = ink.width, h = ink.height
+        guard !corrections.isEmpty, w > 8, h > 8 else { return (0, 0) }
+
+        // How far any point near the edges moves: sample the border.
+        var maxMove = 0.0
+        for i in 0...16 {
+            let fx = Double(w - 1) * Double(i) / 16, fy = Double(h - 1) * Double(i) / 16
+            for p in [(fx, 0.0), (fx, Double(h - 1)), (0.0, fy), (Double(w - 1), fy)] {
+                let q = outputPoint(corrections, x: p.0, y: p.1)
+                maxMove = max(maxMove, abs(q.x - p.0), abs(q.y - p.1))
+            }
+        }
+        guard maxMove >= 0.5 else { return (0, 0) }
+        let zone = min(Int(maxMove.rounded(.up)) + 2, min(w, h) / 4)
+        func inZone(_ x: Int, _ y: Int) -> Bool {
+            x < zone || y < zone || x >= w - zone || y >= h - zone
+        }
+
+        // Ink shapes reaching into the zone, followed in full; keep those that are content.
+        var keep = [Bool](repeating: false, count: w * h)
+        var seen = [Bool](repeating: false, count: w * h)
+        var stack: [Int] = [], members: [Int] = []
+        let speck = 30
+        for y0 in 0..<h {
+            for x0 in 0..<w where inZone(x0, y0) {
+                let start = y0 * w + x0
+                guard ink.bits[start] != 0, !seen[start] else { continue }
+                seen[start] = true
+                stack = [start]
+                members.removeAll(keepingCapacity: true)
+                var minX = x0, maxX = x0, minY = y0, maxY = y0, count = 0
+                while let i = stack.popLast() {
+                    count += 1
+                    let x = i % w, y = i / w
+                    if inZone(x, y) { members.append(i) }
+                    minX = min(minX, x); maxX = max(maxX, x); minY = min(minY, y); maxY = max(maxY, y)
+                    for ny in max(y - 1, 0)...min(y + 1, h - 1) {
+                        for nx in max(x - 1, 0)...min(x + 1, w - 1) {
+                            let j = ny * w + nx
+                            if ink.bits[j] != 0, !seen[j] { seen[j] = true; stack.append(j) }
+                        }
+                    }
+                }
+                let long = maxX - minX + 1, tall = maxY - minY + 1
+                let thinLine = (10 * long > w && 50 * tall < h) || (10 * tall > h && 50 * long < w)
+                // A sliver along an edge and close to it: a piece of the paper's edge.
+                let nearX = max(4, w / 100), nearY = max(4, h / 100)
+                let sliver = ((minY < nearY || maxY >= h - nearY) && long >= 4 * tall)
+                    || ((minX < nearX || maxX >= w - nearX) && tall >= 4 * long)
+                if count >= speck, !thinLine, !sliver {
+                    for i in members { keep[i] = true }
+                }
+            }
+        }
+
+        // Where each 2 × 2 cell of content ink lands.
+        var xs: [Double] = [], ys: [Double] = []
+        let cell = 2
+        for cy in stride(from: 0, to: h, by: cell) {
+            for cx in stride(from: 0, to: w, by: cell) where inZone(cx, cy) || inZone(min(cx + cell - 1, w - 1), min(cy + cell - 1, h - 1)) {
+                var any = false
+                for y in cy..<min(cy + cell, h) { for x in cx..<min(cx + cell, w) where keep[y * w + x] { any = true } }
+                guard any else { continue }
+                let q = outputPoint(corrections, x: Double(cx) + Double(cell - 1) / 2, y: Double(cy) + Double(cell - 1) / 2)
+                xs.append(q.x)
+                ys.append(q.y)
+            }
+        }
+
+        /// The move along one axis that loses the fewest cells off either end, if it saves at
+        /// least `minSaved` cells (about 32 px of ink; a digit at 200 dpi has ~150).
+        let minSaved = 8
+        func best(_ positions: [Double], length: Int) -> Int {
+            func lost(_ d: Int) -> Int {
+                positions.reduce(0) { n, p in
+                    let q = p + Double(d)
+                    return n + (q < -0.5 || q > Double(length) - 0.5 ? 1 : 0)
+                }
+            }
+            let lostUnmoved = lost(0)
+            var bestMove = 0, bestLost = lostUnmoved
+            guard bestLost > 0 else { return 0 }
+            for m in 1...zone {
+                for d in [m, -m] {
+                    let n = lost(d)
+                    if n < bestLost { bestLost = n; bestMove = d }
+                }
+            }
+            // Not worth moving the page for a few dots.
+            if lostUnmoved - bestLost < minSaved { return 0 }
+            return bestMove
+        }
+        return (best(xs, length: w), best(ys, length: h))
     }
 
     /// Where a point of the original image ends up after `corrections` (the inverse of the
@@ -327,12 +464,15 @@ public enum Straightener {
                     let src = srcRef.value, dstBase = dstRef.value
                     var shift = [Float](repeating: 0, count: w)
                     let y0 = c * chunk, y1 = min(h, y0 + chunk)
+                    let ox = correction.offsetX, oy = correction.offsetY
                     for y in y0..<y1 {
-                        correction.displacement(forRow: Double(y), into: &shift)
+                        // Output → before the move → levelled frame (vertical warp) → source (rotation).
+                        let ry = y - oy
+                        correction.displacement(forRow: Double(ry), into: &shift)
                         for x in 0..<w {
-                            // Output → levelled frame (vertical warp) → source (rotation).
-                            let qx = Double(x) - cx
-                            let qy = Double(y) + Double(shift[x]) - cy
+                            let rx = x - ox
+                            let qx = Double(rx) - cx
+                            let qy = Double(ry) + Double(shift[min(max(rx, 0), w - 1)]) - cy
                             var sx = cosT * qx - sinT * qy + cx
                             var sy = sinT * qx + cosT * qy + cy
                             for c in earlier { (sx, sy) = c.sourcePoint(x: sx, y: sy) }

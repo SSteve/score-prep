@@ -155,6 +155,11 @@ To look at one page: `score-prep straighten file.pdf -o /tmp/out.pdf --pages N -
   just above Otsu's threshold.
 - Reject false staves: per-line slopes must agree within 0.25° (hairpins and slurs diverge);
   4-line staves shorter than half the typical staff length are dropped.
+- The rotation is about the page centre, so it lifts one top corner (≈17 px at 1.2° on a 200 dpi
+  letter page) and pushed page numbers near the top edge off the page. `Straightener.inkOffset`
+  then moves the result by whole pixels to keep edge ink on the page, ignoring specks, long thin
+  lines and slivers near an edge (the paper's edge, which otherwise moved a third of the pages
+  by up to 44 px for nothing). About 44 of 733 pages move.
 - Line centres are gray-weighted. Mask-pixel centroids snap to whole rows and give ±0.5 px noise.
 - Staff lines are snapped to whole output rows (±0.5 px stretch inside a staff). Otherwise faint
   lines that land between two rows fade visibly.

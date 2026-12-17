@@ -349,6 +349,19 @@ The panel sits over the middle of the page's top half (Steve, 2026-12-16), so it
 
 Checked in the app on fa25 (178 pages): 14 songs, 34 pages to change; a typed number numbers the rest of its song on, Undo restores it, approval and "changed since approval" work.
 
+**Showing the changes on the page (Steve, 2026-12-16; B2):** chosen from mockups of three real changes (add fa25 p. 106, replace "11A" with 13 on fa25 p. 119, move sp26 p. 4's "3" to the outer corner), each drawn as onion skin, highlight, and both, close up and at fit size.
+
+- The "after" side shows the page as it will be written, with each changed area marked: a **dashed red box** where something is whited out, a **blue box** around the new number, and for a move a dashed **arrow** from the old place to the new. Boxes stay the same width on screen at any zoom, so they can be seen at fit size.
+- Inside the boxes, an **onion skin**: the whited-out ink as a faint red ghost, the new number in blue. It's what shows exactly what changes when zoomed in; at fit size it is too faint on its own, which is why the boxes are there too.
+- **Hold Space** to see the original in the changed areas; let go to return to the result. One key without a modifier, so stepping with the arrow keys and checking each page stays quick; holding rather than toggling, so the view can't be left in the wrong state. This is for overlapping old and new numbers (the "11A" → "13" replace), where the onion skin is jumbled. Space no longer scrolls the page; ignored while typing in a field.
+- The indicators are for the screen only and never written to the exported PDF.
+
+Found while making the mockups, for drawing in B2:
+
+- A number cut off at the top edge (fa25 p. 106, reported as "add") leaves fragments that must be whited out too.
+- New numbers must be placed relative to the page's own staves and edges, not at coordinates copied from another page: scans sit at different heights on the sheet, and copying p. 105's position put p. 106's number on the staff.
+- The scans have no page that needs only a hand-written letter removed; "11A" is replaced because its page is renumbered.
+
 - [x] First requirements (above)
 - [x] Examples from Steve (more welcome)
 - [x] Analyse the examples
@@ -359,7 +372,8 @@ Checked in the app on fa25 (178 pages): 14 songs, 34 pages to change; a typed nu
 - [x] Review screen in the app (built before B2, since nothing may change before Steve approves; see "Review screen" below)
 - [ ] Steve tries the review screen on a real packet
 - [x] Find out why the reader missed the printed "4" on sp25-2 p. 1 (Laudate Coeli Dominum title page: a clear "4" in the top-left corner, reported as "None found"). Start with `score-prep page-numbers --pages 1 --marks` and `SCOREPREP_READER_DEBUG`, to see whether `MarginMarks` missed the mark or Vision misread it.
-- [ ] B2: draw the numbers and white out the old ones (needs the style answers); only after the proposed changes are shown and approved
+- [x] Mock up how changes are shown on the page (onion skin, highlight, both); Steve chose both, plus hold Space for the original
+- [ ] B2: draw the numbers and white out the old ones; only after the proposed changes are shown (as above) and approved
 - [x] B3: songs and numbers in the app, easy to edit (the review screen)
 - [x] Gather remaining requirements (style of the added numbers)
 - [ ] Design
@@ -593,3 +607,4 @@ For now the app runs only on Steve's Mac (signed to run locally, no sandbox). Be
 | 2026-12-16 | Page-number review screen built before drawing (B2): proposals are shown per song with the change for each page, edits are saved per page on top of the automatic plan, and an approval snapshot is saved in the project; drawing will apply only what matches it. |
 | 2026-12-16 | A page can be left as it is while keeping its number (`leaveAsIs`), rather than left unnumbered: Leave Unnumbered would break the song's count when a printed number simply wasn't found. |
 | 2026-12-16 | Faint thin digits (sp25-2 p. 1's "4") are read by thickening the ink, but only as a last try for corner marks that don't read otherwise, so marks that already read are unaffected. On all 733 pages, unknown went from 10 to 4, guessed from 10 to 7 and found from 575 to 583; no page's number changed for the worse. |
+| 2026-12-16 | Changes are shown on the "after" side as boxes (dashed red for whited out, blue for the new number, an arrow for a move) with an onion skin inside; holding Space shows the original. Chosen from mockups: the onion skin alone vanishes at fit size and is jumbled where old and new overlap; boxes alone don't show what changes. Screen only, never exported. |

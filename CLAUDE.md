@@ -15,13 +15,12 @@ add results, and log decisions in its "Decisions log" table.
 - **M4 (Feature D, full before/after preview) is done** and merged into `main`: side-by-side
   mode, outcome labels on the "after" side, Go to Page / Go to Scan Page. See plan.md Feature D.
   Onion skin and difference modes are ideas only; build them only if Steve asks.
-- **Feature B (page numbers) is in progress** on branch `feature-b-page-numbers` (not merged): step
-  B1, finding the printed numbers, songs and missing numbers (`score-prep page-numbers in.pdf`), is
-  built; the app's review screen (Page Numbers toolbar button: proposals per song, edits, approval) is
-  built; B2, drawing approved numbers on export, is built (the "after" side marks each change; hold
-  Space to see the page as it was). Next: Steve tries it. B1's misses are good enough (decided 2026-12-17). Page
-  numbers never change without Steve's approval. See plan.md.
-- Features C, E, F, G, H are **Preliminary** (M5+). The user will supply requirements, so don't
+- **Feature B (page numbers) is done** and ready for code review on branch `feature-b-page-numbers`
+  (not merged): B1 finds the printed numbers, songs and missing numbers (`score-prep page-numbers
+  in.pdf`); the app's review screen (Page Numbers toolbar button) shows proposals per song, edits and
+  approval; B2 draws approved numbers on export (the "after" side marks each change; hold Space to see
+  the page as it was). Page numbers never change without Steve's approval. See plan.md.
+- Features C, E, F, G, H and I (manual edits on the page, split out of B) are **Preliminary** (M5+). The user will supply requirements, so don't
   build them until they have.
 
 ## Layout

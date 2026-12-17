@@ -217,7 +217,7 @@ How it works:
 
 The 7 misses (Fall 2026 part 2 p. 4; Spring 2026 p. 106; spring 25 part 2 pp. 6, 12, 71, 90, 94) are all faint engravings at 0.10–0.18°. At quality 90, pp. 71 and 90 pass; side-by-side renders at 50 and 90 look identical, so the difference is measurement noise from re-encoding faint lines.
 
-### Feature B — Page numbers (**Preliminary**)
+### Feature B — Page numbers (**Done**, ready for code review; branch `feature-b-page-numbers`, not merged)
 
 Make sure every page of music in the distributed packet has a page number.
 
@@ -393,21 +393,22 @@ Fixed after Steve tried sp26 p. 4 (a move, shown as "Something is in the way"): 
 - [x] Analyse the examples
 - [x] Gather requirements for finding numbers and songs (answers above)
 - [x] B1: find existing numbers, songs and missing numbers; CLI report (`score-prep page-numbers`), on branch `feature-b-page-numbers`, not merged
-- [ ] Steve reviews the B1 results (below), especially the pages left as unknown or guessed
+- [x] Steve reviews the B1 results (below), especially the pages left as unknown or guessed (B1 judged good enough, 2026-12-17)
 - [x] fa25 pp. 151–157 question answered (a new song at 24)
 - [x] Review screen in the app (built before B2, since nothing may change before Steve approves; see "Review screen" below)
-- [ ] Steve tries the review screen on a real packet
+- [x] Steve tries the review screen on a real packet (2026-12-17)
 - [x] Find out why the reader missed the printed "4" on sp25-2 p. 1 (Laudate Coeli Dominum title page: a clear "4" in the top-left corner, reported as "None found"). Start with `score-prep page-numbers --pages 1 --marks` and `SCOREPREP_READER_DEBUG`, to see whether `MarginMarks` missed the mark or Vision misread it.
 - [x] Mock up how changes are shown on the page (onion skin, highlight, both); Steve chose both, plus hold Space for the original
 - [x] B2: draw the numbers and white out the old ones; only after the proposed changes are shown (as above) and approved
 - [x] Redraw page numbers cut off at the top edge (Steve, 2026-12-17; done 2026-12-17). A number to add whose remains touch the top edge is drawn again in line with them, just below the edge (the song's usual place, lower, ran into bar numbers and brackets), with the remains whited out; only the new number's own box must be clear. A 4 px ink grid can't tell a whole number at the edge from a cut one, so `findCrowded` also offers marks touching the top edge, and one counts as the printed number only if Vision reads it as exactly the number and it is at least 80% of a digit's height (Vision reads cut numbers with 65–79% showing, fa26-1 pp. 10, 51; whole ones measured 84–111%).
-- [ ] Steve tries B2 in the app: the marks on the "after" side, hold Space, approve, export
+- [x] Steve tries B2 in the app: the marks on the "after" side, hold Space, approve, export (2026-12-17: "looking great")
 - [x] Read more of the printed numbers B1 misses: decided not to (2026-12-17). In a sample of 20 of the 77 inferred pages, 19 had a number printed: 10 clear but unread by Vision, 7 cut off by the scanner (redrawing them is right), 2 tangled with handwriting. Every inferred number matched the printed one, so better reading wouldn't change any number, only the review's noise. Instead, an "add" next to an unread number-sized mark is now "printed, not read" (`PageNumberLayoutResult.printedUnread`): no change and no warning, instead of the "probably printed" problem. On all nine scans, the 28 "probably printed" proposals became that; drawn (43) and blocked (51) are unchanged. A replace, move or letter removal next to such a mark is still a problem. Then the 51 "blocked" pages were sorted (2026-12-17): 22 had the number printed and readable but crowded (next to hand-writing, a rehearsal box or a bar number), so `MarginMarks` didn't offer it; 17 had it at the top edge, often cut off; 5 have hand-writing where the number goes; 7 other. For the 22: `MarginMarks.findCrowded` offers runs of 1–3 similar-height pieces in the outer top corners, read in a separate Vision request (`PDFPageNumberScan.crowded`), and the layout takes one as the printed number only if it reads as exactly the number to add, near where it goes, isn't a bar number and isn't part of a longer number (the "18" of bar 184 on sp25-1 p. 31 matched before that rule). B1's own results are unchanged. 17 of the 22 are now "printed, not read"; drawn pages are exactly as before.
-- [ ] Manual edits on the page (Steve, 2026-12-16; not started): place a page number at a chosen spot, and erase an area, perhaps by clicking the corners of a polygon. Needs design before coding.
 - [x] A printed page number on the original must not be cut off on the straightened page (Steve, 2026-12-16; done 2026-12-17): examples sp26 pp. 17, 19, 21, 27. Cause: the rotation about the page centre lifts one top corner (by 10–17 px at ~1° on these pages), and their numbers sit within ~17 px of the top edge. Fix: after straightening, the result is moved by whole pixels (`Correction.offsetX/Y`, chosen by `Straightener.inkOffset`) so the least ink near the edges is pushed off the page; whole pixels keep staff lines on whole rows. Shapes that don't count: specks (< 30 px of ink), long thin lines (> 1/10 of the page long, < 1/50 thick), and slivers along an edge within 1% of it (the paper's edge, often tilted or dashed); a move must save at least 8 cells of 2 × 2 px. Without those rules the paper's edge moved a third of all pages by up to 44 px for nothing. On all 733 pages, 44 pages move (most by 2–15 px, mostly sp26 pages with numbers near the top); the 4 examples move 4–11 px down and keep their whole numbers. The validation results are unchanged (same 7 faint pages miss the target; the moved pages differ by JPEG noise only, at most 0.04°). B2's drawing follows the move, since it maps points through the corrections.
 - [x] B3: songs and numbers in the app, easy to edit (the review screen)
 - [x] Gather remaining requirements (style of the added numbers)
-- [ ] Design
+- [x] Design
+- [ ] Code review, then merge into `main` (ask Steve first)
+- Manual edits on the page moved to Feature I (2026-12-17).
 
 ### Feature C — Folder and tablet layouts (**Preliminary**)
 
@@ -514,6 +515,17 @@ Where a stanza (verse) of the lyrics has been crossed off by hand on the scan, b
 - [ ] Gather requirements
 - [ ] Design
 
+### Feature I — Manual edits on the page (**Preliminary**)
+
+Edit a page by hand where the automatic features fall short. Split out of Feature B (Steve, 2026-12-17), since it may go beyond page numbers.
+
+First ideas (Steve, 2026-12-16): place a page number at a chosen spot, and erase an area, perhaps by clicking the corners of a polygon. Pages B2 leaves blocked (hand-writing where the number goes, a number almost wholly cut off) are the first uses.
+
+*Details to come from Steve.*
+
+- [ ] Gather requirements
+- [ ] Design
+
 ---
 
 ## 5. The app (scope grows with the features)
@@ -611,7 +623,8 @@ For now the app runs only on Steve's Mac (signed to run locally, no sandbox). Be
 2. **M2 — CLI:** PDF in, PDF out, report, debug overlays; validated on the sample file. **Done 2026-12-14.**
 3. **M3 — App shell:** packet projects, open, process, preview (basic before/after), export. Design in section 5. **Done 2026-12-14.**
 4. **M4 — Feature D (full before/after preview):** side-by-side mode, outcome labels, Go to Page / Go to Scan Page; builds on M3's swipe comparison (section 4, Feature D). **Done 2026-12-14.**
-5. **M5+ — Remaining preliminary features:** B, C, E, F, G, H, in an order chosen once their requirements are written up.
+5. **Feature B (page numbers):** finding numbers and songs (B1), the review screen, drawing approved numbers on export (B2). **Done 2026-12-17**, ready for code review (branch `feature-b-page-numbers`, not merged).
+6. **Remaining preliminary features:** C, E, F, G, H, I, in an order chosen once their requirements are written up.
 
 ---
 
@@ -658,5 +671,6 @@ For now the app runs only on Steve's Mac (signed to run locally, no sandbox). Be
 | 2026-12-17 | Opening scans in a new, unsaved project isn't an edit: Quit asks to save only after a real change (reordering, page-number edits, removing pages, …). Adding those scans can't be undone, since there's nothing to undo to. |
 | 2026-12-17 | The project window's place is saved by our own `WindowPlacement` (frame plus full screen), not AppKit's frame autosave, which dropped zoomed windows and windows on a display above the main one. |
 | 2026-12-17 | Straightened pages are moved by whole pixels when the rotation would push ink near an edge off the page (page numbers close to the top, sp26 pp. 17–27). The paper's own edge, specks and long thin lines don't count, so pages aren't moved for them. The page size never changes. |
+| 2026-12-17 | Feature B is done and ready for code review (Steve: B2 "looking great"). Manual edits on the page become their own feature, I, since they may go beyond page numbers. |
 | 2026-12-17 | A number cut off at the top edge is redrawn where it was, just below the edge, unless at least 80% of a digit's height shows and Vision reads it as the number (then it is printed, not read). Redrawing a nearly whole number would be harmless; leaving a cut one would not. |
 | 2026-12-17 | B1's reading is good enough: its inferred numbers matched the printed ones on every page checked. A number to add next to an unread number-sized mark is treated as printed, not read (no change, no warning), not as a problem to review. |

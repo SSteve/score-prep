@@ -69,6 +69,10 @@ add results, and log decisions in its "Decisions log" table.
   the team ID (the repo is public). Mouse wheel zoom and middle-button pan are in `PointerInput`
   (an `NSEvent` monitor); panning moves the `NSScrollView` directly because setting SwiftUI's
   `ScrollPosition` on every drag event lagged and jumped.
+  The sidebar is a flat `List` (scan headers are rows) with one `onMove`, and every row is 64 pt;
+  sections or shorter rows made reordering redraw wrongly or jump (plan.md, "Lessons: reordering
+  the sidebar"). File ▸ Open Recent is `OpenRecentMenu` (AppKit; replaces the system submenu,
+  adds a Scans section from `RecentScans`).
 - `Scripts/validate_scans.py` — runs `straighten` on every PDF in `TestData/`, measures the output
   PDFs with `analyze`, and writes `Validation/results.csv` and `Validation/summary.md`.
 - `Tests/ScorePrepCoreTests` — Swift Testing (`import Testing`), on synthetic pages.

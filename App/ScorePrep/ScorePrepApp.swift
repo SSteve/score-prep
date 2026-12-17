@@ -36,6 +36,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             && event?.eventID == AEEventID(kAEOpenDocuments)
     }
 
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        OpenRecentMenu.shared.install()
+    }
+
     func applicationShouldOpenUntitledFile(_ sender: NSApplication) -> Bool {
         !launchedToOpenFiles
     }

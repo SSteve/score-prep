@@ -11,15 +11,20 @@ final class ProjectWindows {
     private struct Entry {
         weak var document: ProjectDocument?
         weak var window: NSWindow?
+        /// Adds scans to the window's project.
+        var addScans: ([URL]) -> Void
     }
 
     private var entries: [Entry] = []
+    /// Scans to add to the next new project window (File ▸ Open Recent ▸ Scans with no project
+    /// window open).
+    private var pendingScans: [URL] = []
 
     /// The name the project window's frame is saved under in user defaults.
     private static let frameName = "ProjectWindow"
 
-    /// Call when `document`'s window appears.
-    func opened(_ document: ProjectDocument, in window: NSWindow) {
+    /// Call when `document`'s window appears. `addScans` adds scans to its project.
+    func opened(_ document: ProjectDocument, in window: NSWindow, addScans: @escaping ([URL]) -> Void) {
         entries.removeAll { $0.document == nil || $0.window == nil }
         if document.configuration?.fileURL != nil {
             for entry in entries where entry.window !== window {
@@ -31,7 +36,29 @@ final class ProjectWindows {
             }
         }
         rememberFrame(of: window)
-        entries.append(Entry(document: document, window: window))
+        entries.append(Entry(document: document, window: window, addScans: addScans))
+        if !pendingScans.isEmpty, document.isPristine {
+            let scans = pendingScans
+            pendingScans = []
+            addScans(scans)
+        }
+    }
+
+    /// Adds scans to the project in the frontmost project window, or to a new project if no
+    /// project window is open (Steve works on one concert at a time, so another scan belongs to
+    /// the project he has open).
+    func addScansToFrontProject(_ urls: [URL]) {
+        entries.removeAll { $0.document == nil || $0.window == nil }
+        let front = NSApp.orderedWindows.lazy.compactMap { window in
+            self.entries.first { $0.window === window && window.isVisible }
+        }.first
+        if let front, let window = front.window {
+            window.makeKeyAndOrderFront(nil)
+            front.addScans(urls)
+        } else {
+            pendingScans = urls
+            NSDocumentController.shared.newDocument(nil)
+        }
     }
 
     /// Puts the window where the last project window was and saves its frame whenever it moves

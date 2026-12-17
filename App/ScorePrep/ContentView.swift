@@ -73,7 +73,7 @@ struct ContentView: View {
         }
         .background { WindowAccessor { window = $0 } }
         .onChange(of: window) { _, window in
-            if let window { ProjectWindows.shared.opened(document, in: window) }
+            if let window { ProjectWindows.shared.opened(document, in: window, addScans: addScans) }
         }
         .task { refresh() }
         .onChange(of: document.project) { refresh() }
@@ -299,6 +299,7 @@ struct ContentView: View {
             }
         }
         if let first = newPages.first { selection = [first.id] }
+        RecentScans.shared.noteAdded(added.map { URL(fileURLWithPath: $0.0.lastKnownPath) })
     }
 
     private func removePages(_ ids: Set<UUID>) {

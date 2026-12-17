@@ -66,6 +66,10 @@ final class RecentScans {
 ///
 /// SwiftUI's document menu lists only documents, so this replaces the submenu of AppKit's Open
 /// Recent item. It is put back whenever a menu opens, in case SwiftUI rebuilt the menu bar.
+///
+/// The submenu is kept filled in, not only filled when it opens: macOS leaves out an item whose
+/// submenu is empty when its menu opens, so with no recent projects the whole Open Recent item
+/// was missing from the File menu (Steve, 2026-12-17).
 @MainActor
 final class OpenRecentMenu: NSObject, NSMenuDelegate {
     static let shared = OpenRecentMenu()
@@ -77,9 +81,13 @@ final class OpenRecentMenu: NSObject, NSMenuDelegate {
         menu.autoenablesItems = false
         NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil,
                                                queue: .main) { _ in
-            MainActor.assumeIsolated { OpenRecentMenu.shared.attach() }
+            MainActor.assumeIsolated {
+                OpenRecentMenu.shared.attach()
+                OpenRecentMenu.shared.rebuild()
+            }
         }
         attach()
+        rebuild()
     }
 
     /// Puts this menu in place of AppKit's Open Recent submenu (the one with Clear Menu).
@@ -97,6 +105,11 @@ final class OpenRecentMenu: NSObject, NSMenuDelegate {
     // MARK: Building the menu
 
     func menuNeedsUpdate(_ menu: NSMenu) {
+        rebuild()
+    }
+
+    /// Fills the menu with the current recent projects and scans; always at least Clear Menu.
+    func rebuild() {
         menu.removeAllItems()
         let projects = NSDocumentController.shared.recentDocumentURLs
             .filter { FileManager.default.fileExists(atPath: $0.path) }

@@ -292,7 +292,7 @@ struct ContentView: View {
         if !problems.isEmpty { message = problems.joined(separator: "\n") }
         guard !added.isEmpty else { return }
         var newPages: [PacketPageEntry] = []
-        document.change(added.count == 1 ? "Add Scan" : "Add Scans", undoManager: undoManager) { project in
+        document.changeUnlessOnlyLooking(added.count == 1 ? "Add Scan" : "Add Scans", undoManager: undoManager) { project in
             for (source, count) in added {
                 project.sources.append(source)
                 let pages = (1..<count + 1).map { PacketPageEntry(sourceID: source.id, page: $0) }

@@ -133,6 +133,23 @@ final class ProjectDocument: Document {
         }
     }
 
+    /// Like `change`, but in a project that has never been saved and has nothing to undo, applies
+    /// `body` without an undo action, so it isn't an unsaved change: opening scans just to look at
+    /// them shouldn't make Quit ask to save (Steve, 2026-12-17). The first real edit after it
+    /// (reordering, page numbers, …) is undoable as usual, and saving then saves the scans too.
+    ///
+    /// Only with nothing to undo, because each undo action restores a whole earlier project and
+    /// would drop what was added without one. The redo stack is cleared for the same reason.
+    func changeUnlessOnlyLooking(_ actionName: String, undoManager: UndoManager?,
+                                 _ body: (inout ProjectFile) -> Void) {
+        guard configuration?.fileURL == nil, undoManager?.canUndo != true else {
+            change(actionName, undoManager: undoManager, body)
+            return
+        }
+        undoManager?.removeAllActions()
+        body(&project)
+    }
+
     // MARK: Reading and writing
 
     nonisolated func reader(configuration: sending ReadConfiguration) -> sending FileWrapperDocumentReader<ProjectFile> {

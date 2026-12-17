@@ -19,10 +19,23 @@ struct PageNumberOverlayInfo: Equatable {
     }
 }
 
+/// Where the page-number panel was last drawn on a loaded page, in the page area's coordinates
+/// (`PageNumberOverlay.space`). While the next page loads, the panel stays there instead of jumping.
+@Observable
+final class PageNumberOverlayPlacement {
+    var centre: CGPoint?
+}
+
 /// A translucent panel with the page's song, number and how the number was decided, so a packet
 /// can be checked quickly by stepping through its pages.
 struct PageNumberOverlay: View {
     let info: PageNumberOverlayInfo
+    /// Whether this panel records its position in the placement (false for the loading placeholder).
+    var recordsPlacement = true
+    @Environment(PageNumberOverlayPlacement.self) private var placement: PageNumberOverlayPlacement?
+
+    /// The coordinate space of the page area, shared by the comparison and the loading placeholder.
+    static let space = "pageArea"
 
     var body: some View {
         VStack(spacing: 6) {
@@ -50,6 +63,12 @@ struct PageNumberOverlay: View {
         .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(.black.opacity(0.2)))
         .shadow(color: .black.opacity(0.25), radius: 10, y: 2)
         .environment(\.colorScheme, .light)
+        .onGeometryChange(for: CGPoint.self) { geometry in
+            let frame = geometry.frame(in: .named(Self.space))
+            return CGPoint(x: frame.midX, y: frame.midY)
+        } action: { centre in
+            if recordsPlacement { placement?.centre = centre }
+        }
         .allowsHitTesting(false)
         .accessibilityElement(children: .combine)
     }

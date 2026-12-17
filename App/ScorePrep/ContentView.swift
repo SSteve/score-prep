@@ -14,6 +14,7 @@ struct ContentView: View {
     @State private var previews = PreviewModel()
     @State private var exporter = ExportModel()
     @State private var numbers = PageNumbersModel()
+    @State private var overlayPlacement = PageNumberOverlayPlacement()
     /// Whether the page-number review is shown beside the page.
     @SceneStorage("showPageNumbers") private var showPageNumbers = false
     /// Whether the review list is shown while reviewing page numbers (the overlay shows either way).
@@ -104,35 +105,36 @@ struct ContentView: View {
             ForEach(session.missingSources) { source in
                 MissingSourceBanner(source: source) { locating = source }
             }
-            if document.project.pages.isEmpty {
-                ContentUnavailableView {
-                    Label("No Scans", systemImage: "doc.viewfinder")
-                } description: {
-                    Text("Add scanned PDFs to build a packet. You can also drag them into this window.")
-                } actions: {
-                    Button("Add Scans…") { isAddingScans = true }
-                }
-            } else if selection.count != 1 {
-                ContentUnavailableView(selection.isEmpty ? "No Page Selected" : "\(selection.count) Pages Selected",
-                                       systemImage: "doc.on.doc")
-            } else if let preview = previews.preview {
-                comparison(preview)
-                    .overlay(alignment: .bottomTrailing) {
-                        if previews.isLoading {
-                            ProgressView().controlSize(.small).padding()
+            ZStack {
+                if document.project.pages.isEmpty {
+                    ContentUnavailableView {
+                        Label("No Scans", systemImage: "doc.viewfinder")
+                    } description: {
+                        Text("Add scanned PDFs to build a packet. You can also drag them into this window.")
+                    } actions: {
+                        Button("Add Scans…") { isAddingScans = true }
+                    }
+                } else if selection.count != 1 {
+                    ContentUnavailableView(selection.isEmpty ? "No Page Selected" : "\(selection.count) Pages Selected",
+                                           systemImage: "doc.on.doc")
+                } else if let preview = previews.preview {
+                    comparison(preview)
+                        .overlay(alignment: .bottomTrailing) {
+                            if previews.isLoading {
+                                ProgressView().controlSize(.small).padding()
+                            }
                         }
-                    }
-            } else if let error = previews.error {
-                ContentUnavailableView("Can't Show This Page", systemImage: "exclamationmark.triangle",
-                                       description: Text(error))
-            } else {
-                ProgressView("Straightening…")
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    // Keeps the page number in place while stepping quickly through pages.
-                    .overlay {
-                        if let numberOverlay { PageNumberOverlay(info: numberOverlay) }
-                    }
+                } else if let error = previews.error {
+                    ContentUnavailableView("Can't Show This Page", systemImage: "exclamationmark.triangle",
+                                           description: Text(error))
+                } else {
+                    loadingPlaceholder
+                }
             }
+            // The page area: the comparison and the loading placeholder share it, so the
+            // page-number panel can stay in place between pages.
+            .coordinateSpace(.named(PageNumberOverlay.space))
+            .environment(overlayPlacement)
         }
         .sheet(isPresented: Binding(get: { goTo != nil }, set: { if !$0 { goTo = nil } }),
                onDismiss: showGoToProblem) {
@@ -143,6 +145,24 @@ struct ContentView: View {
                       allowedContentTypes: [.pdf]) { result in
             if case .success(let url) = result, let source = locating { relocate(source, to: url) }
             locating = nil
+        }
+    }
+
+    /// Shown while the selected page is being straightened. When reviewing page numbers, the
+    /// page's panel stays where it was on the previous page (by default the middle of the right
+    /// half, where the corrected page goes), and the progress indicator moves to the left half.
+    private var loadingPlaceholder: some View {
+        GeometryReader { geometry in
+            let size = geometry.size
+            if let numberOverlay {
+                ProgressView("Straightening…")
+                    .position(x: size.width / 4, y: size.height / 2)
+                PageNumberOverlay(info: numberOverlay, recordsPlacement: false)
+                    .position(overlayPlacement.centre ?? CGPoint(x: size.width * 0.75, y: size.height / 2))
+            } else {
+                ProgressView("Straightening…")
+                    .position(x: size.width / 2, y: size.height / 2)
+            }
         }
     }
 

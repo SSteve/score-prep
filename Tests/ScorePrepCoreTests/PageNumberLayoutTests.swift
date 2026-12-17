@@ -142,6 +142,34 @@ import Testing
         #expect(r[1].problem == .probablyPrinted && r[1].printedUnread == nil)
     }
 
+    // A crowded mark: an unread printed 4 just right of a hand-written word in the left corner,
+    // where the 4 would be added (x ≈ 116–135, y 110–140).
+    static let word = PixelRect(x: 150, y: 100, width: 140, height: 40)
+    static let crowdedFour = PixelRect(x: 116, y: 110, width: 18, height: 30)
+
+    static func addFour(crowded: [LayoutMark], change: PageNumberChange = .add) -> PageNumberLayoutResult {
+        let refPage = reviewed(1, number: 3, printed: ref, value: 3, change: .none)
+        let page = reviewed(2, number: 4, printed: nil, change: change)
+        var input = input(printed: nil, ink: [word] + crowded.map { PixelRect($0.mark) })
+        input.crowded = crowded
+        return PageNumberLayout.plan([refPage, page], inputs: [Self.input(printed: ref, value: 3), input])[1]
+    }
+
+    @Test func crowdedMarkReadingAsTheNumberIsThePrintedNumber() {
+        let r = Self.addFour(crowded: [Self.mark(Self.crowdedFour, value: 4)])
+        #expect(r.problem == nil && r.drawing == nil)
+        #expect(r.printedUnread == Self.crowdedFour)
+    }
+
+    @Test func crowdedMarksOnlyCountAsTheExactNumber() {
+        // Another number: hand-writing can look like any number.
+        #expect(Self.addFour(crowded: [Self.mark(Self.crowdedFour, value: 7)]).problem == .blocked)
+        // Part of a longer number: the 4 of a 14.
+        let fourteen = PixelRect(x: 98, y: 110, width: 36, height: 30)
+        let r = Self.addFour(crowded: [Self.mark(Self.crowdedFour, value: 4), Self.mark(fourteen, value: 14)])
+        #expect(r.problem == .blocked && r.printedUnread == nil)
+    }
+
     @Test func barNumbersAboveTheStaffDontBlock() throws {
         let refPage = Self.reviewed(1, number: 3, printed: Self.ref, value: 3, change: .none)
         let add = Self.reviewed(2, number: 4, printed: nil, change: .add)

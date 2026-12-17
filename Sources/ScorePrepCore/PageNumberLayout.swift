@@ -161,9 +161,12 @@ public struct PageLayoutInput: Sendable, Codable, Equatable {
     public var marks: [LayoutMark]
     /// Ink near the top of the page; without it, numbers aren't drawn (nothing is known to be clear).
     public var topInk: InkGrid?
+    /// Crowded marks in the outer top corners, read (`MarginMarks.findCrowded`): one that reads as
+    /// exactly the number to add, where it would go, is the page's own number.
+    public var crowded: [LayoutMark]
 
-    public init(geometry: PageGeometry, marks: [LayoutMark], topInk: InkGrid? = nil) {
-        self.geometry = geometry; self.marks = marks; self.topInk = topInk
+    public init(geometry: PageGeometry, marks: [LayoutMark], topInk: InkGrid? = nil, crowded: [LayoutMark] = []) {
+        self.geometry = geometry; self.marks = marks; self.topInk = topInk; self.crowded = crowded
     }
 }
 
@@ -469,7 +472,20 @@ public enum PageNumberLayout {
             guard let left = g.musicLeft, let right = g.musicRight, let top = g.staffTop(at: r.midX) else { return false }
             return top - r.maxY < 2.5 * unit && r.midX > left - unit && r.midX < right
         }
-        let numberLike = input.marks.first { m in
+        // Crowded marks count only when they read as exactly this number: a hand-written letter
+        // can look like any number, but rarely reads as the very number expected here.
+        // Nor when they are part of a longer number ("18" of bar number "184", sp25-1 p. 31) or a
+        // bar number themselves.
+        let sameNumber = p.change == .add ? input.crowded.first { m in
+            let r = PixelRect(m.mark)
+            guard m.value == number, r.intersects(near), !isBarNumber(r),
+                  r.height >= 0.6 * digitHeight, r.height <= 1.6 * digitHeight else { return false }
+            let partOfLonger = (input.crowded + input.marks).contains { o in
+                o.mark != m.mark && PixelRect(o.mark).contains(r) && o.value != nil && o.value != number
+            }
+            return !partOfLonger
+        } : nil
+        let numberLike = sameNumber ?? input.marks.first { m in
             let r = PixelRect(m.mark)
             return m.mark.band == .top && r.intersects(near) && !replaced.contains(where: { $0.intersects(r) })
                 && !isBarNumber(r)

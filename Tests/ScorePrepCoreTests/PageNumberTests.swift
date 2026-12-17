@@ -4,6 +4,22 @@ import Testing
 
 /// Finding candidate page-number marks, and choosing page numbers and songs from them.
 @Suite struct PageNumberTests {
+    @Test func crowdedNumberBesideHandwritingIsOffered() {
+        // A page without staves (a digit is ~13–45 px tall): two printed digits in the top-right
+        // corner, then a taller hand-written word 8 px to their right, so they aren't isolated.
+        let w = 1000, h = 1400
+        var ink = BitMask(width: w, height: h)
+        func fill(_ x0: Int, _ y0: Int, _ bw: Int, _ bh: Int) {
+            for y in y0..<y0 + bh { for x in x0..<x0 + bw { ink[x, y] = true } }
+        }
+        fill(800, 40, 12, 24); fill(816, 40, 12, 24)        // the digits, 4 px apart
+        for i in 0..<4 { fill(836 + 22 * i, 30, 14, 40) }  // the word's letters
+        let analysis = PageAnalysis(width: w, height: h, metrics: nil, sweepAngle: 0, staves: [], fits: [])
+        let digits = MarginMark(x: 800, y: 40, width: 28, height: 24, band: .top, componentCount: 2)
+        #expect(!MarginMarks.find(ink: ink, analysis: analysis).contains(digits))
+        #expect(MarginMarks.findCrowded(ink: ink, analysis: analysis).contains(digits))
+    }
+
     // MARK: - Sequencer
 
     /// A page whose candidate is in the outer top corner for its number.

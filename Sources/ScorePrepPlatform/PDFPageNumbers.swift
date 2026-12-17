@@ -16,6 +16,9 @@ public struct PDFPageNumberScan: Sendable, Codable {
     public var topInk: InkGrid?
     /// Set if the page wasn't scanned (not a single supported image, or decoding failed).
     public var skipped: String?
+    /// Crowded marks in the outer top corners (`MarginMarks.findCrowded`), read; only for checking
+    /// a worked-out number, never for finding one (absent in older scans).
+    public var crowded: [MarkReading]?
 }
 
 /// Finds the existing page numbers of a PDF's pages and works out songs and missing numbers.
@@ -75,9 +78,12 @@ public enum PDFPageNumbers {
             guard let value else { continue }
             readings[i].style = PageNumberRenderer.style(of: readings[i].mark, text: String(value), in: gray)
         }
+        // In a request of their own, so the marks above are read exactly as before.
+        let crowdedMarks = MarginMarks.findCrowded(ink: ink, analysis: analysis, excluding: marks)
+        let crowded = try await PageNumberReader.read(crowdedMarks, in: raster)
         return PDFPageNumberScan(page: number, staffCount: analysis.fits.count, width: raster.width,
                                  height: raster.height, readings: readings, geometry: PageGeometry(analysis),
-                                 topInk: InkGrid(ink: ink), skipped: nil)
+                                 topInk: InkGrid(ink: ink), skipped: nil, crowded: crowded)
     }
 
     /// The layout's input for scanned pages (B2): where the music is, and the marks.
@@ -88,7 +94,10 @@ public enum PDFPageNumbers {
                 marks: s.readings.map { r in
                     LayoutMark(mark: r.mark, value: PageNumberReader.parse(r.text).0, text: r.text, style: r.style)
                 },
-                topInk: s.topInk)
+                topInk: s.topInk,
+                crowded: (s.crowded ?? []).map { r in
+                    LayoutMark(mark: r.mark, value: PageNumberReader.parse(r.text).0, text: r.text)
+                })
         }
     }
 

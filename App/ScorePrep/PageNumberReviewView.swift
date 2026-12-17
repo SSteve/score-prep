@@ -120,7 +120,7 @@ struct PageNumberReviewView: View {
     private var approveMessage: String {
         var text = "Only approved changes are made to the pages, and only in exported files: the scans themselves are never changed. Any later edit needs approving again."
         if model.attentionCount > 0 {
-            text += " \(model.attentionCount) page\(model.attentionCount == 1 ? " is" : "s are") still marked to check; they will be changed as listed."
+            text += " \(model.attentionCount) page\(model.attentionCount == 1 ? " is" : "s are") still marked to check; they will be changed as listed, and pages whose change can't be made are left as they are."
         }
         return text
     }
@@ -163,8 +163,8 @@ struct PageNumberReviewView: View {
     private func include(_ row: PageNumberRow) -> Bool {
         switch filter {
         case .all: true
-        case .changes: row.reviewed.change != .none
-        case .check: row.reviewed.needsAttention
+        case .changes: row.change != .none || row.layout.problem != nil
+        case .check: row.needsAttention
         }
     }
 
@@ -193,19 +193,20 @@ private struct ReviewRow: View {
                 .frame(width: 34, alignment: .trailing)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Printed: \(r.printedDescription)")
-                Text(r.statusTitle)
+                Text(row.layout.problem?.title ?? r.statusTitle)
                     .font(.caption)
-                    .foregroundStyle(r.needsAttention ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+                    .foregroundStyle(row.needsAttention ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
             }
             Spacer()
             Text(r.number.map(String.init) ?? "—")
-                .font(.title3.monospacedDigit().weight(r.change == .none ? .regular : .semibold))
+                .font(.title3.monospacedDigit().weight(row.change == .none ? .regular : .semibold))
                 .foregroundStyle(r.number == nil ? .secondary : .primary)
                 .frame(minWidth: 30, alignment: .trailing)
-            Image(systemName: r.leftAsIs ? "hand.raised.fill" : r.change.systemImage)
-                .foregroundStyle(r.change == .none ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.blue))
+            Image(systemName: row.changeSystemImage)
+                .foregroundStyle(row.layout.problem != nil ? AnyShapeStyle(.orange)
+                                 : row.change == .none ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.blue))
                 .frame(width: 18)
-                .help(r.changeDescription)
+                .help(row.changeDescription)
         }
         .padding(.vertical, 1)
         .accessibilityElement(children: .combine)

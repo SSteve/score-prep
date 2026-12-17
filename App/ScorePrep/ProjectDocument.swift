@@ -83,6 +83,9 @@ nonisolated struct ApprovedPageNumber: Codable, Sendable, Equatable, Hashable {
     var change: PageNumberChange
     /// The printed number the change was worked out from, e.g. "25A"; nil if none was found.
     var printed: String?
+    /// Exactly what is drawn and whited out (absent in approvals made before drawing existed,
+    /// which then need approving again).
+    var drawing: PageNumberDrawing?
 }
 
 /// The project document. Every change goes through `change(_:undoManager:_:)`, which registers

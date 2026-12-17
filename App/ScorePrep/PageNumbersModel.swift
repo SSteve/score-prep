@@ -12,6 +12,24 @@ nonisolated struct PageNumberRow: Identifiable, Sendable, Equatable {
     var reviewed: ReviewedPage
     /// Whether a song starts on this page.
     var startsSong = false
+    /// What would be drawn and whited out, or why the proposed change can't be made.
+    var layout = PageNumberLayoutResult()
+
+    /// What will be done to the page: the review's change, unless it can't be made.
+    var change: PageNumberChange { layout.problem == nil ? reviewed.change : .none }
+    /// Needs a person: nobody decided its number, or its change can't be made.
+    var needsAttention: Bool { reviewed.needsAttention || layout.problem != nil }
+
+    /// What will be done to the page, e.g. "Add number" or "Left as is (would add number)".
+    @MainActor var changeDescription: String {
+        guard let problem = layout.problem else { return reviewed.changeDescription }
+        return "\(problem.title): \(reviewed.change.title.lowercased()) not done"
+    }
+
+    @MainActor var changeSystemImage: String {
+        if reviewed.leftAsIs { return "hand.raised.fill" }
+        return layout.problem == nil ? change.systemImage : "exclamationmark.triangle.fill"
+    }
 }
 
 /// A song in the review: its pages in order.
@@ -57,8 +75,8 @@ final class PageNumbersModel {
         row.reviewed.song.map { "Song \($0 + 1)" } ?? "Not in a song"
     }
 
-    var changeCount: Int { rows.count(where: { $0.reviewed.change != .none }) }
-    var attentionCount: Int { rows.count(where: { $0.reviewed.needsAttention }) }
+    var changeCount: Int { rows.count(where: { $0.change != .none }) }
+    var attentionCount: Int { rows.count(where: { $0.needsAttention }) }
     var songCount: Int { Set(rows.compactMap(\.reviewed.song)).count }
 
     func update(project: ProjectFile, session: PacketSession) {
@@ -73,13 +91,21 @@ final class PageNumbersModel {
             scan.page = i + 1
             return PDFPageNumbers.inputs([scan])[0]
         }
+        let layoutInputs = states.map { state -> PageLayoutInput in
+            guard let scan = state?.numbers else {
+                return PageLayoutInput(geometry: PageGeometry(width: 0, height: 0), marks: [])
+            }
+            return PDFPageNumbers.layoutInputs([scan])[0]
+        }
         let plan = PageNumberSequencer.plan(inputs)
         var edits: [Int: PageNumberEdit] = [:]
         for (i, entry) in project.pages.enumerated() { edits[i] = entry.numbering }
         let reviewed = PageNumberReview.review(plan, edits: edits)
+        let layout = PageNumberLayout.plan(reviewed, inputs: layoutInputs)
         let newRows = project.pages.enumerated().map { i, entry in
             PageNumberRow(number: i + 1, entry: entry, reviewed: reviewed[i],
-                          startsSong: reviewed[i].song != nil && (i == 0 || reviewed[i - 1].song != reviewed[i].song))
+                          startsSong: reviewed[i].song != nil && (i == 0 || reviewed[i - 1].song != reviewed[i].song),
+                          layout: layout[i])
         }
         guard newRows != rows else { return }
         rows = newRows
@@ -97,12 +123,30 @@ final class PageNumbersModel {
         groups = newGroups
     }
 
-    /// The current proposal, in the form saved when it is approved.
+    /// The current proposal, in the form saved when it is approved: with exactly what will be
+    /// drawn, so the export makes the changes that were seen and approved.
     var proposal: [ApprovedPageNumber] {
         rows.map {
-            ApprovedPageNumber(pageID: $0.id, number: $0.reviewed.number, change: $0.reviewed.change,
-                               printed: $0.reviewed.printed?.label)
+            ApprovedPageNumber(pageID: $0.id, number: $0.reviewed.number, change: $0.change,
+                               printed: $0.reviewed.printed?.label, drawing: $0.layout.drawing)
         }
+    }
+
+    /// The page-number changes to make on export: pages whose proposal is exactly as approved.
+    func approvedDrawings(in project: ProjectFile) -> [UUID: PageNumberDrawing] {
+        guard pending == 0, let approved = project.approvedPageNumbers else { return [:] }
+        let approvedSet = Set(approved.pages)
+        var result: [UUID: PageNumberDrawing] = [:]
+        for entry in proposal where approvedSet.contains(entry) {
+            if let d = entry.drawing { result[entry.pageID] = d }
+        }
+        return result
+    }
+
+    /// Proposed changes that haven't been approved as they are now.
+    func unapprovedChangeCount(in project: ProjectFile) -> Int {
+        let approvedSet = Set(project.approvedPageNumbers?.pages ?? [])
+        return proposal.count(where: { $0.drawing != nil && !approvedSet.contains($0) })
     }
 
     enum Approval: Equatable {
@@ -139,6 +183,17 @@ extension PageNumberChange {
         case .replace: "arrow.triangle.2.circlepath.circle.fill"
         case .move: "arrow.left.and.right.circle.fill"
         case .removeLetter: "eraser.fill"
+        }
+    }
+}
+
+extension PageNumberLayoutResult.Problem {
+    var title: String {
+        switch self {
+        case .probablyPrinted: "Number probably printed but not read"
+        case .blocked: "Something is in the way"
+        case .oldNumberNotFound: "Old number not found"
+        case .noRoom: "No room above the music"
         }
     }
 }

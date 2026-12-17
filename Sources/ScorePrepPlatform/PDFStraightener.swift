@@ -19,11 +19,14 @@ public struct PacketPage: Sendable, Equatable {
     public var source: Int
     public var page: Int
     public var mode: StraightenMode
+    /// Page-number change to make (B2), if any; only approved changes are passed in.
+    public var numbering: PageNumberDrawing?
 
-    public init(source: Int, page: Int, mode: StraightenMode = .automatic) {
+    public init(source: Int, page: Int, mode: StraightenMode = .automatic, numbering: PageNumberDrawing? = nil) {
         self.source = source
         self.page = page
         self.mode = mode
+        self.numbering = numbering
     }
 }
 
@@ -87,6 +90,8 @@ public struct PDFPageResult: Sendable, Codable {
     public var image: PageImageInfo?
     /// The straightening report (absent for pages that weren't analysed).
     public var report: PageReport?
+    /// The page number written on the page (B2), if one was.
+    public var numberDrawn: String?
     /// Staff angle and bend measured on the input page.
     public var before: PageMeasurement?
     /// Encoded image size before and after (bytes; uncompressed sample size for Flate images).
@@ -167,7 +172,7 @@ public enum PDFStraightener {
 
         // Collect page images (cheap: JPEG bytes are copied, not decoded).
         var results = [PDFPageResult?](repeating: nil, count: n + 1)
-        var work: [(Int, PageImage, StraightenMode)] = []
+        var work: [(Int, PageImage, PacketPage)] = []
         for (i, packetPage) in pages.enumerated() {
             let number = i + 1
             guard pdfs.indices.contains(packetPage.source),
@@ -181,11 +186,11 @@ public enum PDFStraightener {
                 result.reason = reason
                 results[number] = result
             case .image(let image):
-                if packetPage.mode == .off {
+                if packetPage.mode == .off && packetPage.numbering == nil {
                     result.image = PageImageInfo(image)
                     results[number] = result
                 } else {
-                    work.append((number, image, packetPage.mode))
+                    work.append((number, image, packetPage))
                 }
             }
         }
@@ -202,9 +207,11 @@ public enum PDFStraightener {
             var next = 0
             func addNext() {
                 guard next < work.count else { return }
-                let (number, image, mode) = work[next]
+                let (number, image, packetPage) = work[next]
                 next += 1
-                group.addTask { processPage(number, image, mode: mode, settings: settings) }
+                group.addTask {
+                    processPage(number, image, mode: packetPage.mode, numbering: packetPage.numbering, settings: settings)
+                }
             }
             for _ in 0..<jobs { addNext() }
             for await (partial, image) in group {
@@ -238,6 +245,7 @@ public enum PDFStraightener {
     /// Decodes, straightens and re-encodes one page. Returns nil for the image if the page is
     /// to be copied unchanged.
     static func processPage(_ number: Int, _ image: PageImage, mode: StraightenMode = .automatic,
+                            numbering: PageNumberDrawing? = nil,
                             settings: PDFStraightenSettings) -> (PDFPageResult, EncodedPageImage?)
     {
         let start = Date()
@@ -246,25 +254,35 @@ public enum PDFStraightener {
         defer { result.seconds = Date().timeIntervalSince(start) }
         do {
             let raster = try PageImageCodec.decode(image)
-            var options = settings.options
-            if mode == .rotateOnly { options.rotateOnly = true }
-            let straightened = Straightener.straighten(raster, options: options)
-            result.report = straightened.report
-            result.before = PageMeasurement(straightened.analysis)
-            if let dir = settings.debugDirectory {
-                let overlay = DebugOverlay.render(raster, analysis: straightened.analysis)
-                try ImageFileIO.save(overlay, to: dir.appendingPathComponent(String(format: "page-%03d.jpg", number)),
-                                     jpegQuality: 0.8)
+            var output = raster
+            if mode == .off {
+                result.status = .skipped
+            } else {
+                var options = settings.options
+                if mode == .rotateOnly { options.rotateOnly = true }
+                let planned = Straightener.corrections(for: raster, options: options)
+                result.report = planned.report
+                result.before = PageMeasurement(planned.analysis)
+                if let dir = settings.debugDirectory {
+                    let overlay = DebugOverlay.render(raster, analysis: planned.analysis)
+                    try ImageFileIO.save(overlay, to: dir.appendingPathComponent(String(format: "page-%03d.jpg", number)),
+                                         jpegQuality: 0.8)
+                }
+                switch planned.report.action {
+                case .unchanged: result.status = .unchanged
+                case .straightened: result.status = .straightened
+                case .rotatedOnly: result.status = .rotatedOnly
+                }
+                output = PageNumberRenderer.render(raster, corrections: planned.corrections, numbering: numbering)
             }
-            switch straightened.report.action {
-            case .unchanged:
-                result.status = .unchanged
+            if mode == .off { output = PageNumberRenderer.render(raster, corrections: [], numbering: numbering) }
+            if let numbering { result.numberDrawn = numbering.text.isEmpty ? "letter removed" : numbering.text }
+            if output == raster {
+                // Nothing changed: copy the page as it is.
                 result.seconds = Date().timeIntervalSince(start)
                 return (result, nil)
-            case .straightened: result.status = .straightened
-            case .rotatedOnly: result.status = .rotatedOnly
             }
-            let out = try PageImageCodec.encode(straightened.image, like: image, jpegQuality: settings.jpegQuality)
+            let out = try PageImageCodec.encode(output, like: image, jpegQuality: settings.jpegQuality)
             result.outputBytes = out.byteCount
             result.seconds = Date().timeIntervalSince(start)
             return (result, out)

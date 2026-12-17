@@ -15,6 +15,9 @@ public struct MarkReading: Sendable, Codable, Equatable {
     /// The number and letter suffix, if the text is a page number ("9", "9A").
     public var value: Int?
     public var suffix: String
+    /// How the mark looks (font match, ink), for numbers in the top band; used to match added
+    /// numbers to it.
+    public var style: MarkStyle?
 }
 
 /// Reads margin marks with Vision.

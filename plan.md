@@ -362,6 +362,30 @@ Found while making the mockups, for drawing in B2:
 - New numbers must be placed relative to the page's own staves and edges, not at coordinates copied from another page: scans sit at different heights on the sheet, and copying p. 105's position put p. 106's number on the staff.
 - The scans have no page that needs only a hand-written letter removed; "11A" is replaced because its page is renumbered.
 
+**B2 built (2026-12-16), on branch `feature-b-page-numbers`, not merged:**
+
+- `PageNumberLayout` (core) plans each changed page: what to white out (the old digits, a hand-written letter, fragments of a number cut off at the top edge) and where the new number goes. A replaced number in the outer corner without a letter takes the old one's place. Otherwise the number is placed like the song's own printed numbers, measured from the page's own staves: the median digit height, inset from the staves' end and rise above the first staff, mirrored for the other side. Font and weight come from comparing the song's printed numbers with Times and Helvetica, regular and bold, as thresholded shapes. The ink level matches the printed numbers.
+- Safety rules: nothing is drawn where the scan has ink nearby (specks ignored), and nothing is drawn near an unread mark the size of a number (bar numbers just above the staff excepted). Such a page shows a problem in the review ("Number probably printed but not read", "Something is in the way", "Old number not found", "No room above the music") and is left as it is.
+- `PageNumberRenderer` (platform) whites out with the paper colour around the area, straightens, then draws the number upright at its mapped place. Export draws only the changes that are exactly as approved; it warns before exporting with changes unapproved or pages still being read.
+- The app's "after" side shows the change as decided above (boxes, onion skin, hold Space). While reviewing page numbers it shows the proposed change; otherwise the approved one, which is what the export draws.
+- CLI for testing: `score-prep straighten in.pdf -o out.pdf --page-numbers` applies the automatic plan without review; `--page-number-review DIR` writes before/after images of each page's top band.
+
+**B2 results on all nine scans (automatic plan, no review):** 43 numbers drawn, 28 "probably printed", 51 "blocked". Nearly every blocked or probably-printed page really has its number printed, and B1 didn't read it, so most of B1's "add" proposals are wrong and the safety rules are what keep them off the page. The drawn ones checked look right: placement, weight, white-outs, and the cut-off remains on fa25 p. 106, sp26 pp. 11 and 65, fa23-2 pp. 28 and 29.
+
+Fixed after Steve tried sp26 p. 4 (a move, shown as "Something is in the way"): the clear zone under a new number reached into the staff, and the top margin was at least the number's height, which pushed the 3 down onto the staff. Now the zone stops a quarter staff space above the staff, and the margin follows the song's printed numbers (half to one digit height). Totals are unchanged: sp26 p. 4 is now drawn, and sp26 p. 88 is now blocked by a dash near the top edge (probably the remains of its cut-off number), which is the safe outcome.
+
+| Scan | Drawn | Probably printed | Blocked |
+|---|---|---|---|
+| fa25 | 27 | 2 | 4 |
+| sp26 | 3 | 9 | 14 |
+| sp25-2 | 0 | 7 | 3 |
+| fa26-2 | 0 | 2 | 2 |
+| pavane | 0 | 2 | 2 |
+| sp25-1 | 11 | 4 | 9 |
+| fa23-1 | 0 | 0 | 6 |
+| fa23-2 | 2 | 0 | 1 |
+| fa26-1 | 0 | 2 | 10 |
+
 - [x] First requirements (above)
 - [x] Examples from Steve (more welcome)
 - [x] Analyse the examples
@@ -373,7 +397,9 @@ Found while making the mockups, for drawing in B2:
 - [ ] Steve tries the review screen on a real packet
 - [x] Find out why the reader missed the printed "4" on sp25-2 p. 1 (Laudate Coeli Dominum title page: a clear "4" in the top-left corner, reported as "None found"). Start with `score-prep page-numbers --pages 1 --marks` and `SCOREPREP_READER_DEBUG`, to see whether `MarginMarks` missed the mark or Vision misread it.
 - [x] Mock up how changes are shown on the page (onion skin, highlight, both); Steve chose both, plus hold Space for the original
-- [ ] B2: draw the numbers and white out the old ones; only after the proposed changes are shown (as above) and approved
+- [x] B2: draw the numbers and white out the old ones; only after the proposed changes are shown (as above) and approved
+- [ ] Steve tries B2 in the app: the marks on the "after" side, hold Space, approve, export
+- [ ] Read more of the printed numbers B1 misses (most "add" proposals are numbers that are printed but weren't read)
 - [x] B3: songs and numbers in the app, easy to edit (the review screen)
 - [x] Gather remaining requirements (style of the added numbers)
 - [ ] Design
@@ -608,3 +634,5 @@ For now the app runs only on Steve's Mac (signed to run locally, no sandbox). Be
 | 2026-12-16 | A page can be left as it is while keeping its number (`leaveAsIs`), rather than left unnumbered: Leave Unnumbered would break the song's count when a printed number simply wasn't found. |
 | 2026-12-16 | Faint thin digits (sp25-2 p. 1's "4") are read by thickening the ink, but only as a last try for corner marks that don't read otherwise, so marks that already read are unaffected. On all 733 pages, unknown went from 10 to 4, guessed from 10 to 7 and found from 575 to 583; no page's number changed for the worse. |
 | 2026-12-16 | Changes are shown on the "after" side as boxes (dashed red for whited out, blue for the new number, an arrow for a move) with an onion skin inside; holding Space shows the original. Chosen from mockups: the onion skin alone vanishes at fit size and is jumbled where old and new overlap; boxes alone don't show what changes. Screen only, never exported. |
+| 2026-12-16 | B2 never draws over ink or next to an unread number-sized mark; such pages show a problem in the review and are left as they are. Most of B1's "add" proposals turned out to be printed numbers it didn't read, so drawing them would have doubled the number. |
+| 2026-12-16 | Added numbers are placed relative to the page's own staves (inset from the staves' end, rise above the first staff), taken per song from its printed numbers; font and weight are matched by shape against Times and Helvetica, regular and bold. |

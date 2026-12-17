@@ -44,7 +44,8 @@ struct ComparisonView: View {
                     ZStack(alignment: .topLeading) {
                         page(preview.before, fits: preview.beforeFits, lineColor: .red, size: content)
                         if let after = preview.after {
-                            page(after, fits: preview.afterFits, lineColor: .green, size: content)
+                            page(after, fits: preview.afterFits, lineColor: .green, size: content,
+                                 numberMarks: preview.numberMarks)
                                 .mask(alignment: .topLeading) {
                                     Rectangle()
                                         .frame(width: content.width - split, height: content.height)
@@ -103,9 +104,10 @@ struct ComparisonView: View {
         Task { @MainActor in position.scrollTo(point: offset) }
     }
 
-    private func page(_ image: CGImage, fits: [StaffFit], lineColor: Color, size: CGSize) -> some View {
+    private func page(_ image: CGImage, fits: [StaffFit], lineColor: Color, size: CGSize,
+                      numberMarks: PageNumberMarks? = nil) -> some View {
         PageImage(image: image, fits: showLines ? fits : nil, imageWidth: preview.pixelSize.width,
-                  lineColor: lineColor, size: size)
+                  lineColor: lineColor, size: size, numberMarks: numberMarks)
     }
 
     private func dividerHandle(width: CGFloat, height: CGFloat) -> some View {
@@ -229,6 +231,9 @@ struct PageImage: View {
     var imageWidth: CGFloat
     var lineColor: Color
     var size: CGSize
+    /// The page-number change to mark on the page (the "after" side only).
+    var numberMarks: PageNumberMarks? = nil
+    @Environment(\.showsPageAsItWas) private var showsPageAsItWas
 
     var body: some View {
         Image(decorative: image, scale: 1)
@@ -239,6 +244,12 @@ struct PageImage: View {
                 if let fits {
                     StaffLines(fits: fits, imageWidth: imageWidth)
                         .stroke(lineColor.opacity(0.75), lineWidth: 1)
+                }
+            }
+            .overlay(alignment: .topLeading) {
+                if let numberMarks {
+                    PageNumberMarksView(marks: numberMarks, imageWidth: imageWidth, size: size,
+                                        showOriginal: showsPageAsItWas)
                 }
             }
     }

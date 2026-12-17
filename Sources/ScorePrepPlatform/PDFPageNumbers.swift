@@ -10,6 +10,10 @@ public struct PDFPageNumberScan: Sendable, Codable {
     public var width = 0
     public var height = 0
     public var readings: [MarkReading]
+    /// Where the music is, for placing added numbers (absent in scans saved before B2).
+    public var geometry: PageGeometry?
+    /// Ink near the top of the page, so added numbers never cover anything.
+    public var topInk: InkGrid?
     /// Set if the page wasn't scanned (not a single supported image, or decoding failed).
     public var skipped: String?
 }
@@ -62,10 +66,30 @@ public enum PDFPageNumbers {
     /// Scans a page already analysed (e.g. by the straightener, which analyses the original first).
     public static func scanPage(_ number: Int, _ raster: Raster, analysis: PageAnalysis) async throws
         -> PDFPageNumberScan {
-        let marks = MarginMarks.find(ink: Binarizer.inkMask(raster), analysis: analysis)
-        let readings = try await PageNumberReader.read(marks, in: raster)
+        let ink = Binarizer.inkMask(raster)
+        let marks = MarginMarks.find(ink: ink, analysis: analysis)
+        var readings = try await PageNumberReader.read(marks, in: raster)
+        let gray = raster.grayscale()
+        for i in readings.indices where readings[i].mark.band == .top {
+            let (value, _) = PageNumberReader.parse(readings[i].text)
+            guard let value else { continue }
+            readings[i].style = PageNumberRenderer.style(of: readings[i].mark, text: String(value), in: gray)
+        }
         return PDFPageNumberScan(page: number, staffCount: analysis.fits.count, width: raster.width,
-                                 height: raster.height, readings: readings, skipped: nil)
+                                 height: raster.height, readings: readings, geometry: PageGeometry(analysis),
+                                 topInk: InkGrid(ink: ink), skipped: nil)
+    }
+
+    /// The layout's input for scanned pages (B2): where the music is, and the marks.
+    public static func layoutInputs(_ scans: [PDFPageNumberScan]) -> [PageLayoutInput] {
+        scans.map { s in
+            PageLayoutInput(
+                geometry: s.geometry ?? PageGeometry(width: s.width, height: s.height),
+                marks: s.readings.map { r in
+                    LayoutMark(mark: r.mark, value: PageNumberReader.parse(r.text).0, text: r.text, style: r.style)
+                },
+                topInk: s.topInk)
+        }
     }
 
     /// The sequencer's input for scanned pages: every reading that parsed as a number.

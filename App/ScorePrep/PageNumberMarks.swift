@@ -1,0 +1,171 @@
+import CoreGraphics
+import Foundation
+import ScorePrepCore
+import ScorePrepPlatform
+import SwiftUI
+
+/// How a page-number change is shown on the "after" side (screen only, never exported): dashed red
+/// boxes where something is whited out, a blue box around the new number, an arrow for a move,
+/// and inside the boxes an onion skin (removed ink as a faint red ghost, the new number in blue).
+/// Holding Space shows the page without the change in the same areas.
+nonisolated struct PageNumberMarks: Sendable {
+    /// A changed part of the page, in page pixels, with its onion skin and its look before the change.
+    struct Patch: Sendable {
+        var rect: CGRect
+        var ghost: CGImage
+        var original: CGImage
+    }
+
+    var patches: [Patch]
+    var whiteOuts: [CGRect]
+    var newNumber: CGRect?
+    /// For a number moved elsewhere: from the old place to the new.
+    var arrow: (from: CGPoint, to: CGPoint)?
+
+    /// The marks for `numbered`, the page with the change made, against `plain`, the same page
+    /// without it (both straightened with `corrections`).
+    init(drawing: PageNumberDrawing, corrections: [Correction], original: Raster, plain: Raster, numbered: Raster) {
+        whiteOuts = PageNumberRenderer.whiteOutAreas(drawing, corrections: corrections, original: original).map(CGRect.init)
+        newNumber = PageNumberRenderer.placement(drawing, corrections: corrections).map { CGRect($0.box) }
+        arrow = nil
+        if let new = newNumber {
+            // A move when the old number is well away from the new one.
+            let far = whiteOuts.filter { $0.insetBy(dx: -2 * new.height, dy: -2 * new.height).intersects(new) == false }
+            if far.count == whiteOuts.count, let old = far.min(by: { Self.distance($0, new) < Self.distance($1, new) }) {
+                let from = CGPoint(x: old.midX, y: old.midY), to = CGPoint(x: new.midX, y: new.midY)
+                arrow = (from, to)
+            }
+        }
+        // The patches: every changed area, a little padded, merged where they overlap.
+        var areas = whiteOuts
+        if let new = newNumber {
+            let pad = max(3, new.height * 0.2)
+            areas.append(new.insetBy(dx: -pad, dy: -pad))
+        }
+        let bounds = CGRect(x: 0, y: 0, width: plain.width, height: plain.height)
+        var merged: [CGRect] = []
+        for a in areas.map({ $0.integral.intersection(bounds) }) where !a.isEmpty {
+            var r = a
+            while let i = merged.firstIndex(where: { $0.intersects(r) }) { r = r.union(merged.remove(at: i)) }
+            merged.append(r)
+        }
+        patches = merged.compactMap { Self.patch($0, plain: plain, numbered: numbered) }
+    }
+
+    private static func distance(_ a: CGRect, _ b: CGRect) -> CGFloat {
+        hypot(a.midX - b.midX, a.midY - b.midY)
+    }
+
+    private static func patch(_ r: CGRect, plain: Raster, numbered: Raster) -> Patch? {
+        let x0 = Int(r.minX), y0 = Int(r.minY), w = Int(r.width), h = Int(r.height)
+        guard w > 0, h > 0 else { return nil }
+        var ghost = [UInt8](repeating: 0, count: w * h * 4)
+        var before = [UInt8](repeating: 0, count: w * h)
+        for y in 0..<h {
+            for x in 0..<w {
+                let p = gray(plain, x0 + x, y0 + y), n = gray(numbered, x0 + x, y0 + y)
+                before[y * w + x] = p
+                let o = (y * w + x) * 4
+                if n > p {
+                    // Ink removed: a faint red ghost of it (premultiplied RGBA).
+                    let a = Double(n - p) / 255 * 0.45
+                    ghost[o] = UInt8(255 * a); ghost[o + 3] = UInt8(255 * a)
+                } else if p > n {
+                    // Ink added: tinted blue.
+                    let a = Double(p - n) / 255 * 0.8
+                    ghost[o + 1] = UInt8(90 * a); ghost[o + 2] = UInt8(255 * a); ghost[o + 3] = UInt8(255 * a)
+                }
+            }
+        }
+        guard let g = image(ghost, w, h, channels: 4), let b = image(before, w, h, channels: 1) else { return nil }
+        return Patch(rect: CGRect(x: x0, y: y0, width: w, height: h), ghost: g, original: b)
+    }
+
+    private static func gray(_ r: Raster, _ x: Int, _ y: Int) -> UInt8 {
+        let i = (y * r.width + x) * r.channels
+        guard r.channels == 3 else { return r.data[i] }
+        return UInt8((299 * Int(r.data[i]) + 587 * Int(r.data[i + 1]) + 114 * Int(r.data[i + 2])) / 1000)
+    }
+
+    private static func image(_ bytes: [UInt8], _ w: Int, _ h: Int, channels: Int) -> CGImage? {
+        guard let provider = CGDataProvider(data: Data(bytes) as CFData) else { return nil }
+        let space = channels == 4 ? CGColorSpaceCreateDeviceRGB() : CGColorSpaceCreateDeviceGray()
+        let info = channels == 4 ? CGImageAlphaInfo.premultipliedLast.rawValue : CGImageAlphaInfo.none.rawValue
+        return CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 8 * channels, bytesPerRow: w * channels,
+                       space: space, bitmapInfo: CGBitmapInfo(rawValue: info), provider: provider, decode: nil,
+                       shouldInterpolate: true, intent: .defaultIntent)
+    }
+}
+
+nonisolated extension CGRect {
+    init(_ r: PixelRect) { self.init(x: r.x, y: r.y, width: r.width, height: r.height) }
+}
+
+/// Draws a page's `PageNumberMarks` over the page image shown at `size` (page pixels scaled by
+/// `size.width / imageWidth`). Box lines keep their width on screen at any zoom.
+struct PageNumberMarksView: View {
+    let marks: PageNumberMarks
+    var imageWidth: CGFloat
+    var size: CGSize
+    /// Space is held: show the page as it was in the changed areas, without the marks.
+    var showOriginal: Bool
+
+    private static let red = Color(red: 0.85, green: 0.1, blue: 0.1)
+    private static let blue = Color(red: 0.1, green: 0.35, blue: 0.95)
+
+    var body: some View {
+        let s = size.width / imageWidth
+        ZStack(alignment: .topLeading) {
+            ForEach(marks.patches.indices, id: \.self) { i in
+                let p = marks.patches[i]
+                Image(decorative: showOriginal ? p.original : p.ghost, scale: 1)
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: p.rect.width * s, height: p.rect.height * s)
+                    .offset(x: p.rect.minX * s, y: p.rect.minY * s)
+            }
+            if !showOriginal {
+                Canvas { context, _ in
+                    let pad: CGFloat = 3
+                    for r in marks.whiteOuts {
+                        context.stroke(Path(scaled(r, s).insetBy(dx: -pad, dy: -pad)), with: .color(Self.red),
+                                       style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
+                    }
+                    if let r = marks.newNumber {
+                        context.stroke(Path(scaled(r, s).insetBy(dx: -pad - 2, dy: -pad - 2)), with: .color(Self.blue),
+                                       lineWidth: 2)
+                    }
+                    if let arrow = marks.arrow { drawArrow(arrow, scale: s, in: context) }
+                }
+                .frame(width: size.width, height: size.height)
+            }
+        }
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
+        .allowsHitTesting(false)
+    }
+
+    private func scaled(_ r: CGRect, _ s: CGFloat) -> CGRect {
+        CGRect(x: r.minX * s, y: r.minY * s, width: r.width * s, height: r.height * s)
+    }
+
+    /// A dashed arrow from the old place to the new, starting and ending a little outside the boxes.
+    private func drawArrow(_ arrow: (from: CGPoint, to: CGPoint), scale s: CGFloat, in context: GraphicsContext) {
+        let a = CGPoint(x: arrow.from.x * s, y: arrow.from.y * s), b = CGPoint(x: arrow.to.x * s, y: arrow.to.y * s)
+        let length = hypot(b.x - a.x, b.y - a.y)
+        let gap: CGFloat = 18
+        guard length > 3 * gap else { return }
+        let ux = (b.x - a.x) / length, uy = (b.y - a.y) / length
+        let start = CGPoint(x: a.x + ux * gap, y: a.y + uy * gap), end = CGPoint(x: b.x - ux * gap, y: b.y - uy * gap)
+        var line = Path()
+        line.move(to: start)
+        line.addLine(to: end)
+        context.stroke(line, with: .color(Self.blue), style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
+        var head = Path()
+        let size: CGFloat = 10
+        head.move(to: end)
+        head.addLine(to: CGPoint(x: end.x - ux * size - uy * size * 0.6, y: end.y - uy * size + ux * size * 0.6))
+        head.addLine(to: CGPoint(x: end.x - ux * size + uy * size * 0.6, y: end.y - uy * size - ux * size * 0.6))
+        head.closeSubpath()
+        context.fill(head, with: .color(Self.blue))
+    }
+}

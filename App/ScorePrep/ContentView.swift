@@ -22,11 +22,15 @@ struct ContentView: View {
     @State private var selection: Set<UUID> = []
     @State private var showInspector = true
     @State private var showLines = false
+    /// Space is held: show the page as it was where its page number changes.
+    @State private var spaceHeld = false
     @State private var zoom = 1.0
     @AppStorage("comparisonMode") private var comparisonMode = ComparisonMode.swipe
     @State private var isAddingScans = false
     @State private var locating: SourceFile?
     @State private var message: String?
+    /// Set when exporting would leave page-number changes out: why, for the user to confirm.
+    @State private var exportWarning: String?
     @State private var window: NSWindow?
     /// The Go to Page dialog, while it's open, and the number typed in it.
     @State private var goTo: GoToTarget?
@@ -75,11 +79,7 @@ struct ContentView: View {
         .onChange(of: session.revision) { numbers.update(project: document.project, session: session) }
         .onChange(of: selection) { updatePreview() }
         .sheet(isPresented: exportSheetBinding) { ExportSheet(exporter: exporter) }
-        .alert("Score Prep", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
-            Button("OK") { message = nil }
-        } message: {
-            Text(message ?? "")
-        }
+        .modifier(Alerts(message: $message, exportWarning: $exportWarning, onExport: startExport))
     }
 
     // MARK: Detail
@@ -135,7 +135,10 @@ struct ContentView: View {
             // page-number panel can stay in place between pages.
             .coordinateSpace(.named(PageNumberOverlay.space))
             .environment(overlayPlacement)
+            .environment(\.showsPageAsItWas, spaceHeld)
+            .background { HoldSpace(isHeld: $spaceHeld) }
         }
+        .onChange(of: previewNumbering) { updatePreview() }
         .sheet(isPresented: Binding(get: { goTo != nil }, set: { if !$0 { goTo = nil } }),
                onDismiss: showGoToProblem) {
             GoToPageSheet(title: goToTitle, message: goToMessage, text: $goToText,
@@ -256,7 +259,16 @@ struct ContentView: View {
             previews.show(nil)
             return
         }
-        previews.show(.init(url: url, page: entry.page, mode: entry.mode, jpegQuality: document.project.jpegQuality))
+        previews.show(.init(url: url, page: entry.page, mode: entry.mode, jpegQuality: document.project.jpegQuality,
+                            numbering: previewNumbering))
+    }
+
+    /// The page-number change shown on the selected page: while reviewing page numbers, the
+    /// proposed one; otherwise the approved one, which is what the export will draw.
+    private var previewNumbering: PageNumberDrawing? {
+        guard selection.count == 1, let id = selection.first else { return nil }
+        if showPageNumbers { return numbers.row(id)?.layout.drawing }
+        return numbers.approvedDrawings(in: document.project)[id]
     }
 
     private func addScans(_ urls: [URL]) {
@@ -459,9 +471,26 @@ struct ContentView: View {
         message = problem
     }
 
+    /// Exports, first warning if page-number changes would be left out (not approved, or pages
+    /// still being read). Only approved changes are ever made.
     private func exportPDF() {
+        let project = document.project
+        if numbers.pending > 0 {
+            exportWarning = "Page numbers are still being read, so no page numbers will be changed in this export."
+            return
+        }
+        let unapproved = numbers.unapprovedChangeCount(in: project)
+        if unapproved > 0 {
+            exportWarning = "\(unapproved) proposed page-number change\(unapproved == 1 ? " isn't" : "s aren't") approved and won't be made. Approve them first in Review Page Numbers to include them."
+            return
+        }
+        startExport()
+    }
+
+    private func startExport() {
         let base = document.project.sources.first.map { ($0.name as NSString).deletingPathExtension } ?? "Packet"
         exporter.export(project: document.project, sourceURLs: session.sourceURLs,
+                        numbering: numbers.approvedDrawings(in: document.project),
                         suggestedName: "\(base) (straightened).pdf")
     }
 
@@ -528,6 +557,29 @@ private struct MissingSourceBanner: View {
 }
 
 /// Progress and result of an export.
+/// The window's alerts: messages, and the warning before exporting without some page numbers.
+private struct Alerts: ViewModifier {
+    @Binding var message: String?
+    @Binding var exportWarning: String?
+    let onExport: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .alert("Score Prep", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
+                Button("OK") { message = nil }
+            } message: {
+                Text(message ?? "")
+            }
+            .alert("Export Without Some Page Numbers?",
+                   isPresented: Binding(get: { exportWarning != nil }, set: { if !$0 { exportWarning = nil } })) {
+                Button("Export") { exportWarning = nil; onExport() }
+                Button("Cancel", role: .cancel) { exportWarning = nil }
+            } message: {
+                Text(exportWarning ?? "")
+            }
+    }
+}
+
 private struct ExportSheet: View {
     let exporter: ExportModel
 
@@ -574,6 +626,8 @@ private struct ExportSheet: View {
         where count(status) > 0 {
             parts.append("\(count(status)) \(label)")
         }
-        return "\(result.pages.count) pages: \(parts.joined(separator: ", ")). Took \(Int(result.seconds.rounded())) s."
+        let numbered = result.pages.count(where: { $0.numberDrawn != nil })
+        let numbers = numbered > 0 ? " Page numbers changed on \(numbered) page\(numbered == 1 ? "" : "s")." : ""
+        return "\(result.pages.count) pages: \(parts.joined(separator: ", ")).\(numbers) Took \(Int(result.seconds.rounded())) s."
     }
 }

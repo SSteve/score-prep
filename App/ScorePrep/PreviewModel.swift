@@ -23,6 +23,8 @@ nonisolated struct PagePreview: Sendable {
     var mode: StraightenMode
     /// Whether staves were found on the original, i.e. the page has music.
     var hasStaves = false
+    /// The page-number change shown on the "after" side, if any.
+    var numberMarks: PageNumberMarks?
 }
 
 /// Loads previews for the selected page in the background and keeps a few recent ones.
@@ -33,6 +35,8 @@ final class PreviewModel {
         var page: Int
         var mode: StraightenMode
         var jpegQuality: Int
+        /// The page-number change to show, if any.
+        var numbering: PageNumberDrawing?
     }
 
     private(set) var preview: PagePreview?
@@ -114,26 +118,44 @@ final class PreviewModel {
                                   beforeFits: [], afterFits: [], afterMeasurement: nil, report: nil,
                                   beforeBytes: image.data.count, afterBytes: nil, isJPEG: image.encoding == .jpeg,
                                   mode: key.mode)
-        guard key.mode != .off else {
+        guard key.mode != .off || key.numbering != nil else {
             preview.beforeFits = PageAnalyzer.analyze(raster).fits
             return preview
         }
-        var options = StraightenOptions()
-        options.rotateOnly = key.mode == .rotateOnly
-        let result = Straightener.straighten(raster, options: options)
-        preview.beforeFits = result.analysis.fits
-        preview.hasStaves = !result.analysis.staves.isEmpty
-        preview.report = result.report
-        if result.report.action == .unchanged {
+        // As the export does it (PDFStraightener.processPage): the corrections, then the
+        // page-number change made with them.
+        var corrections: [Correction] = []
+        let analysis: PageAnalysis
+        if key.mode == .off {
+            analysis = PageAnalyzer.analyze(raster)
+        } else {
+            var options = StraightenOptions()
+            options.rotateOnly = key.mode == .rotateOnly
+            let planned = Straightener.corrections(for: raster, options: options)
+            corrections = planned.corrections
+            analysis = planned.analysis
+            preview.report = planned.report
+        }
+        preview.beforeFits = analysis.fits
+        preview.hasStaves = !analysis.staves.isEmpty
+        let plain = corrections.isEmpty ? raster : Straightener.apply(corrections, to: raster)
+        var output = plain
+        if let numbering = key.numbering {
+            try Task.checkCancellation()
+            output = PageNumberRenderer.render(raster, corrections: corrections, numbering: numbering)
+            preview.numberMarks = PageNumberMarks(drawing: numbering, corrections: corrections, original: raster,
+                                                  plain: plain, numbered: output)
+        }
+        if output == raster {
             preview.after = before
-            preview.afterFits = result.analysis.fits
+            preview.afterFits = analysis.fits
             return preview
         }
         try Task.checkCancellation()
-        let encoded = try PageImageCodec.encode(result.image, like: image, jpegQuality: Double(key.jpegQuality) / 100)
+        let encoded = try PageImageCodec.encode(output, like: image, jpegQuality: Double(key.jpegQuality) / 100)
         preview.after = encoded.cgImage()
         preview.afterBytes = encoded.byteCount
-        let after = PageAnalyzer.analyze(result.image)
+        let after = PageAnalyzer.analyze(output)
         preview.afterFits = after.fits
         preview.afterMeasurement = PageMeasurement(after)
         return preview

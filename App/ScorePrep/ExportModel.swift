@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import Observation
+import ScorePrepCore
 import ScorePrepPlatform
 import UniformTypeIdentifiers
 
@@ -22,8 +23,10 @@ final class ExportModel {
         return false
     }
 
-    /// Asks where to save, then exports. `sources` must already be resolved.
-    func export(project: ProjectFile, sourceURLs: [UUID: URL], suggestedName: String) {
+    /// Asks where to save, then exports. `sources` must already be resolved. `numbering` holds the
+    /// approved page-number changes, by page.
+    func export(project: ProjectFile, sourceURLs: [UUID: URL], numbering: [UUID: PageNumberDrawing] = [:],
+                suggestedName: String) {
         let missing = project.sources.filter { sourceURLs[$0.id] == nil }
         guard missing.isEmpty else {
             state = .failed("Can't find \(missing.map(\.name).joined(separator: ", ")). Locate the scans first.")
@@ -38,7 +41,9 @@ final class ExportModel {
         let sources = project.sources.compactMap { sourceURLs[$0.id] }
         let index = Dictionary(uniqueKeysWithValues: project.sources.enumerated().map { ($1.id, $0) })
         let pages = project.pages.compactMap { entry in
-            index[entry.sourceID].map { PacketPage(source: $0, page: entry.page, mode: entry.mode) }
+            index[entry.sourceID].map {
+                PacketPage(source: $0, page: entry.page, mode: entry.mode, numbering: numbering[entry.id])
+            }
         }
         var settings = PDFStraightenSettings()
         settings.jpegQuality = Double(project.jpegQuality) / 100

@@ -10,14 +10,17 @@ struct PageNumberOverlayInfo: Equatable {
     var change: PageNumberChange
     var leftAsIs: Bool
     var needsAttention: Bool
+    /// Why the proposed change can't be made, if it can't.
+    var problem: String?
 
     init(row: PageNumberRow, songTitle: String) {
         song = songTitle
         number = row.reviewed.number
         decidedBy = row.reviewed.statusTitle
-        change = row.reviewed.change
+        change = row.change
         leftAsIs = row.reviewed.leftAsIs
-        needsAttention = row.reviewed.needsAttention
+        needsAttention = row.needsAttention
+        problem = row.layout.problem?.title
     }
 }
 
@@ -49,7 +52,11 @@ struct PageNumberOverlay: View {
             Text(info.decidedBy)
                 .font(.title3)
                 .foregroundStyle(info.needsAttention ? Color(red: 0.75, green: 0.3, blue: 0) : .primary)
-            if info.change != .none {
+            if let problem = info.problem {
+                Label(problem, systemImage: "exclamationmark.triangle.fill")
+                    .font(.callout)
+                    .foregroundStyle(Color(red: 0.75, green: 0.3, blue: 0))
+            } else if info.change != .none {
                 Label(info.change.title, systemImage: info.change.systemImage)
                     .font(.callout)
                     .foregroundStyle(Color(red: 0, green: 0.3, blue: 0.8))

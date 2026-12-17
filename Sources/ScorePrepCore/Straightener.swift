@@ -155,11 +155,21 @@ public enum Straightener {
     public static func straighten(_ image: Raster, options: StraightenOptions = .init())
         -> (image: Raster, report: PageReport, analysis: PageAnalysis)
     {
+        let (corrections, report, analysis) = corrections(for: image, options: options)
+        return (corrections.isEmpty ? image : apply(corrections, to: image), report, analysis)
+    }
+
+    /// Analyses `image` and works out its corrections without applying them, so other changes
+    /// (page numbers) can be made to the page first. Empty when the page is left as it is.
+    /// `apply(corrections, to: image)` gives what `straighten` returns.
+    public static func corrections(for image: Raster, options: StraightenOptions = .init())
+        -> (corrections: [Correction], report: PageReport, analysis: PageAnalysis)
+    {
         let analysis = PageAnalyzer.analyze(image)
         let (correction, report) = plan(analysis, options: options)
-        guard let correction else { return (image, report, analysis) }
+        guard let correction else { return ([], report, analysis) }
         guard options.refine, !options.rotateOnly, report.action == .straightened else {
-            return (apply(correction, to: image), report, analysis)
+            return ([correction], report, analysis)
         }
 
         // Second pass on a gray preview of the first result.
@@ -174,7 +184,7 @@ public enum Straightener {
         guard let refinement, report2.action == .straightened,
               2 * report2.staffCount >= report.staffCount
         else {
-            return (apply(correction, to: image), report, analysis)
+            return ([correction], report, analysis)
         }
         var combined = report
         combined.passes = 2
@@ -182,7 +192,26 @@ public enum Straightener {
         combined.tiltDegrees = report.tiltDegrees + report2.tiltDegrees
         combined.maxWarpPixels = max(report.maxWarpPixels, report2.maxWarpPixels)
         combined.maxFitRMS = report2.maxFitRMS
-        return (apply([correction, refinement], to: image), combined, analysis)
+        return ([correction, refinement], combined, analysis)
+    }
+
+    /// Where a point of the original image ends up after `corrections` (the inverse of the
+    /// resampling map, found by fixed-point iteration; the map is close to the identity).
+    public static func outputPoint(_ corrections: [Correction], x: Double, y: Double) -> (x: Double, y: Double) {
+        guard !corrections.isEmpty else { return (x, y) }
+        func source(_ p: (x: Double, y: Double)) -> (x: Double, y: Double) {
+            var q = p
+            for c in corrections.reversed() { q = c.sourcePoint(x: q.x, y: q.y) }
+            return q
+        }
+        var p = (x: x, y: y)
+        for _ in 0..<20 {
+            let s = source(p)
+            let dx = x - s.x, dy = y - s.y
+            p = (p.x + dx, p.y + dy)
+            if abs(dx) < 0.01 && abs(dy) < 0.01 { break }
+        }
+        return p
     }
 
     /// Works out the correction for an analysed page, or nil if the page should be left alone.

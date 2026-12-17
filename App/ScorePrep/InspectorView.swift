@@ -114,7 +114,7 @@ struct InspectorView: View {
                     set: { onNumberAction([entry.id], .leaveAsIs(!$0)) }
                 )) {
                     Text("Change")
-                    Text(r.changeDescription)
+                    Text(row.changeDescription)
                 }
                 .disabled(r.neededChange == .none && !r.leftAsIs)
                 .help("Turn off to leave this page as it is: it keeps its number, but nothing is added, whited out or moved.")

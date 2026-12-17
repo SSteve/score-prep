@@ -46,7 +46,8 @@ struct SideBySideView: View {
                            fits: showLines ? (preview.after == nil ? preview.beforeFits : preview.afterFits) : nil,
                            pixelSize: preview.pixelSize, lineColor: .green,
                            label: preview.afterLabel, isWarning: preview.straighteningFailed,
-                           zoom: $zoom, pinch: $pinch, sync: sync, numberOverlay: numberOverlay)
+                           zoom: $zoom, pinch: $pinch, sync: sync, numberOverlay: numberOverlay,
+                           numberMarks: preview.after == nil ? nil : preview.numberMarks)
         }
         .background(Color(nsColor: .separatorColor))
     }
@@ -65,6 +66,7 @@ private struct ComparisonPane: View {
     @Binding var pinch: Double
     let sync: ScrollSync
     var numberOverlay: PageNumberOverlayInfo? = nil
+    var numberMarks: PageNumberMarks? = nil
 
     /// The image's top-left corner in the pane, measured (see `ComparisonView.imageOrigin`).
     @State private var imageOrigin = CGPoint.zero
@@ -80,7 +82,8 @@ private struct ComparisonPane: View {
 
             ZStack(alignment: .topLeading) {
                 ScrollView([.horizontal, .vertical]) {
-                    PageImage(image: image, fits: fits, imageWidth: pixelSize.width, lineColor: lineColor, size: content)
+                    PageImage(image: image, fits: fits, imageWidth: pixelSize.width, lineColor: lineColor, size: content,
+                              numberMarks: numberMarks)
                         .onGeometryChange(for: CGPoint.self) { $0.frame(in: .named("pane")).origin } action: {
                             imageOrigin = $0
                         }

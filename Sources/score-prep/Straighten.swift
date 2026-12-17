@@ -39,6 +39,15 @@ struct Straighten: AsyncParsableCommand {
     @Option(help: "Number of pages to process at once (default: number of cores).")
     var jobs: Int?
 
+    @Flag(help: """
+        Also make the page-number changes (Feature B) the automatic plan proposes, with no \
+        review. For testing; the app makes only changes Steve has approved.
+        """)
+    var pageNumbers = false
+
+    @Option(help: "With --page-numbers: directory for before/after images of each page-number change.")
+    var pageNumberReview: String?
+
     @Flag(help: "Print the full report as JSON instead of one line per page.")
     var json = false
 
@@ -63,16 +72,46 @@ struct Straighten: AsyncParsableCommand {
         }
 
         let showProgress = !quiet && !json
-        let result = try await PDFStraightener.run(input: inputURL, output: outputURL, settings: settings) {
+        let pageCount = try ScanPDF(url: inputURL).pageCount
+        var packet = (1..<pageCount + 1).map { n in
+            PacketPage(source: 0, page: n, mode: settings.pages.map { $0.contains(n) } ?? true
+                       ? (rotateOnly ? .rotateOnly : .automatic) : .off)
+        }
+        var drawings: [PageNumberDrawing?] = []
+        var blocked: [PageNumberDrawing?] = []
+        if pageNumbers {
+            if showProgress { FileHandle.standardError.write(Data("Reading page numbers…\n".utf8)) }
+            let scans = try await PDFPageNumbers.scan(inputURL, jobs: settings.jobs)
+            let plan = PageNumberSequencer.plan(PDFPageNumbers.inputs(scans))
+            let reviewed = PageNumberReview.review(plan)
+            let layout = PageNumberLayout.plan(reviewed, inputs: PDFPageNumbers.layoutInputs(scans))
+            drawings = layout.map(\.drawing)
+            blocked = layout.map(\.blockedDrawing)
+            for (i, r) in layout.enumerated() where r.problem != nil {
+                FileHandle.standardError.write(Data("p\(i + 1): \(reviewed[i].change.rawValue) \(reviewed[i].number.map(String.init) ?? "") not made: \(r.problem!.rawValue)\n".utf8))
+            }
+            for i in packet.indices where settings.pages.map({ $0.contains(i + 1) }) ?? true {
+                packet[i].numbering = drawings[i]
+            }
+        }
+        let result = try await PDFStraightener.runPacket(sources: [inputURL], pages: packet, output: outputURL,
+                                                         settings: settings) {
             page, done, total in
             guard showProgress else { return }
             let width = String(total).count
             let counter = String(repeating: " ", count: width - String(done).count) + "\(done)/\(total)"
             var line = "[\(counter)] p\(page.page): \(page.summary)"
+            if let n = page.numberDrawn { line += "; page number \(n)" }
             if page.seconds > 0 { line += String(format: " [%.1f s]", page.seconds) }
             FileHandle.standardError.write(Data((line + "\n").utf8))
         }
 
+        if let dir = pageNumberReview {
+            try PageNumberReviewImages.writeBlocked(blocked, to: URL(fileURLWithPath: dir, isDirectory: true))
+            try PageNumberReviewImages.write(input: inputURL, output: outputURL, drawings: drawings,
+                                             pages: result.pages.filter { $0.numberDrawn != nil }.map(\.page),
+                                             to: URL(fileURLWithPath: dir, isDirectory: true))
+        }
         if json {
             try printJSON(result)
             return

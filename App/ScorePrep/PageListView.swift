@@ -1,7 +1,7 @@
 import ScorePrepPlatform
 import SwiftUI
 
-/// A run of consecutive packet pages from the same scan, shown as one sidebar section.
+/// A run of consecutive packet pages from the same scan, shown under one header in the sidebar.
 struct PageGroup: Identifiable {
     var id: UUID { pages[0].entry.id }
     var source: SourceFile?
@@ -20,7 +20,51 @@ struct PageGroup: Identifiable {
     }
 }
 
-/// The packet's pages in order, grouped by scan, with thumbnails and status badges.
+/// One row of the sidebar: a scan's header or a page.
+///
+/// The list is flat, with headers as rows, rather than one `Section` per scan: with sections,
+/// `onMove` left the rows in their old order, and rebuilding a section to fix that made the
+/// list jump or go blank. One flat `ForEach` with one `onMove` reorders reliably.
+///
+/// Every row is `rowHeight` tall, headers included. After a change the list re-estimates the
+/// rows it isn't showing at its minimum row height; if that differs from their real height, the
+/// list jumps (dozens of rows after moving one page).
+private enum SidebarItem: Identifiable {
+    case header(group: PageGroup, index: Int, count: Int)
+    case page(number: Int, entry: PacketPageEntry)
+
+    /// The height of every sidebar row (a page row's thumbnail plus padding).
+    static let rowHeight: CGFloat = 64
+
+    enum ID: Hashable {
+        case header(UUID)
+        case page(UUID)
+    }
+
+    var id: ID {
+        switch self {
+        case .header(let group, _, _): .header(group.id)
+        case .page(_, let entry): .page(entry.id)
+        }
+    }
+
+    var pageID: UUID? {
+        if case .page(_, let entry) = self { entry.id } else { nil }
+    }
+
+    static func items(of project: ProjectFile) -> [SidebarItem] {
+        let groups = PageGroup.groups(of: project)
+        var items: [SidebarItem] = []
+        for (index, group) in groups.enumerated() {
+            items.append(.header(group: group, index: index, count: groups.count))
+            items += group.pages.map { .page(number: $0.number, entry: $0.entry) }
+        }
+        return items
+    }
+}
+
+/// The packet's pages in order, grouped by scan, with thumbnails and status badges. Pages can be
+/// dragged to reorder them, also into another scan's run.
 struct PageListView: View {
     let project: ProjectFile
     let session: PacketSession
@@ -28,28 +72,39 @@ struct PageListView: View {
     var onRemove: (Set<UUID>) -> Void
     var onSetMode: (Set<UUID>, StraightenMode) -> Void
     var onMoveGroup: (_ groupIndex: Int, _ offset: Int) -> Void
+    /// Moves pages by dragging: the pages, and the page they go before (nil: the end).
+    var onMovePages: (_ ids: [UUID], _ before: UUID?) -> Void
 
     var body: some View {
-        let groups = PageGroup.groups(of: project)
+        let items = SidebarItem.items(of: project)
         ScrollViewReader { proxy in
             List(selection: $selection) {
-                ForEach(Array(groups.enumerated()), id: \.element.id) { index, group in
-                    Section {
-                        ForEach(group.pages, id: \.entry.id) { item in
-                            PageRow(number: item.number, entry: item.entry, state: session.pageStates[item.entry.id])
-                                .tag(item.entry.id)
-                        }
-                    } header: {
-                        Text(group.source?.name ?? "Missing scan")
+                ForEach(items) { item in
+                    switch item {
+                    case .header(let group, let index, let count):
+                        ScanHeader(name: group.source?.name ?? "Missing scan", pageCount: group.pages.count)
+                            .moveDisabled(true)
+                            .selectionDisabled()
                             .contextMenu {
                                 Button("Move Up") { onMoveGroup(index, -1) }
                                     .disabled(index == 0)
                                 Button("Move Down") { onMoveGroup(index, 1) }
-                                    .disabled(index == groups.count - 1)
+                                    .disabled(index == count - 1)
                             }
+                    case .page(let number, let entry):
+                        PageRow(number: number, entry: entry, state: session.pageStates[entry.id])
+                            .tag(entry.id)
                     }
                 }
+                // Drag pages to reorder them, e.g. when two pages were scanned in the wrong order.
+                .onMove { offsets, destination in
+                    let moving = offsets.compactMap { items[$0].pageID }
+                    // The first page at or after the drop point that isn't moving; nil: the end.
+                    let before = items[destination...].lazy.compactMap(\.pageID).first { !moving.contains($0) }
+                    onMovePages(moving, before)
+                }
             }
+            .environment(\.defaultMinListRowHeight, SidebarItem.rowHeight)
             .contextMenu(forSelectionType: UUID.self) { ids in
                 if !ids.isEmpty {
                     Picker("Straightening", selection: Binding(
@@ -72,7 +127,7 @@ struct PageListView: View {
             }
             // Keep the selected page in view, e.g. after Go to Page.
             .onChange(of: selection) {
-                if selection.count == 1, let id = selection.first { proxy.scrollTo(id) }
+                if selection.count == 1, let id = selection.first { proxy.scrollTo(SidebarItem.ID.page(id)) }
             }
         }
     }
@@ -80,6 +135,32 @@ struct PageListView: View {
     private func commonMode(_ ids: Set<UUID>) -> StraightenMode? {
         let modes = Set(project.pages.filter { ids.contains($0.id) }.map(\.mode))
         return modes.count == 1 ? modes.first : nil
+    }
+}
+
+/// A scan's name above its run of pages. As tall as a page row (see `SidebarItem.rowHeight`).
+private struct ScanHeader: View {
+    let name: String
+    let pageCount: Int
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "doc.on.doc")
+                .font(.title2)
+                .foregroundStyle(.secondary)
+                .frame(width: 40)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name)
+                    .font(.headline)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Text(pageCount == 1 ? "1 page" : "\(pageCount) pages")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .help(name)
     }
 }
 

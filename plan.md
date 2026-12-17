@@ -556,6 +556,7 @@ Processing results are **not** saved. Straightening is deterministic and fast (~
 - [x] Project document (`.scoreprep` package, `project.json`), with undo for every change (needed for autosave)
 - [x] Add scans to a packet (file picker and drag and drop); missing or moved scans are found via bookmarks or re-located
 - [x] Sidebar page list: thumbnails, grouping by source, status badges, remove pages, reorder sources (context menu on a scan's header)
+- [x] Drag pages in the sidebar to reorder them, also into another scan's run (added 2026-12-16 for pages scanned out of order, e.g. sp26 pp. 72–73). The sidebar is a flat list: scan headers are rows of their own that can't be dragged or selected.
 - [x] Background processing with progress and cancel; per-page re-processing when its mode changes
 - [x] Swipe comparison with linked zoom and pan, and a staff-line overlay (Feature D, first version)
 - [x] Inspector with page details, report and per-page straightening mode
@@ -568,6 +569,16 @@ Processing results are **not** saved. Straightening is deterministic and fast (~
 - [ ] Later: settings per feature; export folder and tablet versions (Feature C)
 - [ ] Later (Steve, 2026-12-16): remember the window's position and size between runs.
 - [ ] Later (Steve, 2026-12-16): a project with scans opened but no other changes quits without asking to save. (Adding scans is itself an undoable change today, which is what marks the document edited.)
+
+### Lessons: reordering the sidebar (2026-12-17)
+
+Each of these was tried and failed before the current design (don't go back without re-testing):
+
+- macOS 27's `reorderable()` / `reorderContainer` on the sectioned `List`: a drag started but the drop did nothing.
+- `.onMove` per `Section`: the data moved but the `List` kept drawing the rows in their old order.
+- Sections keyed on their page order, so they're rebuilt: rows moved, but the list jumped about 40 rows; restoring the `NSScrollView` offset afterwards left it blank.
+- **The jump's cause:** after any change, the `List` re-estimates rows it isn't showing at its minimum row height (24 pt by default) instead of their real 64 pt, so the same offset shows other rows. Measured off screen: moving one row jumped from row 62 to row 111; with `defaultMinListRowHeight` 28 to row 105; with 64 (every row's real height) not at all. So every sidebar row, the scan headers too, is exactly `SidebarItem.rowHeight` (64) tall.
+- Tested by hosting the real `PageListView` in an off-screen window (compiled with the app's files and the package's `.o` files) and rendering it to PNG, which needs no screen-recording permission, and by real drags with CGEvents (Accessibility permission) while the screen is unlocked.
 
 ### Distributing to others (later)
 
@@ -639,3 +650,4 @@ For now the app runs only on Steve's Mac (signed to run locally, no sandbox). Be
 | 2026-12-16 | Changes are shown on the "after" side as boxes (dashed red for whited out, blue for the new number, an arrow for a move) with an onion skin inside; holding Space shows the original. Chosen from mockups: the onion skin alone vanishes at fit size and is jumbled where old and new overlap; boxes alone don't show what changes. Screen only, never exported. |
 | 2026-12-16 | B2 never draws over ink or next to an unread number-sized mark; such pages show a problem in the review and are left as they are. Most of B1's "add" proposals turned out to be printed numbers it didn't read, so drawing them would have doubled the number. |
 | 2026-12-16 | Added numbers are placed relative to the page's own staves (inset from the staves' end, rise above the first staff), taken per song from its printed numbers; font and weight are matched by shape against Times and Helvetica, regular and bold. |
+| 2026-12-16 | Dragging pages to reorder them is back (reverses the 2026-12-14 decision): scans sometimes have pages out of order (sp26 pp. 72–73 are printed 68 and 67). A move is one undoable change; pages keep their analysis and edits, and page numbers are re-proposed in the new order (so an earlier approval needs approving again). The sidebar became a flat list (scan headers as rows) with one `onMove`, and every row is 64 pt tall; see the lessons below. |

@@ -41,7 +41,8 @@ struct ContentView: View {
     var body: some View {
         NavigationSplitView {
             PageListView(project: document.project, session: session, selection: $selection,
-                         onRemove: removePages, onSetMode: setMode, onMoveGroup: moveGroup)
+                         onRemove: removePages, onSetMode: setMode, onMoveGroup: moveGroup,
+                         onMovePages: movePages)
                 .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 420)
         } detail: {
             detail
@@ -364,6 +365,23 @@ struct ContentView: View {
         groups.swapAt(index, target)
         document.change("Move Scan", undoManager: undoManager) { project in
             project.pages = groups.flatMap { $0.pages.map(\.entry) }
+        }
+    }
+
+    /// Moves pages to just before the page `before`, or to the end of the packet. Pages keep
+    /// their analysis and edits; only their order changes.
+    private func movePages(_ ids: [UUID], before: UUID?) {
+        let moving = Set(ids)
+        guard !moving.isEmpty else { return }
+        document.change(ids.count == 1 ? "Move Page" : "Move Pages", undoManager: undoManager) { project in
+            var moved: [PacketPageEntry] = []
+            project.pages.removeAll { entry in
+                guard moving.contains(entry.id) else { return false }
+                moved.append(entry)
+                return true
+            }
+            let index = before.flatMap { id in project.pages.firstIndex { $0.id == id } } ?? project.pages.endIndex
+            project.pages.insert(contentsOf: moved, at: index)
         }
     }
 

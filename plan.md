@@ -341,6 +341,8 @@ Toolbar button **Page Numbers** (`number.square`) shows the review beside the pa
 
 **Stepping through a packet (Steve's request, 2026-12-16):** while reviewing (View > Review Page Numbers, ⇧⌘N, or the toolbar button), a light, frosted panel sits in the middle of the corrected page with the song ("Song 3" until titles are added), the page number, how it was decided, and the change if any; it stays while a page loads, so stepping with the arrow keys doesn't flicker. The review list can be hidden (View > Show Review List, ⇧⌘R, or the Review List toolbar button) to step through pages with the sidebar and the panel alone. Song titles: Steve will add them later.
 
+The panel sits over the middle of the page's top half (Steve, 2026-12-16), so it and the printed number at the top can be seen together.
+
 Checked in the app on fa25 (178 pages): 14 songs, 34 pages to change; a typed number numbers the rest of its song on, Undo restores it, approval and "changed since approval" work.
 
 - [x] First requirements (above)
@@ -517,6 +519,7 @@ Processing results are **not** saved. Straightening is deterministic and fast (~
 - [x] View menu: Zoom In, Zoom Out and Zoom to Fit Page (⌘+, ⌘−, ⌘0). `ViewCommands` reaches the front window through focused-scene bindings; the shortcuts moved from the toolbar buttons to the menu items
 - [x] View menu: "Show Staff Lines" toggle (⌘L; no clash in the app)
 - [ ] Later: settings per feature; export folder and tablet versions (Feature C)
+- [ ] Later (Steve, 2026-12-16): a project with scans opened but no other changes quits without asking to save. (Adding scans is itself an undoable change today, which is what marks the document edited.)
 
 ### Distributing to others (later)
 

@@ -73,13 +73,17 @@ struct PageNumberOverlay: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// The centre of the visible part of a page drawn at `origin` with size `content`, within a
-    /// view of size `view`, limited to x ≥ `minX` (the swipe divider).
+    /// Where to put the panel on a page drawn at `origin` with size `content`, within a view of
+    /// size `view`: across, the middle of the page's visible part right of `minX` (the swipe
+    /// divider); down, the middle of the visible part of the page's top half, so the panel and the
+    /// printed page number can be seen together. If the top half is scrolled out of view, the
+    /// middle of the visible part of the page.
     static func centre(origin: CGPoint, content: CGSize, view: CGSize, minX: CGFloat = 0) -> CGPoint {
         let left = max(origin.x, minX, 0), right = min(origin.x + content.width, view.width)
         let top = max(origin.y, 0), bottom = min(origin.y + content.height, view.height)
+        let halfBottom = min(origin.y + content.height / 2, view.height)
         let x = right > left ? (left + right) / 2 : (max(minX, 0) + view.width) / 2
-        let y = bottom > top ? (top + bottom) / 2 : view.height / 2
+        let y = halfBottom > top ? (top + halfBottom) / 2 : (bottom > top ? (top + bottom) / 2 : view.height / 2)
         return CGPoint(x: x, y: y)
     }
 }

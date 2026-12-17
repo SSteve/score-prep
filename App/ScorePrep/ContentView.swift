@@ -149,8 +149,8 @@ struct ContentView: View {
     }
 
     /// Shown while the selected page is being straightened. When reviewing page numbers, the
-    /// page's panel stays where it was on the previous page (by default the middle of the right
-    /// half, where the corrected page goes), and the progress indicator moves to the left half.
+    /// page's panel stays where it was on the previous page (by default the upper middle of the
+    /// right half, where the corrected page's top half goes), and the progress indicator moves to the left half.
     private var loadingPlaceholder: some View {
         GeometryReader { geometry in
             let size = geometry.size
@@ -158,7 +158,7 @@ struct ContentView: View {
                 ProgressView("Straightening…")
                     .position(x: size.width / 4, y: size.height / 2)
                 PageNumberOverlay(info: numberOverlay, recordsPlacement: false)
-                    .position(overlayPlacement.centre ?? CGPoint(x: size.width * 0.75, y: size.height / 2))
+                    .position(overlayPlacement.centre ?? CGPoint(x: size.width * 0.75, y: size.height / 4))
             } else {
                 ProgressView("Straightening…")
                     .position(x: size.width / 2, y: size.height / 2)

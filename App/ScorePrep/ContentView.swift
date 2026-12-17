@@ -206,6 +206,8 @@ struct ContentView: View {
                         .buttonStyle(.borderless)
                         .help("Stop analysing")
                 }
+                // Keep the bar and the Stop button clear of the toolbar item's rounded ends.
+                .padding(.horizontal, 10)
             }
         }
         ToolbarItemGroup(placement: .primaryAction) {

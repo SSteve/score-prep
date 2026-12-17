@@ -113,10 +113,24 @@ final class ProjectDocument: Document {
         let old = project
         body(&project)
         guard project != old else { return }
-        undoManager?.registerUndo(withTarget: self) { document in
+        guard let undoManager else { return }
+        // Outside a mouse or key event (adding scans from the Open panel's or a drop's callback),
+        // registering would open an automatic undo group that stays open until the next event;
+        // until then AppKit doesn't count the change, so quitting didn't ask to save a new project
+        // with only scans added. There, use a group of our own and close it at once.
+        let ownGroup = undoManager.groupingLevel == 0 && undoManager.groupsByEvent
+        if ownGroup {
+            undoManager.groupsByEvent = false
+            undoManager.beginUndoGrouping()
+        }
+        undoManager.registerUndo(withTarget: self) { document in
             document.change(actionName, undoManager: undoManager) { $0 = old }
         }
-        undoManager?.setActionName(actionName)
+        undoManager.setActionName(actionName)
+        if ownGroup {
+            undoManager.endUndoGrouping()
+            undoManager.groupsByEvent = true
+        }
     }
 
     // MARK: Reading and writing

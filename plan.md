@@ -568,7 +568,7 @@ Processing results are **not** saved. Straightening is deterministic and fast (~
 - [x] View menu: "Show Staff Lines" toggle (⌘L; no clash in the app)
 - [ ] Later: settings per feature; export folder and tablet versions (Feature C)
 - [x] Remember the window's position and size between runs (Steve, 2026-12-16; done 2026-12-17): AppKit frame autosave under `ProjectWindow` in user defaults (`ProjectWindows.rememberFrame`). Only one window holds the saved frame at a time; the untitled window that a project replaces hands it over.
-- [ ] Later (Steve, 2026-12-16): a project with scans opened but no other changes quits without asking to save. (Adding scans is itself an undoable change today, which is what marks the document edited.)
+- [x] A project with scans opened but no other changes quit without asking to save (Steve, 2026-12-16; fixed 2026-12-17). Adding scans runs in the Open panel's or a drop's callback, outside any event; registering undo there opened an automatic undo group that stays open until the next event, and AppKit doesn't count the change until it closes. `ProjectDocument.change` now closes a group of its own when called outside an event. Tested by adding a scan with no further events: the document is edited at once, and Quit shows the Save panel.
 
 ### Lessons: reordering the sidebar (2026-12-17)
 

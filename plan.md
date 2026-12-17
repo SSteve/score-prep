@@ -339,6 +339,8 @@ Toolbar button **Page Numbers** (`number.square`) shows the review beside the pa
 - Edits are saved per page (`PacketPageEntry.numbering`, a `PageNumberEdit`) and applied on top of the sequencer's plan by `PageNumberReview` (core, tested), so re-reading pages doesn't lose them. Numbers are read during the same background analysis as straightening, on the original page.
 - Change rules (`PageNumberReview.change`): no number → none; nothing printed at the top (missing, cut off, or bottom only) → add; printed value differs → replace; right value not in the outer top corner (inner corner or centre) → move; right value and place but a letter after it → remove letter.
 
+**Stepping through a packet (Steve's request, 2026-12-16):** while reviewing (View > Review Page Numbers, ⇧⌘N, or the toolbar button), a light, frosted panel sits in the middle of the corrected page with the song ("Song 3" until titles are added), the page number, how it was decided, and the change if any; it stays while a page loads, so stepping with the arrow keys doesn't flicker. The review list can be hidden (View > Show Review List, ⇧⌘R, or the Review List toolbar button) to step through pages with the sidebar and the panel alone. Song titles: Steve will add them later.
+
 Checked in the app on fa25 (178 pages): 14 songs, 34 pages to change; a typed number numbers the rest of its song on, Undo restores it, approval and "changed since approval" work.
 
 - [x] First requirements (above)

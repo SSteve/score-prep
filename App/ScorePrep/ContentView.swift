@@ -16,6 +16,8 @@ struct ContentView: View {
     @State private var numbers = PageNumbersModel()
     /// Whether the page-number review is shown beside the page.
     @SceneStorage("showPageNumbers") private var showPageNumbers = false
+    /// Whether the review list is shown while reviewing page numbers (the overlay shows either way).
+    @SceneStorage("showReviewList") private var showReviewList = true
     @State private var selection: Set<UUID> = []
     @State private var showInspector = true
     @State private var showLines = false
@@ -50,6 +52,8 @@ struct ContentView: View {
         .focusedSceneValue(\.comparisonZoom, $zoom)
         .focusedSceneValue(\.showStaffLines, $showLines)
         .focusedSceneValue(\.comparisonMode, $comparisonMode)
+        .focusedSceneValue(\.reviewPageNumbers, $showPageNumbers)
+        .focusedSceneValue(\.showReviewList, $showReviewList)
         .focusedSceneValue(\.goToPage, goToPageAction)
         .focusedSceneValue(\.goToScanPage, goToScanPageAction)
         .fileImporter(isPresented: $isAddingScans, allowedContentTypes: [.pdf],
@@ -81,7 +85,7 @@ struct ContentView: View {
 
     @ViewBuilder
     private var detail: some View {
-        if showPageNumbers && !document.project.pages.isEmpty {
+        if showPageNumbers && showReviewList && !document.project.pages.isEmpty {
             HSplitView {
                 PageNumberReviewView(model: numbers, approval: numbers.approval(in: document.project),
                                      selection: $selection, onAction: numberAction, onApprove: approvePageNumbers)
@@ -124,6 +128,10 @@ struct ContentView: View {
             } else {
                 ProgressView("Straightening…")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    // Keeps the page number in place while stepping quickly through pages.
+                    .overlay {
+                        if let numberOverlay { PageNumberOverlay(info: numberOverlay) }
+                    }
             }
         }
         .sheet(isPresented: Binding(get: { goTo != nil }, set: { if !$0 { goTo = nil } }),
@@ -141,9 +149,15 @@ struct ContentView: View {
     @ViewBuilder
     private func comparison(_ preview: PagePreview) -> some View {
         switch comparisonMode {
-        case .swipe: ComparisonView(preview: preview, zoom: $zoom, showLines: showLines)
-        case .sideBySide: SideBySideView(preview: preview, zoom: $zoom, showLines: showLines)
+        case .swipe: ComparisonView(preview: preview, zoom: $zoom, showLines: showLines, numberOverlay: numberOverlay)
+        case .sideBySide: SideBySideView(preview: preview, zoom: $zoom, showLines: showLines, numberOverlay: numberOverlay)
         }
+    }
+
+    /// The page-number panel for the selected page, while reviewing page numbers.
+    private var numberOverlay: PageNumberOverlayInfo? {
+        guard showPageNumbers, selection.count == 1, let id = selection.first, let row = numbers.row(id) else { return nil }
+        return PageNumberOverlayInfo(row: row, songTitle: numbers.songTitle(row))
     }
 
     // MARK: Toolbar
@@ -179,7 +193,11 @@ struct ContentView: View {
             .pickerStyle(.segmented)
             .help("Compare by swiping a divider (⌘1) or side by side (⌘2)")
             Toggle("Page Numbers", systemImage: "number.square", isOn: $showPageNumbers)
-                .help("Review the proposed page numbers")
+                .help("Review the proposed page numbers (⇧⌘N)")
+            if showPageNumbers {
+                Toggle("Review List", systemImage: "list.bullet.rectangle", isOn: $showReviewList)
+                    .help("Show or hide the list of proposed page numbers (⇧⌘R)")
+            }
             Toggle("Staff Lines", systemImage: "lines.measurement.horizontal", isOn: $showLines)
                 .help("Show the detected staff lines (⌘L)")
             // The keyboard shortcuts for these are on the View menu items (ViewCommands).

@@ -1,0 +1,66 @@
+import ScorePrepCore
+import SwiftUI
+
+/// What the page-number overlay shows on the corrected page while reviewing page numbers.
+struct PageNumberOverlayInfo: Equatable {
+    var song: String
+    /// The number the page will carry, or nil for none.
+    var number: Int?
+    var decidedBy: String
+    var change: PageNumberChange
+    var needsAttention: Bool
+
+    init(row: PageNumberRow, songTitle: String) {
+        song = songTitle
+        number = row.reviewed.number
+        decidedBy = row.reviewed.statusTitle
+        change = row.reviewed.change
+        needsAttention = row.reviewed.needsAttention
+    }
+}
+
+/// A translucent panel with the page's song, number and how the number was decided, so a packet
+/// can be checked quickly by stepping through its pages.
+struct PageNumberOverlay: View {
+    let info: PageNumberOverlayInfo
+
+    var body: some View {
+        VStack(spacing: 6) {
+            Text(info.song)
+                .font(.title3.weight(.medium))
+            Text(info.number.map(String.init) ?? "No number")
+                .font(.system(size: info.number == nil ? 34 : 72, weight: .semibold).monospacedDigit())
+                .foregroundStyle(info.number == nil ? .secondary : .primary)
+            Text(info.decidedBy)
+                .font(.title3)
+                .foregroundStyle(info.needsAttention ? Color(red: 0.75, green: 0.3, blue: 0) : .primary)
+            if info.change != .none {
+                Label(info.change.title, systemImage: info.change.systemImage)
+                    .font(.callout)
+                    .foregroundStyle(Color(red: 0, green: 0.3, blue: 0.8))
+            }
+        }
+        .multilineTextAlignment(.center)
+        .padding(.horizontal, 28)
+        .padding(.vertical, 18)
+        .frame(minWidth: 220)
+        // Light and frosted whatever the app's appearance: it sits on a white page, and the music
+        // shows through faintly.
+        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(.black.opacity(0.2)))
+        .shadow(color: .black.opacity(0.25), radius: 10, y: 2)
+        .environment(\.colorScheme, .light)
+        .allowsHitTesting(false)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// The centre of the visible part of a page drawn at `origin` with size `content`, within a
+    /// view of size `view`, limited to x ≥ `minX` (the swipe divider).
+    static func centre(origin: CGPoint, content: CGSize, view: CGSize, minX: CGFloat = 0) -> CGPoint {
+        let left = max(origin.x, minX, 0), right = min(origin.x + content.width, view.width)
+        let top = max(origin.y, 0), bottom = min(origin.y + content.height, view.height)
+        let x = right > left ? (left + right) / 2 : (max(minX, 0) + view.width) / 2
+        let y = bottom > top ? (top + bottom) / 2 : view.height / 2
+        return CGPoint(x: x, y: y)
+    }
+}

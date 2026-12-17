@@ -52,6 +52,11 @@ final class PageNumbersModel {
 
     func row(_ id: UUID) -> PageNumberRow? { rowIndex[id].map { rows[$0] } }
 
+    /// The name of the row's song, e.g. "Song 3" (titles come later), or "Not in a song".
+    func songTitle(_ row: PageNumberRow) -> String {
+        row.reviewed.song.map { "Song \($0 + 1)" } ?? "Not in a song"
+    }
+
     var changeCount: Int { rows.count(where: { $0.reviewed.change != .none }) }
     var attentionCount: Int { rows.count(where: { $0.reviewed.needsAttention }) }
     var songCount: Int { Set(rows.compactMap(\.reviewed.song)).count }

@@ -30,6 +30,8 @@ struct SideBySideView: View {
     /// Zoom relative to fitting the whole page in a pane.
     @Binding var zoom: Double
     var showLines: Bool
+    /// The page-number panel shown on the corrected page while reviewing page numbers.
+    var numberOverlay: PageNumberOverlayInfo? = nil
 
     /// The magnification of a pinch in progress, shared so both panes scale together.
     @State private var pinch = 1.0
@@ -44,7 +46,7 @@ struct SideBySideView: View {
                            fits: showLines ? (preview.after == nil ? preview.beforeFits : preview.afterFits) : nil,
                            pixelSize: preview.pixelSize, lineColor: .green,
                            label: preview.afterLabel, isWarning: preview.straighteningFailed,
-                           zoom: $zoom, pinch: $pinch, sync: sync)
+                           zoom: $zoom, pinch: $pinch, sync: sync, numberOverlay: numberOverlay)
         }
         .background(Color(nsColor: .separatorColor))
     }
@@ -62,6 +64,7 @@ private struct ComparisonPane: View {
     @Binding var zoom: Double
     @Binding var pinch: Double
     let sync: ScrollSync
+    var numberOverlay: PageNumberOverlayInfo? = nil
 
     /// The image's top-left corner in the pane, measured (see `ComparisonView.imageOrigin`).
     @State private var imageOrigin = CGPoint.zero
@@ -97,6 +100,10 @@ private struct ComparisonPane: View {
                         }
                 )
 
+                if let numberOverlay {
+                    PageNumberOverlay(info: numberOverlay)
+                        .position(PageNumberOverlay.centre(origin: imageOrigin, content: content, view: view))
+                }
                 ComparisonLabel(label, isWarning: isWarning)
                     .padding(10)
                     .allowsHitTesting(false)

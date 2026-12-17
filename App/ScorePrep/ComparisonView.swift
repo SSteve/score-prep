@@ -9,6 +9,8 @@ struct ComparisonView: View {
     /// Zoom relative to fitting the whole page in the view.
     @Binding var zoom: Double
     var showLines: Bool
+    /// The page-number panel shown on the corrected page while reviewing page numbers.
+    var numberOverlay: PageNumberOverlayInfo? = nil
 
     /// Divider position as a fraction of the view's width.
     @State private var divider = 0.5
@@ -68,6 +70,11 @@ struct ComparisonView: View {
                         }
                 )
 
+                if let numberOverlay {
+                    PageNumberOverlay(info: numberOverlay)
+                        .position(PageNumberOverlay.centre(origin: imageOrigin, content: content, view: view,
+                                                           minX: preview.after != nil ? divider * view.width : 0))
+                }
                 if preview.after != nil {
                     dividerHandle(width: view.width, height: view.height)
                     labels

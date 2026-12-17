@@ -7,6 +7,10 @@ extension FocusedValues {
     @Entry var showStaffLines: Binding<Bool>?
     /// How the front project window compares a page before and after.
     @Entry var comparisonMode: Binding<ComparisonMode>?
+    /// Whether the front project window is reviewing page numbers (overlay on the corrected page).
+    @Entry var reviewPageNumbers: Binding<Bool>?
+    /// Whether the page-number review list is shown while reviewing.
+    @Entry var showReviewList: Binding<Bool>?
     /// Opens the front project window's Go to Page dialog (nil when the packet is empty).
     @Entry var goToPage: MenuAction?
     /// Opens Go to Scan Page for the selected page's scan (nil unless one page is selected).
@@ -31,6 +35,8 @@ struct ViewCommands: Commands {
     @FocusedBinding(\.comparisonZoom) private var zoom
     @FocusedBinding(\.showStaffLines) private var showLines
     @FocusedBinding(\.comparisonMode) private var mode
+    @FocusedBinding(\.reviewPageNumbers) private var reviewNumbers
+    @FocusedBinding(\.showReviewList) private var showReviewList
     @FocusedValue(\.goToPage) private var goToPage
     @FocusedValue(\.goToScanPage) private var goToScanPage
 
@@ -45,6 +51,13 @@ struct ViewCommands: Commands {
             Toggle("Show Staff Lines", isOn: Binding(get: { showLines ?? false }, set: { showLines = $0 }))
                 .keyboardShortcut("l")
                 .disabled(showLines == nil)
+            Divider()
+            Toggle("Review Page Numbers", isOn: Binding(get: { reviewNumbers ?? false }, set: { reviewNumbers = $0 }))
+                .keyboardShortcut("n", modifiers: [.command, .shift])
+                .disabled(reviewNumbers == nil)
+            Toggle("Show Review List", isOn: Binding(get: { showReviewList ?? false }, set: { showReviewList = $0 }))
+                .keyboardShortcut("r", modifiers: [.command, .shift])
+                .disabled(showReviewList == nil || reviewNumbers != true)
             Divider()
             Button("Zoom In") { zoom.map { zoom = ComparisonView.zoomedIn($0) } }
                 .keyboardShortcut("+")

@@ -129,6 +129,40 @@ public struct InkGrid: Sendable, Codable, Equatable {
     }
 }
 
+extension InkGrid {
+    /// Boxes of ink touching the top edge and lying wholly inside `area` (ink running out of it
+    /// is music or text, not remains): what `PageNumberRenderer.cutOffRemains` whites out, as
+    /// far as cells show it.
+    public func edgeRemains(in area: PixelRect) -> [PixelRect] {
+        let c = Double(cell)
+        func inside(_ x: Int, _ y: Int) -> Bool {
+            let cx = (Double(x) + 0.5) * c, cy = (Double(y) + 0.5) * c
+            return cx >= area.x && cx < area.maxX && cy < area.maxY
+        }
+        func ink(_ x: Int, _ y: Int) -> Bool { x >= 0 && x < columns && y >= 0 && y < rows && cells[y * columns + x] != 0 }
+        var seen = Set<Int>()
+        var boxes: [PixelRect] = []
+        for sx in 0..<columns where ink(sx, 0) && inside(sx, 0) && !seen.contains(sx) {
+            var stack = [(sx, 0)], minX = sx, maxX = sx, maxY = 0, escaped = false
+            seen.insert(sx)
+            while let (x, y) = stack.popLast() {
+                minX = min(minX, x); maxX = max(maxX, x); maxY = max(maxY, y)
+                for dy in -1...1 {
+                    for dx in -1...1 where ink(x + dx, y + dy) {
+                        let nx = x + dx, ny = y + dy
+                        if !inside(nx, ny) || ny >= rows - 1 { escaped = true; continue }
+                        if seen.insert(ny * columns + nx).inserted { stack.append((nx, ny)) }
+                    }
+                }
+            }
+            if !escaped {
+                boxes.append(PixelRect(x: Double(minX) * c, y: 0, width: Double(maxX - minX + 1) * c, height: Double(maxY + 1) * c))
+            }
+        }
+        return boxes
+    }
+}
+
 /// How a printed number looks, measured on the scan so added numbers can match it.
 public struct MarkStyle: Sendable, Codable, Equatable {
     /// How closely each candidate font matches the mark (0–1, higher is closer), by font name.
@@ -475,11 +509,14 @@ public enum PageNumberLayout {
         // Crowded marks count only when they read as exactly this number: a hand-written letter
         // can look like any number, but rarely reads as the very number expected here.
         // Nor when they are part of a longer number ("18" of bar number "184", sp25-1 p. 31) or a
-        // bar number themselves.
+        // bar number themselves. At the top edge, it must be (nearly) whole: Vision reads numbers
+        // missing a third of their height (fa26-1 pp. 10, 51), and those are redrawn below.
         let sameNumber = p.change == .add ? input.crowded.first { m in
             let r = PixelRect(m.mark)
-            guard m.value == number, r.intersects(near), !isBarNumber(r),
-                  r.height >= 0.6 * digitHeight, r.height <= 1.6 * digitHeight else { return false }
+            let atEdge = m.mark.y == 0
+            guard m.value == number, r.intersects(near) || (atEdge && cutOff?.intersects(r) == true), !isBarNumber(r),
+                  r.height >= (atEdge ? 0.8 : 0.6) * digitHeight, r.height <= 1.6 * digitHeight
+            else { return false }
             let partOfLonger = (input.crowded + input.marks).contains { o in
                 o.mark != m.mark && PixelRect(o.mark).contains(r) && o.value != nil && o.value != number
             }
@@ -495,6 +532,32 @@ public enum PageNumberLayout {
         if let numberLike {
             return .failure(Failure(problem: .probablyPrinted, drawing: result, mark: PixelRect(numberLike.mark)))
         }
+        // A number at the top edge was cut off by the scanner (ink on the first row almost always
+        // is; a 4 px grid can't tell a whole number from one missing its top few pixels, as on
+        // fa26-1 p. 4). Its remains are whited out with `cutOffArea` and the number drawn again
+        // (Steve, 2026-12-17), so they don't count as ink in the way.
+        let remains = cutOff.map { grid.edgeRemains(in: $0) } ?? []
+        if !remains.isEmpty {
+            // Redraw it where it was: in line with the remains, as near the top edge as the
+            // scanner cut it. The song's usual place, lower down, often runs into what sat
+            // beside the original (a bar number, a clef, the system's bracket: sp26 pp. 65, 81).
+            // The page's number is known to have been here, so only the number's own box must be
+            // clear: no wide zone for an unread neighbour.
+            let x0 = remains.map(\.x).min()! + 2, x1 = remains.map(\.maxX).max()! - 2
+            let margin = max(3, 0.12 * digitHeight)
+            var redraw = result
+            redraw.outerX = side == .right ? x1 : x0
+            redraw.baselineY = margin + digitHeight
+            if let t = staffTop, redraw.baselineY > t - 0.5 * unit { return .failure(Failure(problem: .noRoom)) }
+            guard let newBox = redraw.approximateBox else { return .failure(Failure(problem: .blocked, drawing: redraw)) }
+            let pad = 0.2 * digitHeight
+            let clear = PixelRect(x: newBox.x - pad, y: 0, width: newBox.width + 2 * pad, height: newBox.maxY + pad)
+            let removedHere = remains.map { PixelRect(x: $0.x - 2, y: 0, width: $0.width + 4, height: $0.height + 2) } + whiteOuts
+            if grid.hasInk(in: clear, except: removedHere) {
+                return .failure(Failure(problem: .blocked, drawing: redraw))
+            }
+            return .success(redraw)
+        }
         // Clear around the number: wide on its own line (an unread number beside it), less so
         // above and below (bar numbers and words often sit just under the margin).
         let wide = PixelRect(x: box.x - 3 * digitHeight, y: box.y - 0.15 * digitHeight,
@@ -506,6 +569,7 @@ public enum PageNumberLayout {
         let removed = whiteOuts.map { PixelRect(x: $0.x - 0.2 * $0.height - 2, y: $0.y - 0.2 * $0.height - 2,
                                                 width: $0.width + 0.4 * $0.height + 4, height: $0.height * 1.4 + 4) }
             + (cutOff.map { [PixelRect(x: $0.x, y: 0, width: $0.width, height: min($0.height, 3 * Double(grid.cell)))] } ?? [])
+            + remains.map { PixelRect(x: $0.x - 2, y: 0, width: $0.width + 4, height: $0.height + 2) }
         if grid.hasInk(in: wide, except: removed) || grid.hasInk(in: tall, except: removed) {
             return .failure(Failure(problem: .blocked, drawing: result))
         }

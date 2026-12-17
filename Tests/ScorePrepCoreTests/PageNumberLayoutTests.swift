@@ -170,6 +170,39 @@ import Testing
         #expect(r.problem == .blocked && r.printedUnread == nil)
     }
 
+    /// Adds a 4 (left corner) to a page whose top edge has `edge` ink, read as `crowded` marks.
+    static func addFourAtTheEdge(_ edge: PixelRect, crowded: [LayoutMark] = []) -> PageNumberLayoutResult {
+        let refPage = reviewed(1, number: 3, printed: ref, value: 3, change: .none)
+        var page = input(printed: nil, ink: [edge])
+        page.crowded = crowded
+        return PageNumberLayout.plan([refPage, reviewed(2, number: 4, printed: nil, change: .add)],
+                                     inputs: [input(printed: ref, value: 3), page])[1]
+    }
+
+    @Test func numberCutOffAtTheTopEdgeIsRedrawnWhereItWas() throws {
+        // The bottom 12 px of a 4, touching the top edge, near where the 4 would go (x 116).
+        let r = Self.addFourAtTheEdge(PixelRect(x: 112, y: 0, width: 24, height: 12))
+        #expect(r.problem == nil && r.printedUnread == nil)
+        let d = try #require(r.drawing)
+        #expect(d.text == "4" && d.side == .left && d.digitHeight == 30)
+        #expect(abs(d.outerX - 114) < 0.01)              // in line with the remains
+        #expect(abs(d.baselineY - (3.6 + 30)) < 0.01)    // just below the edge, not 60 px lower
+        #expect(d.cutOffArea?.contains(PixelRect(x: 112, y: 0, width: 24, height: 12)) == true)
+    }
+
+    @Test func nearlyWholeNumberAtTheTopEdgeIsThePrintedNumber() {
+        let whole = PixelRect(x: 112, y: 0, width: 20, height: 26)   // 87% of the 30 px digit
+        let r = Self.addFourAtTheEdge(whole, crowded: [Self.mark(whole, value: 4)])
+        #expect(r.problem == nil && r.drawing == nil && r.printedUnread == whole)
+    }
+
+    @Test func readableButCutNumberAtTheTopEdgeIsRedrawn() {
+        // Vision reads numbers missing a third of their height; those are still redrawn.
+        let cut = PixelRect(x: 112, y: 0, width: 20, height: 20)
+        let r = Self.addFourAtTheEdge(cut, crowded: [Self.mark(cut, value: 4)])
+        #expect(r.problem == nil && r.printedUnread == nil && r.drawing?.text == "4")
+    }
+
     @Test func barNumbersAboveTheStaffDontBlock() throws {
         let refPage = Self.reviewed(1, number: 3, printed: Self.ref, value: 3, change: .none)
         let add = Self.reviewed(2, number: 4, printed: nil, change: .add)

@@ -111,7 +111,11 @@ public enum MarginMarks {
         return marks.sorted { ($0.band == .top ? 0 : 1, $0.y, $0.x) < ($1.band == .top ? 0 : 1, $1.y, $1.x) }
     }
 
-    struct Component { var x0, y0, x1, y1, count: Int; var band: MarginMark.Band; var touchesEdge: Bool }
+    struct Component {
+        var x0, y0, x1, y1, count: Int; var band: MarginMark.Band
+        /// Touches the page's left, right or bottom edge; `y0 == 0` when it touches the top.
+        var touchesEdge: Bool
+    }
 
     /// Connected components of ink in the margin bands, and which of them could be pieces of
     /// characters.
@@ -119,8 +123,10 @@ public enum MarginMarks {
         var components: [Component]
         /// Component index per pixel, −1 outside the bands.
         var label: [Int32]
-        /// Indices of components that could be pieces of characters.
+        /// Indices of components that could be pieces of characters, none touching an edge.
         var pieces: [Int]
+        /// The fewest pixels a piece has.
+        var speck: Int
         /// A staff space plus a line, in pixels.
         var unit: Double
     }
@@ -171,7 +177,7 @@ public enum MarginMarks {
                     let cx = i % w, cy = i / w
                     c.count += 1
                     c.x0 = min(c.x0, cx); c.x1 = max(c.x1, cx); c.y0 = min(c.y0, cy); c.y1 = max(c.y1, cy)
-                    if cx == 0 || cy == 0 || cx == w - 1 || cy == h - 1 { c.touchesEdge = true }
+                    if cx == 0 || cx == w - 1 || cy == h - 1 { c.touchesEdge = true }
                     for dy in -1...1 {
                         let ny = cy + dy
                         guard ny >= 0, ny < h else { continue }
@@ -198,13 +204,15 @@ public enum MarginMarks {
         let pieces = components.indices.filter { i in
             let c = components[i]
             let ch = Double(c.y1 - c.y0 + 1), cw = Double(c.x1 - c.x0 + 1)
-            return !c.touchesEdge && c.count >= speck && ch <= maxH && ch >= 0.3 * minH && cw <= 2.5 * maxH
+            return !c.touchesEdge && c.y0 > 0 && c.count >= speck && ch <= maxH && ch >= 0.3 * minH && cw <= 2.5 * maxH
         }
-        return Prepared(components: components, label: label, pieces: pieces, unit: unit)
+        return Prepared(components: components, label: label, pieces: pieces, speck: speck, unit: unit)
     }
 
     /// Possible page numbers in the outer top corners that `find` leaves out because they are
-    /// crowded: next to hand-writing, a rehearsal box or a bar number, or run together with them.
+    /// crowded (next to hand-writing, a rehearsal box or a bar number, or run together with
+    /// them) or touch the top edge (the scanner may have cut them off: B2 redraws those unless
+    /// they still read as the number).
     /// Runs of one to three pieces of similar height, close together on a line (printed digits);
     /// at most `limit`, nearest the corners first. Not for finding numbers (any hand-written
     /// letter can be one), only for checking a number already worked out: B2 leaves a page as it
@@ -216,7 +224,11 @@ public enum MarginMarks {
         let w = ink.width
         let minH = p.minHeight * unit, maxH = p.maxHeight * unit
         func height(_ c: Component) -> Double { Double(c.y1 - c.y0 + 1) }
-        let corner = prepared.pieces.filter { i in
+        let atTop = components.indices.filter { i in
+            let c = components[i]
+            return c.y0 == 0 && !c.touchesEdge && c.count >= prepared.speck && Double(c.x1 - c.x0 + 1) <= 2.5 * maxH
+        }
+        let corner = (prepared.pieces + atTop).filter { i in
             let c = components[i]
             return c.band == .top && height(c) >= minH && height(c) <= maxH
                 && (Double(c.x1) < 0.35 * Double(w) || Double(c.x0) > 0.65 * Double(w))

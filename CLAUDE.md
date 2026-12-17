@@ -48,7 +48,7 @@ add results, and log decisions in its "Decisions log" table.
   (`PageNumberEdit`) and works out each page's change (add / replace / move / remove letter); the app's
   `PageNumbersModel` and `PageNumberReviewView` show it, and approval is a snapshot in `project.json`.
   B2: `PageNumberLayout` (core) plans each change (white-outs, place, font) from `PageGeometry`, an
-  `InkGrid` and the marks' `MarkStyle`, refusing to draw over ink or near an unread number-sized mark (for an add, that mark is taken as the page's number, printed but not read: `printedUnread`, no change and no warning);
+  `InkGrid` and the marks' `MarkStyle`, refusing to draw over ink or near an unread number-sized mark (for an add, that mark is taken as the page's number, printed but not read: `printedUnread`, no change and no warning); so is a crowded mark, `MarginMarks.findCrowded`, that reads as exactly the number); a number cut off at the top edge is redrawn just below the edge, in line with its remains;
   `PageNumberRenderer` (platform) whites out, straightens (`Straightener.corrections`), then draws. The
   export draws only drawings exactly as approved. In the app, `PageNumberMarks` draws the boxes and
   onion skin on the "after" side and `HoldSpace` shows the page as it was. `SCOREPREP_READER_DEBUG=DIR` saves the images given to Vision.

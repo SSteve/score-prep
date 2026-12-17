@@ -20,6 +20,18 @@ import Testing
         #expect(MarginMarks.findCrowded(ink: ink, analysis: analysis).contains(digits))
     }
 
+    @Test func numberAtTheTopEdgeIsOfferedOnlyAsCrowded() {
+        // Two digits touching the top edge: `find` leaves them out (they may be cut off), and
+        // `findCrowded` offers them so B2 can tell a whole number from a cut one.
+        let w = 1000, h = 1400
+        var ink = BitMask(width: w, height: h)
+        for x0 in [800, 816] { for y in 0..<24 { for x in x0..<x0 + 12 { ink[x, y] = true } } }
+        let analysis = PageAnalysis(width: w, height: h, metrics: nil, sweepAngle: 0, staves: [], fits: [])
+        let digits = MarginMark(x: 800, y: 0, width: 28, height: 24, band: .top, componentCount: 2)
+        #expect(MarginMarks.find(ink: ink, analysis: analysis).isEmpty)
+        #expect(MarginMarks.findCrowded(ink: ink, analysis: analysis).contains(digits))
+    }
+
     // MARK: - Sequencer
 
     /// A page whose candidate is in the outer top corner for its number.

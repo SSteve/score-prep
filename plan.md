@@ -400,6 +400,8 @@ Fixed after Steve tried sp26 p. 4 (a move, shown as "Something is in the way"): 
 - [x] B2: draw the numbers and white out the old ones; only after the proposed changes are shown (as above) and approved
 - [ ] Steve tries B2 in the app: the marks on the "after" side, hold Space, approve, export
 - [ ] Read more of the printed numbers B1 misses (most "add" proposals are numbers that are printed but weren't read)
+- [ ] Manual edits on the page (Steve, 2026-12-16; not started): place a page number at a chosen spot, and erase an area, perhaps by clicking the corners of a polygon. Needs design before coding.
+- [ ] A printed page number on the original must not be cut off on the straightened page (Steve, 2026-12-16): examples sp26 pp. 17, 19, 21, 27. Not investigated yet.
 - [x] B3: songs and numbers in the app, easy to edit (the review screen)
 - [x] Gather remaining requirements (style of the added numbers)
 - [ ] Design
@@ -564,6 +566,7 @@ Processing results are **not** saved. Straightening is deterministic and fast (~
 - [x] View menu: Zoom In, Zoom Out and Zoom to Fit Page (⌘+, ⌘−, ⌘0). `ViewCommands` reaches the front window through focused-scene bindings; the shortcuts moved from the toolbar buttons to the menu items
 - [x] View menu: "Show Staff Lines" toggle (⌘L; no clash in the app)
 - [ ] Later: settings per feature; export folder and tablet versions (Feature C)
+- [ ] Later (Steve, 2026-12-16): remember the window's position and size between runs.
 - [ ] Later (Steve, 2026-12-16): a project with scans opened but no other changes quits without asking to save. (Adding scans is itself an undoable change today, which is what marks the document edited.)
 
 ### Distributing to others (later)

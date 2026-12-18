@@ -456,11 +456,20 @@ Initial idea for score-prep:
 
 ### Feature E — Remove scanning artifacts (**Preliminary**)
 
-Clean up scan defects such as dark borders and edge shadows, punch holes, specks, gray or yellowed backgrounds, and bleed-through from the back of the page, without removing wanted annotations.
+Remove copy edges and scanner shadows along the page edges: thin lines and gray or dark bands left by the edge of the sheet that was copied or scanned, without removing wanted annotations.
 
-*Details to come from Steve:* which artifacts matter most, and how cautious the tool must be around pencil markings.
+Requirements (Steve, 2026-12-17):
 
-- [ ] Gather requirements
+- Automate only the easy cases; anything missed is fixed by hand in Feature I. **Avoiding false positives matters most.**
+- Out of scope: specks and punch-hole ghosts (they don't affect legibility), gray or yellowed backgrounds, bleed-through.
+- Automatic, with an on/off switch for each page (like the straightening mode); no approval step.
+- What is removed is shown with the page-number hold keys: ← shows it with the other removals, Space shows the page as it was. The keys must then also work on pages with only a removal.
+
+Rules proposed (to confirm in the design): remove only outside the music area (traced staves plus a margin); only shapes that are long thin lines roughly parallel to an edge, or bands touching an edge; leave a shape whole if anything character- or number-sized touches it (`MarginMarks`); when in doubt, leave it. White out before straightening, as B2 does.
+
+Survey of all 733 pages (2026-12-17): punch holes show only on fa23-2 pp. 1 and 3 (thin faint arcs at the left edge, the hole's upper rim), so they are left to Feature I. Edge lines and shadows are common, e.g. fa25 (short lines along the bottom edge, pp. 1–30 and 82–100; slanted edge lines, pp. 108–178), sp25-1 pp. 1–15 (dark line near the right edge, heavy on p. 15) and p. 42 (black block, bottom right), sp25-2 pp. 1–21 (slanted lines), sp26 p. 26 (dark shadow, bottom left), fa26-1 p. 6 (dark smudge, bottom right) and pp. 33–38 (frame lines of a copied page).
+
+- [x] Gather requirements
 - [ ] Design
 
 ### Feature F — Re-create text-only pages as PDF text (**Preliminary**)
@@ -682,3 +691,4 @@ For now the app runs only on Steve's Mac (signed to run locally, no sandbox). Be
 | 2026-12-17 | Feature B merged into `main` after code review (REVIEW.md) and the fixes from it. |
 | 2026-12-17 | Side by side: the panes are kept a point away from the sidebar, inspector and toolbar. A SwiftUI scroll view touching them extends underneath (the right pane's ran 300 pt under the inspector, clipped by the pane), so with "Show scroll bars: Always" the bars were drawn over the page (Steve). Measured in the app: each pane's scroll view is now exactly the pane, with no insets. |
 | 2026-12-17 | Holding ← shows only what is removed (in red), holding → only what is added (in blue), on the "after" side, held like Space (Steve). |
+| 2026-12-17 | Feature E narrowed to copy edges and scanner shadows, automatic with a per-page switch, shown with the hold keys; false positives matter most and misses go to Feature I. Specks, punch-hole ghosts, backgrounds and bleed-through are out of scope (Steve). |

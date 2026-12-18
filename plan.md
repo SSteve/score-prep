@@ -217,7 +217,7 @@ How it works:
 
 The 7 misses (Fall 2026 part 2 p. 4; Spring 2026 p. 106; spring 25 part 2 pp. 6, 12, 71, 90, 94) are all faint engravings at 0.10–0.18°. At quality 90, pp. 71 and 90 pass; side-by-side renders at 50 and 90 look identical, so the difference is measurement noise from re-encoding faint lines.
 
-### Feature B — Page numbers (**Done**, ready for code review; branch `feature-b-page-numbers`, not merged)
+### Feature B — Page numbers (**Done**, merged into `main` 2026-12-17)
 
 Make sure every page of music in the distributed packet has a page number.
 
@@ -623,7 +623,7 @@ For now the app runs only on Steve's Mac (signed to run locally, no sandbox). Be
 2. **M2 — CLI:** PDF in, PDF out, report, debug overlays; validated on the sample file. **Done 2026-12-14.**
 3. **M3 — App shell:** packet projects, open, process, preview (basic before/after), export. Design in section 5. **Done 2026-12-14.**
 4. **M4 — Feature D (full before/after preview):** side-by-side mode, outcome labels, Go to Page / Go to Scan Page; builds on M3's swipe comparison (section 4, Feature D). **Done 2026-12-14.**
-5. **Feature B (page numbers):** finding numbers and songs (B1), the review screen, drawing approved numbers on export (B2). **Done 2026-12-17**, ready for code review (branch `feature-b-page-numbers`, not merged).
+5. **Feature B (page numbers):** finding numbers and songs (B1), the review screen, drawing approved numbers on export (B2). **Done 2026-12-17**, reviewed and merged into `main`.
 6. **Remaining preliminary features:** C, E, F, G, H, I, in an order chosen once their requirements are written up.
 
 ---
@@ -676,3 +676,4 @@ For now the app runs only on Steve's Mac (signed to run locally, no sandbox). Be
 | 2026-12-17 | B1's reading is good enough: its inferred numbers matched the printed ones on every page checked. A number to add next to an unread number-sized mark is treated as printed, not read (no change, no warning), not as a problem to review. |
 | 2026-12-17 | Code-review fixes for B2: removing a letter never pads its white-out into the kept digits; a "9A" read as one mark uses its digits-only part (or ends the digits where the letter begins); only number-sized ink at the top edge counts as a cut-off number's remains (≤ 1.2 digits tall, ≤ the number plus a digit wide), so notes reaching the edge aren't erased; the page's ink offset is worked out on the page as exported (old number whited out, new number's box as ink), and the new number is kept a pixel inside the page. On fa26-1 the same 6 numbers are drawn; the 5 pages with redrawn cut-off numbers move 2 px less, with the numbers whole. |
 | 2026-12-17 | Holding Space shows the page as it was only on a page with a page-number change; elsewhere Space works as usual (scrolls, presses a focused button), and on a focused AppKit control it works the control. A page whose page numbers couldn't be read (a Vision error) says so in the review and is left as it is, rather than showing "Something is in the way". |
+| 2026-12-17 | Feature B merged into `main` after code review (REVIEW.md) and the fixes from it. |

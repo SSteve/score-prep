@@ -4,7 +4,7 @@ score-prep prepares scanned choir music (PDFs from a document scanner) for distr
 `plan.md` first: it is the living plan. Keep it updated as tasks are completed: tick boxes,
 add results, and log decisions in its "Decisions log" table.
 
-## Current state (2026-12-14)
+## Current state (2026-12-17)
 
 - **M1 (core straightening algorithm) is done** and merged into `main`. Ask the user before
   merging, pushing or opening PRs.
@@ -15,8 +15,7 @@ add results, and log decisions in its "Decisions log" table.
 - **M4 (Feature D, full before/after preview) is done** and merged into `main`: side-by-side
   mode, outcome labels on the "after" side, Go to Page / Go to Scan Page. See plan.md Feature D.
   Onion skin and difference modes are ideas only; build them only if Steve asks.
-- **Feature B (page numbers) is done** and ready for code review on branch `feature-b-page-numbers`
-  (not merged): B1 finds the printed numbers, songs and missing numbers (`score-prep page-numbers
+- **Feature B (page numbers) is done** and merged into `main` (after code review): B1 finds the printed numbers, songs and missing numbers (`score-prep page-numbers
   in.pdf`); the app's review screen (Page Numbers toolbar button) shows proposals per song, edits and
   approval; B2 draws approved numbers on export (the "after" side marks each change; hold Space to see
   the page as it was). Page numbers never change without Steve's approval. See plan.md.

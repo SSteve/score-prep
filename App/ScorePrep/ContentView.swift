@@ -225,7 +225,7 @@ struct ContentView: View {
             .pickerStyle(.segmented)
             .help("Compare by swiping a divider (⌘1) or side by side (⌘2)")
             Toggle("Page Numbers", systemImage: "number.square", isOn: $showPageNumbers)
-                .help("Review the proposed page numbers (⇧⌘N)")
+                .help("Review the proposed page numbers (⌘R)")
             if showPageNumbers {
                 Toggle("Review List", systemImage: "list.bullet.rectangle", isOn: $showReviewList)
                     .help("Show or hide the list of proposed page numbers (⇧⌘R)")

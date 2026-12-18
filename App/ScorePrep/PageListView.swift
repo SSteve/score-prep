@@ -241,7 +241,7 @@ struct StatusBadge: View {
 extension PageState.Status {
     var title: String {
         switch self {
-        case .waiting: return "Waiting to be analysed"
+        case .waiting: return "Waiting to be analyzed"
         case .missingSource: return "Scan not found"
         case .done(let s):
             switch s {

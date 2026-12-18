@@ -2,7 +2,7 @@
 public struct StaffMetrics: Sendable, Equatable, Codable {
     /// Most common staff-line thickness, in pixels.
     public var lineThickness: Int
-    /// Most common distance between the centres of adjacent staff lines, in pixels.
+    /// Most common distance between the centers of adjacent staff lines, in pixels.
     public var staffSpace: Int
 
     public init(lineThickness: Int, staffSpace: Int) {

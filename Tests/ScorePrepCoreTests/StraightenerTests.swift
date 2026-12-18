@@ -170,7 +170,7 @@ import Testing
 
     @Test(arguments: [-1.2, 1.2])
     func numbersNearTheTopEdgeStayOnThePage(_ degrees: Double) throws {
-        // Number-sized marks 4 px below the top edge, in both corners: rotating about the centre
+        // Number-sized marks 4 px below the top edge, in both corners: rotating about the center
         // lifts one corner by ~11 px, which would push its mark off the page.
         let w = StraightenerTests.page.width
         let marks = [(60, 4, 16, 22), (w - 76, 4, 16, 22)]
@@ -180,9 +180,9 @@ import Testing
         #expect((report.inkOffsetY ?? 0) > 0)
         let result = Straightener.apply(corrections, to: image)
         for mark in marks {
-            // Where the mark's centre lands, and all of the mark's ink around it.
+            // Where the mark's center lands, and all of the mark's ink around it.
             let c = Straightener.outputPoint(corrections, x: Double(mark.0) + 8, y: Double(mark.1) + 11)
-            #expect(c.y >= 11 - 1.5, "mark centre lands at y \(c.y)")
+            #expect(c.y >= 11 - 1.5, "mark center lands at y \(c.y)")
             let around = (Int(c.x) - 16, Int(c.y) - 20, 32, 40)
             #expect(Self.ink(result, in: around) >= 16 * 22 * 9 / 10)
         }

@@ -34,7 +34,7 @@ public struct PDFStraightenSettings: Sendable {
     public var options = StraightenOptions()
     /// 1-based page numbers to straighten; nil means all. Other pages are copied unchanged.
     public var pages: Set<Int>?
-    /// JPEG quality (0–1, ImageIO's scale) for re-encoded colour pages. 0.5 is about libjpeg
+    /// JPEG quality (0–1, ImageIO's scale) for re-encoded color pages. 0.5 is about libjpeg
     /// quality 79; scanner JPEGs are about 37–55, so re-encoding adds almost no visible loss
     /// (≈45 dB PSNR) and files grow by about 40%. 0.9 nearly triples the file size.
     public var jpegQuality = 0.5
@@ -49,7 +49,7 @@ public struct PDFStraightenSettings: Sendable {
 public enum PDFPageStatus: String, Sendable, Codable {
     case straightened
     case rotatedOnly = "rotated-only"
-    /// Analysed, but nothing needed (or could safely be) changed, e.g. a text page.
+    /// Analyzed, but nothing needed (or could safely be) changed, e.g. a text page.
     case unchanged
     /// Not straightened: outside the `--pages` selection, or straightening turned off.
     case skipped
@@ -88,7 +88,7 @@ public struct PDFPageResult: Sendable, Codable {
     public var status: PDFPageStatus
     public var reason: String?
     public var image: PageImageInfo?
-    /// The straightening report (absent for pages that weren't analysed).
+    /// The straightening report (absent for pages that weren't analyzed).
     public var report: PageReport?
     /// The page number written on the page (B2), if one was.
     public var numberDrawn: String?

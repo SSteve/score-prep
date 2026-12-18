@@ -39,7 +39,7 @@ score-prep synth -o test.ppm --rotation=-0.8 --splay=0.4 --bow=3
 `straighten` re-encodes each straightened page the way it was stored: JPEG pages as JPEG
 (`--jpeg-quality`, default 50 on Apple's scale, about 79 in libjpeg terms), 1-bit pages as
 1-bit. Pages without staves, pages outside `--pages` and pages that aren't a single scanned
-image are copied unchanged. Page sizes, image resolution, colour profiles and the document's
+image are copied unchanged. Page sizes, image resolution, color profiles and the document's
 Creator/Title/Author are kept.
 
 ## Test data and validation

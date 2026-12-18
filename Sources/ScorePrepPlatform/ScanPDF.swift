@@ -11,7 +11,7 @@ public enum PageImageEncoding: String, Sendable, Codable {
     case raw
 }
 
-/// The colour space of a page image. Only the kinds score-prep can process are represented.
+/// The color space of a page image. Only the kinds score-prep can process are represented.
 public enum PageImageColorSpace: Sendable, Equatable {
     case deviceGray
     case deviceRGB
@@ -26,7 +26,7 @@ public enum PageImageColorSpace: Sendable, Equatable {
         }
     }
 
-    /// The matching Core Graphics colour space. Untagged RGB is treated as sRGB, which is what
+    /// The matching Core Graphics color space. Untagged RGB is treated as sRGB, which is what
     /// Quartz writes for it anyway.
     public func cgColorSpace() -> CGColorSpace? {
         switch self {
@@ -151,7 +151,7 @@ public final class ScanPDF {
         else { return .unsupported(reason: "image has no size") }
         let bpc = PDFValue.int(dict, "BitsPerComponent") ?? 8
         guard let colorSpace = colorSpace(dict) else {
-            return .unsupported(reason: "unsupported image colour space")
+            return .unsupported(reason: "unsupported image color space")
         }
         var format = CGPDFDataFormat.raw
         guard let cfData = CGPDFStreamCopyData(stream, &format) else {

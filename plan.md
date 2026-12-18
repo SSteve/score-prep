@@ -19,7 +19,7 @@ This file is the project's working plan. Tick a box when its task is done, and a
 |---|---|---|
 | UI (page browser, before/after preview, settings) | SwiftUI and AppKit, native | Needs a Swift/AppKit front end anyway (FFI), or a non-native toolkit (Tauri, egui) |
 | Reading and writing PDFs, and inserting pages | PDFKit / Core Graphics, built in | Third-party crates (lopdf) |
-| JPEG decoding and encoding, colour management | ImageIO, built in | Third-party crates |
+| JPEG decoding and encoding, color management | ImageIO, built in | Third-party crates |
 | Fast image maths (warps, morphology, histograms) | Accelerate (vImage, vDSP), Core Image on the GPU | Fast, but by hand or with crates |
 | Distribution | One signed `.app` built in Xcode | Two toolchains, an FFI bridge and more complicated signing |
 
@@ -48,7 +48,7 @@ One Swift package plus an Xcode app project:
 score-prep/
 ├── Package.swift
 ├── Sources/
-│   ├── ScorePrepCore/      # Pure Swift, no Apple frameworks: pixel buffers, binarisation,
+│   ├── ScorePrepCore/      # Pure Swift, no Apple frameworks: pixel buffers, binarization,
 │   │                       # staff detection, curve fitting, warp-field construction, reports
 │   ├── ScorePrepPlatform/  # macOS: PDFKit/ImageIO I/O, Core Image/vImage remap and
 │   │                       # morphology, JPEG re-encoding
@@ -74,7 +74,7 @@ Each step records what it did to each page (angle, warp size, fallback used, war
 
 ## 3. What the sample files show
 
-The sample scans are in `TestData/`. SMC buys licences for all the music it uses, which allows copies for annotation, so these files are kept in the repository as test data. More samples will be added.
+The sample scans are in `TestData/`. SMC buys licenses for all the music it uses, which allows copies for annotation, so these files are kept in the repository as test data. More samples will be added.
 
 **`SMC_Fall_2026_marked_music_part_1.pdf`** (55 pages)
 
@@ -82,11 +82,11 @@ The sample scans are in `TestData/`. SMC buys licences for all the music it uses
 - **Tilt:** every music page is tilted 0.25–0.95°, all in the same direction.
 - **Splay:** on about 8 pages (16, 17, 19, 20, 21, 26, 28, 29), the top and bottom of the page differ in tilt by 0.3–0.5°.
 - **Bending:** the right half of a page is often tilted about 0.2° more than the left, so the lines curve slightly. Rotation alone can't fix this.
-- **No staves:** page 1 is a typed program. The music pages carry pencil or colour annotations (breath marks, vowel changes, "S A T B" labels), which have to survive processing.
+- **No staves:** page 1 is a typed program. The music pages carry pencil or color annotations (breath marks, vowel changes, "S A T B" labels), which have to survive processing.
 
 **`SMC_Spring_2026_Pavane_re-marked.pdf`** (10 pages)
 
-- **Source:** the same scanner, but re-saved through macOS Quartz. Each page is a 1648 × ~2134 px, 200 dpi JPEG with an embedded ICC colour profile, which has to be kept on output. Page size is 593 × 765 pt.
+- **Source:** the same scanner, but re-saved through macOS Quartz. Each page is a 1648 × ~2134 px, 200 dpi JPEG with an embedded ICC color profile, which has to be kept on output. Page size is 593 × 765 pt.
 - **Tilt:** music pages are tilted +0.1° to +0.8°, the opposite direction to the Fall file. The program must not assume a direction.
 - **Bending:** on several pages (1, 3, 6, 7) the left and right halves differ by about 0.4°, more than in the Fall file.
 - **Short staves:** page 1 has an indented first system with short staves.
@@ -95,7 +95,7 @@ The sample scans are in `TestData/`. SMC buys licences for all the music it uses
 **Seven more files added 2026-12-14** (668 pages, 733 in total with the two above). They add three things the first two files didn't have:
 
 - **300 dpi scans:** both `SMC Fall 2023 … part 1/2` files are 2480 × ~3215 px, 300 dpi JPEG.
-- **1-bit black-and-white pages:** 81 of the 178 pages in `SMC Fall 2025 marked music.pdf` are 1-bit bilevel images (Flate, not JPEG), mixed in with colour JPEG pages in the same PDF. **M2 must read and write these**; writing them back as 1-bit keeps the file small.
+- **1-bit black-and-white pages:** 81 of the 178 pages in `SMC Fall 2025 marked music.pdf` are 1-bit bilevel images (Flate, not JPEG), mixed in with color JPEG pages in the same PDF. **M2 must read and write these**; writing them back as 1-bit keeps the file small.
 - **Faint, thin engraving:** some publications (e.g. *For Good*, *Splendor* and *Gloria* in the spring files) have 1-px staff lines at gray ≈ 190–225, close to the paper. These drove most of the detection changes listed under Feature A.
 - **Text-only pages:** 8 pages in total (program pages, repertoire lists, a pronunciation guide, a contents page, Pavane's French notes). Straightening correctly leaves them unchanged; they are candidates for Feature F.
 - Tilt ranges up to 4.0° (Fall 2025 p. 84).
@@ -111,14 +111,14 @@ The sample scans are in `TestData/`. SMC buys licences for all the music it uses
 **Algorithm**
 
 1. **Extract.** Get the page's image XObject directly from the PDF, without re-rendering, so there is no generational loss beyond one final JPEG re-encode. If a page has more than one image or vector content, fall back to rendering it at its native dpi.
-2. **Binarise.** Convert to grayscale and threshold adaptively (Sauvola or Otsu), so faint pencil doesn't turn into noise.
+2. **Binarize.** Convert to grayscale and threshold adaptively (Sauvola or Otsu), so faint pencil doesn't turn into noise.
 3. **Measure the staff.** Build a vertical run-length histogram. The most common black run gives the line thickness, and the most common white run gives the gap between lines.
 4. **Isolate staff lines.** Use a horizontal morphological opening with a kernel several staff gaps long. This removes noteheads, stems, text and most handwriting.
-5. **Trace lines.** Split the page into about 30 vertical strips. In each strip, find the line centres with a projection profile, then link them across strips into lines. Group the lines into 5-line staves using the gap measured in step 3.
+5. **Trace lines.** Split the page into about 30 vertical strips. In each strip, find the line centers with a projection profile, then link them across strips into lines. Group the lines into 5-line staves using the gap measured in step 3.
 6. **Fit.** Fit each line with a low-order curve `y(x)`, quadratic by default. Reject outliers such as beams or slurs that survived step 4.
 7. **Global rotation.** Rotate the page by the median angle across all lines. This keeps stems, barlines and text upright.
 8. **Residual vertical warp.** After rotation, build a smooth field `dy(x, y)` that moves each fitted line to a constant height. Interpolate smoothly between staves and extend to the margins, clamped and tapered so the page edges don't swing about.
-9. **Remap.** Resample with bicubic or bilinear interpolation and a white background, in full colour.
+9. **Remap.** Resample with bicubic or bilinear interpolation and a white background, in full color.
 10. **Check and fall back.** If too few lines are found, the fit residual is high, or the warp exceeds a limit, fall back to rotation only, or leave the page unchanged. Flag the page in the report either way.
 11. **Write.** Replace the page image (JPEG, quality setting), keeping the page size, dpi and document metadata.
 
@@ -134,9 +134,9 @@ The sample scans are in `TestData/`. SMC buys licences for all the music it uses
 
 - **Ink threshold (step 2):** anything at least 55 levels darker than the paper (median gray) counts as ink, capped at 215, as well as anything below Otsu's threshold. Thin, light staff lines at gray ≈ 190 were falling just above Otsu's threshold (≈ 189).
 - **False staves rejected (step 5):** a group of lines whose individual slopes differ by more than 0.25° (hairpins, slurs) is not a staff. A 4-line staff shorter than half the page's typical staff length is dropped. Both kinds were being used to plan the warp.
-- **Sub-pixel line centres (step 5):** line centres are weighted by gray level (the line's pixels plus one row each side) rather than by mask pixels.
-- **Lines land on whole pixel rows (step 8):** within each staff, the warp is adjusted by up to ±0.5 px so each line's centre falls exactly on a pixel row. Without this, a line that landed between rows was spread over two at half strength, and faint 1-px lines visibly faded. Now they come out crisper than in the tilted scan.
-- **Refinement pass:** the page is analysed again after the first correction (on a gray preview), and a second, small correction is computed. Staves the first pass couldn't trace (bowed staves with dense beaming, e.g. Spring 2026 p. 81, where 4 of 12 were missed) are found on the nearly level page. Both corrections are combined and the scan is **resampled once**. The refinement is used if the second pass finds at least half as many staves as the first; a staff it misses keeps its first-pass correction. This roughly doubles processing time (≈ 0.8 s per 200-dpi page).
+- **Sub-pixel line centers (step 5):** line centers are weighted by gray level (the line's pixels plus one row each side) rather than by mask pixels.
+- **Lines land on whole pixel rows (step 8):** within each staff, the warp is adjusted by up to ±0.5 px so each line's center falls exactly on a pixel row. Without this, a line that landed between rows was spread over two at half strength, and faint 1-px lines visibly faded. Now they come out crisper than in the tilted scan.
+- **Refinement pass:** the page is analyzed again after the first correction (on a gray preview), and a second, small correction is computed. Staves the first pass couldn't trace (bowed staves with dense beaming, e.g. Spring 2026 p. 81, where 4 of 12 were missed) are found on the nearly level page. Both corrections are combined and the scan is **resampled once**. The refinement is used if the second pass finds at least half as many staves as the first; a staff it misses keeps its first-pass correction. This roughly doubles processing time (≈ 0.8 s per 200-dpi page).
 
 **Tasks**
 
@@ -158,7 +158,7 @@ The sample scans are in `TestData/`. SMC buys licences for all the music it uses
 - [x] Validation on both sample files (see results below)
 - [x] Validation script `Scripts/validate_scans.py`: straightens every PDF with `score-prep straighten`, re-measures the written PDFs with `score-prep analyze`, and writes `Validation/results.csv` and `Validation/summary.md` (no poppler since M2)
 - [x] Validation on all 9 sample files, 733 pages (see results below)
-- [x] Regression tests on real scans in `swift test` (macOS, `ScorePrepPlatformTests`): Pavane pp. 1 and 10, skipped when the LFS files aren't downloaded. Plus a synthetic 4-page PDF (colour JPEG, blank, 1-bit, vector-only)
+- [x] Regression tests on real scans in `swift test` (macOS, `ScorePrepPlatformTests`): Pavane pp. 1 and 10, skipped when the LFS files aren't downloaded. Plus a synthetic 4-page PDF (color JPEG, blank, 1-bit, vector-only)
 - [x] Performance: 65 pages in about 21 s on 2 cores, including image file I/O. M2 processes pages in parallel: 178 pages in 11.5 s on 8 cores
 
 **M1 results on the sample scans**
@@ -196,8 +196,8 @@ The 6 remaining pages (Spring 2026 p. 100; spring 25 part 2 pp. 6, 12, 18, 77, 9
 How it works:
 
 - **Reading:** each page's content stream is scanned with `CGPDFScanner`. A page that draws exactly one image (and nothing else) is processed; the image's data is taken from the PDF as is (JPEG bytes unchanged; Flate decoded). Anything else (text, vector art, several images, masks, JPEG 2000, CMYK) is reported as *unsupported* and copied unchanged. All 733 sample pages are single images.
-- **Decoding** happens in the image's own colour space, so no colour conversion takes place.
-- **Writing** uses a Quartz PDF context. Quartz embeds JPEG data unchanged, so untouched pages keep their original bytes and straightened pages are compressed once. Page boxes and the image's placement (so its dpi) are kept; colour profiles are kept (untagged RGB is written as sRGB); 1-bit pages are written as 1-bit Flate; Creator, Title, Author, Subject and Keywords are copied. The output is written to a temporary file and moved into place; the output may not be the input.
+- **Decoding** happens in the image's own color space, so no color conversion takes place.
+- **Writing** uses a Quartz PDF context. Quartz embeds JPEG data unchanged, so untouched pages keep their original bytes and straightened pages are compressed once. Page boxes and the image's placement (so its dpi) are kept; color profiles are kept (untagged RGB is written as sRGB); 1-bit pages are written as 1-bit Flate; Creator, Title, Author, Subject and Keywords are copied. The output is written to a temporary file and moved into place; the output may not be the input.
 - **Not carried over** (warned about if present; none of the samples have them): bookmarks, forms, page labels, XMP metadata. Producer and dates are set by Quartz. /Rotate is baked into the page.
 
 **JPEG quality.** The scanner's JPEGs are low quality (≈ libjpeg 37–55). ImageIO's scale differs from libjpeg's: 0.9 ≈ libjpeg 95 and nearly tripled the file size (Pavane 2.7 → 7.6 MB). The default is **50** (≈ libjpeg 79): re-encoding then changes the image by ≈ 45 dB PSNR, which is invisible, and JPEG pages grow by about 50%. 1-bit pages stay the same size.
@@ -259,17 +259,17 @@ Looked at each example page, plus an OCR survey of the top and bottom edges of a
 
 What the scans show:
 
-- **Where numbers are printed.** Most publishers put them at the top outer corner, as we want. Exceptions: the Carus *Te Deum* (sp25-1 pp. 16–28) prints them at the **bottom** outer corner; some publishers also repeat the page number in a footer with the catalogue number (fa25 pp. 55–56: "1304-5", "1304-6").
+- **Where numbers are printed.** Most publishers put them at the top outer corner, as we want. Exceptions: the Carus *Te Deum* (sp25-1 pp. 16–28) prints them at the **bottom** outer corner; some publishers also repeat the page number in a footer with the catalog number (fa25 pp. 55–56: "1304-5", "1304-6").
 - **Bar numbers look like page numbers.** On almost every page the first system starts with a bar number above the staff at the left (fa23-1 p. 7: "19"; fa25 p. 3: "22"). On even pages that is the same corner as the page number. What tells them apart: the page number is nearer the page edge and above everything else, and page numbers go up by one per page while bar numbers jump by the number of bars on a page.
 - **Missing and cut-off numbers.** fa25 p. 106 ("13" cut off at the right edge), fa26-2 p. 23 (p. 4, no number) and p. 29 (only the "0" of "10" left). sp25-1 p. 17 (the *Te Deum*'s p. 4) has none, and p. 25's bottom "12" is half cut off.
-- **Inserted repeat pages** are photocopies of an earlier page with a hand-written letter after the printed number, and also after the rehearsal numbers in boxes (fa25 p. 116: "9A" and box "56A"). Some are hand-numbered only (fa25 p. 153: "25A"). Because they are copies, the program could recognise them by comparing them with the song's earlier pages.
+- **Inserted repeat pages** are photocopies of an earlier page with a hand-written letter after the printed number, and also after the rehearsal numbers in boxes (fa25 p. 116: "9A" and box "56A"). Some are hand-numbered only (fa25 p. 153: "25A"). Because they are copies, the program could recognize them by comparing them with the song's earlier pages.
 - **Title pages** sometimes carry a number (fa26-2 p. 22: "3"; p. 60: "2"), so a song's first numbered page is often 2 or 3, not 1.
 - **A song can start part-way through a publication:** fa26-2 p. 38 has no title page and starts at printed p. 5.
 - **Clues to song boundaries:** title pages; a barcode, publisher's address or copyright block on a song's first or last page (fa26-2 p. 37); running footers with the song's title ("HANUKAH FANTASY – SATB", "IT'S BEGINNING TO LOOK LIKE CHRISTMAS – SAB"); the page number sequence restarting. Multi-movement works have movement headings in the middle of a song (fa23-1 p. 30: "IV. Veni, Sancte Spiritus").
 
 What this means for reading the existing numbers:
 
-- **Vision alone is not enough.** On whole pages it found a number confirmed by a neighbouring page on only 268 of 733 pages. On cropped corners it still skipped clearly printed lone digits (fa26-2 p. 24: a clean "5" in an empty corner, nothing returned even when cropped tightly and enlarged). Vision tends to ignore single characters.
+- **Vision alone is not enough.** On whole pages it found a number confirmed by a neighboring page on only 268 of 733 pages. On cropped corners it still skipped clearly printed lone digits (fa26-2 p. 24: a clean "5" in an empty corner, nothing returned even when cropped tightly and enlarged). Vision tends to ignore single characters.
 - **Likely approach (to design):** find small isolated marks in the margins ourselves, read them (Vision where it works, otherwise matching against digits already read in the same song, which share a font), then fit each song's sequence (+1 per page) so the gaps fill themselves in. A bar number or a misread then shows up as breaking the sequence. Everything stays editable in the app.
 
 **Answers from Steve (2026-12-16):**
@@ -317,7 +317,7 @@ On all 733 pages (about 17 s), 54 songs (updated 2026-12-16 after the sp25-2 p. 
 
 Left as unknown: fa23-2 pp. 18–21 (a song numbered by hand with circled ①–④, which aren't read; claiming them for the next song, which starts at printed 8, would have been wrong).
 
-**sp25-2 p. 1 (2026-12-16):** the printed "4" in the top-left corner was found by `MarginMarks` but read as nothing by Vision. It is small (16 px) with a heavy upright and a faint thin diagonal, so Vision saw "+" or nothing; the paper was already white, so contrast wasn't the cause. A corner mark that doesn't read in the batch or alone now gets a third try with the ink thickened by half a pixel (each pixel halfway to the darkest of its 3 × 3 neighbours), only as a last try, so other digits aren't thickened. Then pp. 1–6, previously unknown, become 4–9 (p. 7 is printed 10). Across all 733 pages only pages that were inferred, guessed or unknown changed, all to a printed number that agrees with them, among them sp25-2 p. 81, which now starts Over the Rainbow at its printed 3 (it was guessed to continue For Good, whose last page, p. 80, has the barcode). Regression test `spring2025part2`.
+**sp25-2 p. 1 (2026-12-16):** the printed "4" in the top-left corner was found by `MarginMarks` but read as nothing by Vision. It is small (16 px) with a heavy upright and a faint thin diagonal, so Vision saw "+" or nothing; the paper was already white, so contrast wasn't the cause. A corner mark that doesn't read in the batch or alone now gets a third try with the ink thickened by half a pixel (each pixel halfway to the darkest of its 3 × 3 neighbors), only as a last try, so other digits aren't thickened. Then pp. 1–6, previously unknown, become 4–9 (p. 7 is printed 10). Across all 733 pages only pages that were inferred, guessed or unknown changed, all to a printed number that agrees with them, among them sp25-2 p. 81, which now starts Over the Rainbow at its printed 3 (it was guessed to continue For Good, whose last page, p. 80, has the barcode). Regression test `spring2025part2`.
 
 How it works, and what was learned building it:
 
@@ -339,7 +339,7 @@ Toolbar button **Page Numbers** (`number.square`) shows the review beside the pa
 - Selecting a row selects the page, so the comparison and the inspector follow. The inspector's **Page Number** section edits it: type a number (the song's following pages are numbered on from it), Starts a song, Leave Unnumbered, Use Automatic. The same actions are on the list's context menu (several pages at once). Every edit is undoable.
 - **Approve Changes…** saves a snapshot of the proposal in the project (`approvedPageNumbers`). The label shows Not approved / Approved (date) / Changed since approval: any later edit or re-reading that changes the proposal needs approving again. B2 will change only pages whose proposal matches the approval.
 - Edits are saved per page (`PacketPageEntry.numbering`, a `PageNumberEdit`) and applied on top of the sequencer's plan by `PageNumberReview` (core, tested), so re-reading pages doesn't lose them. Numbers are read during the same background analysis as straightening, on the original page.
-- Change rules (`PageNumberReview.change`): no number → none; nothing printed at the top (missing, cut off, or bottom only) → add; printed value differs → replace; right value not in the outer top corner (inner corner or centre) → move; right value and place but a letter after it → remove letter.
+- Change rules (`PageNumberReview.change`): no number → none; nothing printed at the top (missing, cut off, or bottom only) → add; printed value differs → replace; right value not in the outer top corner (inner corner or center) → move; right value and place but a letter after it → remove letter.
 
 **Stepping through a packet (Steve's request, 2026-12-16):** while reviewing (View > Review Page Numbers, ⇧⌘N, or the toolbar button), a light, frosted panel sits in the middle of the corrected page with the song ("Song 3" until titles are added), the page number, how it was decided, and the change if any; it stays while a page loads, so stepping with the arrow keys doesn't flicker. The review list can be hidden (View > Show Review List, ⇧⌘R, or the Review List toolbar button) to step through pages with the sidebar and the panel alone. Song titles: Steve will add them later.
 
@@ -366,7 +366,7 @@ Found while making the mockups, for drawing in B2:
 
 - `PageNumberLayout` (core) plans each changed page: what to white out (the old digits, a hand-written letter, fragments of a number cut off at the top edge) and where the new number goes. A replaced number in the outer corner without a letter takes the old one's place. Otherwise the number is placed like the song's own printed numbers, measured from the page's own staves: the median digit height, inset from the staves' end and rise above the first staff, mirrored for the other side. Font and weight come from comparing the song's printed numbers with Times and Helvetica, regular and bold, as thresholded shapes. The ink level matches the printed numbers.
 - Safety rules: nothing is drawn where the scan has ink nearby (specks ignored), and nothing is drawn near an unread mark the size of a number (bar numbers just above the staff excepted). Such a page shows a problem in the review ("Number probably printed but not read", "Something is in the way", "Old number not found", "No room above the music") and is left as it is.
-- `PageNumberRenderer` (platform) whites out with the paper colour around the area, straightens, then draws the number upright at its mapped place. Export draws only the changes that are exactly as approved; it warns before exporting with changes unapproved or pages still being read.
+- `PageNumberRenderer` (platform) whites out with the paper color around the area, straightens, then draws the number upright at its mapped place. Export draws only the changes that are exactly as approved; it warns before exporting with changes unapproved or pages still being read.
 - The app's "after" side shows the change as decided above (boxes, onion skin, hold Space). While reviewing page numbers it shows the proposed change; otherwise the approved one, which is what the export draws.
 - CLI for testing: `score-prep straighten in.pdf -o out.pdf --page-numbers` applies the automatic plan without review; `--page-number-review DIR` writes before/after images of each page's top band.
 
@@ -390,7 +390,7 @@ Fixed after Steve tried sp26 p. 4 (a move, shown as "Something is in the way"): 
 
 - [x] First requirements (above)
 - [x] Examples from Steve (more welcome)
-- [x] Analyse the examples
+- [x] Analyze the examples
 - [x] Gather requirements for finding numbers and songs (answers above)
 - [x] B1: find existing numbers, songs and missing numbers; CLI report (`score-prep page-numbers`), on branch `feature-b-page-numbers`, not merged
 - [x] Steve reviews the B1 results (below), especially the pages left as unknown or guessed (B1 judged good enough, 2026-12-17)
@@ -403,7 +403,7 @@ Fixed after Steve tried sp26 p. 4 (a move, shown as "Something is in the way"): 
 - [x] Redraw page numbers cut off at the top edge (Steve, 2026-12-17; done 2026-12-17). A number to add whose remains touch the top edge is drawn again in line with them, just below the edge (the song's usual place, lower, ran into bar numbers and brackets), with the remains whited out; only the new number's own box must be clear. A 4 px ink grid can't tell a whole number at the edge from a cut one, so `findCrowded` also offers marks touching the top edge, and one counts as the printed number only if Vision reads it as exactly the number and it is at least 80% of a digit's height (Vision reads cut numbers with 65–79% showing, fa26-1 pp. 10, 51; whole ones measured 84–111%).
 - [x] Steve tries B2 in the app: the marks on the "after" side, hold Space, approve, export (2026-12-17: "looking great")
 - [x] Read more of the printed numbers B1 misses: decided not to (2026-12-17). In a sample of 20 of the 77 inferred pages, 19 had a number printed: 10 clear but unread by Vision, 7 cut off by the scanner (redrawing them is right), 2 tangled with handwriting. Every inferred number matched the printed one, so better reading wouldn't change any number, only the review's noise. Instead, an "add" next to an unread number-sized mark is now "printed, not read" (`PageNumberLayoutResult.printedUnread`): no change and no warning, instead of the "probably printed" problem. On all nine scans, the 28 "probably printed" proposals became that; drawn (43) and blocked (51) are unchanged. A replace, move or letter removal next to such a mark is still a problem. Then the 51 "blocked" pages were sorted (2026-12-17): 22 had the number printed and readable but crowded (next to hand-writing, a rehearsal box or a bar number), so `MarginMarks` didn't offer it; 17 had it at the top edge, often cut off; 5 have hand-writing where the number goes; 7 other. For the 22: `MarginMarks.findCrowded` offers runs of 1–3 similar-height pieces in the outer top corners, read in a separate Vision request (`PDFPageNumberScan.crowded`), and the layout takes one as the printed number only if it reads as exactly the number to add, near where it goes, isn't a bar number and isn't part of a longer number (the "18" of bar 184 on sp25-1 p. 31 matched before that rule). B1's own results are unchanged. 17 of the 22 are now "printed, not read"; drawn pages are exactly as before.
-- [x] A printed page number on the original must not be cut off on the straightened page (Steve, 2026-12-16; done 2026-12-17): examples sp26 pp. 17, 19, 21, 27. Cause: the rotation about the page centre lifts one top corner (by 10–17 px at ~1° on these pages), and their numbers sit within ~17 px of the top edge. Fix: after straightening, the result is moved by whole pixels (`Correction.offsetX/Y`, chosen by `Straightener.inkOffset`) so the least ink near the edges is pushed off the page; whole pixels keep staff lines on whole rows. Shapes that don't count: specks (< 30 px of ink), long thin lines (> 1/10 of the page long, < 1/50 thick), and slivers along an edge within 1% of it (the paper's edge, often tilted or dashed); a move must save at least 8 cells of 2 × 2 px. Without those rules the paper's edge moved a third of all pages by up to 44 px for nothing. On all 733 pages, 44 pages move (most by 2–15 px, mostly sp26 pages with numbers near the top); the 4 examples move 4–11 px down and keep their whole numbers. The validation results are unchanged (same 7 faint pages miss the target; the moved pages differ by JPEG noise only, at most 0.04°). B2's drawing follows the move, since it maps points through the corrections.
+- [x] A printed page number on the original must not be cut off on the straightened page (Steve, 2026-12-16; done 2026-12-17): examples sp26 pp. 17, 19, 21, 27. Cause: the rotation about the page center lifts one top corner (by 10–17 px at ~1° on these pages), and their numbers sit within ~17 px of the top edge. Fix: after straightening, the result is moved by whole pixels (`Correction.offsetX/Y`, chosen by `Straightener.inkOffset`) so the least ink near the edges is pushed off the page; whole pixels keep staff lines on whole rows. Shapes that don't count: specks (< 30 px of ink), long thin lines (> 1/10 of the page long, < 1/50 thick), and slivers along an edge within 1% of it (the paper's edge, often tilted or dashed); a move must save at least 8 cells of 2 × 2 px. Without those rules the paper's edge moved a third of all pages by up to 44 px for nothing. On all 733 pages, 44 pages move (most by 2–15 px, mostly sp26 pages with numbers near the top); the 4 examples move 4–11 px down and keep their whole numbers. The validation results are unchanged (same 7 faint pages miss the target; the moved pages differ by JPEG noise only, at most 0.04°). B2's drawing follows the move, since it maps points through the corrections.
 - [x] B3: songs and numbers in the app, easy to edit (the review screen)
 - [x] Gather remaining requirements (style of the added numbers)
 - [x] Design
@@ -431,7 +431,7 @@ Make two versions from the same processed pages:
 
 M3 already has a first version: swipe comparison with linked zoom and pan, a staff-line overlay, and a page sidebar with status badges.
 
-In the app, compare a page before and after processing, modelled on the image diff added to GitUp in [PR #748](https://github.com/git-up/GitUp/pull/748). That PR adds a **swipe** comparison: the two images are overlaid and a draggable divider shows the original on one side and the result on the other. Images load in the background, with a spinner, so the UI never stalls.
+In the app, compare a page before and after processing, modeled on the image diff added to GitUp in [PR #748](https://github.com/git-up/GitUp/pull/748). That PR adds a **swipe** comparison: the two images are overlaid and a draggable divider shows the original on one side and the result on the other. Images load in the background, with a spinner, so the UI never stalls.
 
 Initial idea for score-prep:
 
@@ -453,7 +453,7 @@ Initial idea for score-prep:
 
 ### Feature E — Remove scanning artifacts (**Preliminary**)
 
-Clean up scan defects such as dark borders and edge shadows, punch holes, specks, grey or yellowed backgrounds, and bleed-through from the back of the page, without removing wanted annotations.
+Clean up scan defects such as dark borders and edge shadows, punch holes, specks, gray or yellowed backgrounds, and bleed-through from the back of the page, without removing wanted annotations.
 
 *Details to come from Steve:* which artifacts matter most, and how cautious the tool must be around pencil markings.
 
@@ -499,7 +499,7 @@ Where a stanza (verse) of the lyrics has been crossed off by hand on the scan, b
 **What the samples show** (pp. 2 and 8 of Fall 2025, pp. 24 and 27 of Fall 2026 part 2 looked at):
 
 - Every vocal staff has two lyric lines, and the crossed-off one is always the second (lower) line: the English singing translation under the Latin in Fall 2025, the Hebrew transliteration under the English in Fall 2026. So in these pieces a "stanza" is a whole lyric line per system, repeated in every voice part.
-- The cross-out is one hand-drawn, roughly horizontal stroke through the middle of the words, often in pieces (broken between syllables) and sometimes running past the end of the text. It's dark in Fall 2025 and faint grey pencil in Fall 2026.
+- The cross-out is one hand-drawn, roughly horizontal stroke through the middle of the words, often in pieces (broken between syllables) and sometimes running past the end of the text. It's dark in Fall 2025 and faint gray pencil in Fall 2026.
 - The marking isn't always complete: on Fall 2026 p. 27 the same Hebrew line is crossed in the bass but not in the second staff. A purely "find the strokes" approach would leave those uncrossed copies in place.
 - Other pencil marks sit right next to the crossed line and must stay: handwritten pronunciation (the struck-through "Ç" in "Chanukah" on the line above, "eh", "eet", "NB", "M"), dynamics, phrase arcs, and handwritten English above the staves in Fall 2025.
 - Removing the line leaves an empty band under each staff; the remaining layout is otherwise unchanged.
@@ -560,10 +560,10 @@ Processing results are **not** saved. Straightening is deterministic and fast (~
 - **Sidebar:** packet pages in order, grouped by source file, with thumbnails, packet page numbers and a status badge (waiting, straightened, rotated only, unchanged, unsupported, failed). Multiple selection; remove pages from the packet; reorder source files.
 - **Detail:** the selected page as a swipe comparison (Feature D, first version): original on the left of a draggable divider, straightened on the right, with zoom and pan shared by both sides. A toggle draws the detected staff lines.
 - **Inspector:** source file and page, image details (size, dpi, JPEG/1-bit), the straightening report (tilt, warp, staves, measured angle and bend after), and the per-page straightening mode.
-- **Processing** starts automatically when scans are added or a project opens; progress shows in the toolbar and can be cancelled. Changing a page's mode re-processes just that page.
+- **Processing** starts automatically when scans are added or a project opens; progress shows in the toolbar and can be canceled. Changing a page's mode re-processes just that page.
 - **Export PDF…** writes the whole packet as one PDF using the M2 pipeline (later: folder and tablet versions, Feature C).
 
-**Code layout:** `App/ScorePrep.xcodeproj` with the app in `App/ScorePrep/`, using the package's `ScorePrepCore` and `ScorePrepPlatform` libraries. The PDF writer is generalised so a packet can draw pages from several source PDFs.
+**Code layout:** `App/ScorePrep.xcodeproj` with the app in `App/ScorePrep/`, using the package's `ScorePrepCore` and `ScorePrepPlatform` libraries. The PDF writer is generalized so a packet can draw pages from several source PDFs.
 
 ### Tasks
 
@@ -584,7 +584,7 @@ Processing results are **not** saved. Straightening is deterministic and fast (~
 - [ ] Later: settings per feature; export folder and tablet versions (Feature C)
 - [x] Remember the window's position and size between runs (Steve, 2026-12-16; done 2026-12-17): `WindowPlacement` saves the frame and whether the window is in full screen (`ProjectWindowPlacement` in user defaults) and restores them with `setFrame`. Only one window holds the place at a time; the untitled window that a project replaces hands it over. At first this used AppKit's frame autosave, but it ignored a saved frame of a zoomed window, or of one on the Sidecar display above the main one, opening the window at its default place on the main display (Steve, fixed 2026-12-17). `setFrame` works on every display and keeps a zoomed window zoomed. Checked with real windows on the three displays (left, left zoomed, Sidecar, full screen, closed while in full screen); leaving full screen can't be driven from the shell, so Steve checks that.
 - [x] A project with scans opened but no other changes quit without asking to save (Steve, 2026-12-16; fixed 2026-12-17). Adding scans runs in the Open panel's or a drop's callback, outside any event; registering undo there opened an automatic undo group that stays open until the next event, and AppKit doesn't count the change until it closes. `ProjectDocument.change` now closes a group of its own when called outside an event. Tested by adding a scan with no further events: the document is edited at once, and Quit shows the Save panel. **Changed the same day (Steve):** opening scans in a new project is only looking, so Quit shouldn't ask to save; only an edit (reordering, page numbers, removing pages, …) should. In a project never saved and with nothing to undo, adding scans now registers no undo action (`ProjectDocument.changeUnlessOnlyLooking`), so it can't be undone either; the next edit is undoable and saving then includes the scans. In a saved project, or after an edit, adding scans is an ordinary undoable change.
-- [x] File ▸ Open Recent in two sections, modelled on BBEdit's (Steve, 2026-12-16; built 2026-12-17): "Projects" (the system's recent documents) and "Scans" (`RecentScans`: bookmarks in user defaults, up to 20, recorded when scans are added), each under a header with its file-type icon, sorted by name; a repeated name is followed by " — 📁 ~/its/folder"; missing files are left out; then Clear Menu (clears both). Choosing a scan adds it to the project in the front window, or to a new project if none is open. `OpenRecentMenu` replaces the submenu of AppKit's Open Recent item, and puts it back whenever a menu opens in case SwiftUI rebuilt the menu bar. Tested from inside the app (screen locked): the menu's items, both scan cases and opening a project; how it looks still to check. **Fixed 2026-12-17:** the whole Open Recent item was missing from the File menu (Steve). SwiftUI rebuilds the File menu when it opens and keeps AppKit's Open Recent item only while the item still has AppKit's own submenu; replacing the submenu made SwiftUI drop the item. `OpenRecentMenu` now leaves the submenu in place and becomes its delegate, which fills it. Checked with lldb, simulating the File menu's rebuild with and without recent projects: the item stays, and its submenu lists Projects, Scans and Clear Menu. (A first guess, that an empty submenu was hidden, was wrong.)
+- [x] File ▸ Open Recent in two sections, modeled on BBEdit's (Steve, 2026-12-16; built 2026-12-17): "Projects" (the system's recent documents) and "Scans" (`RecentScans`: bookmarks in user defaults, up to 20, recorded when scans are added), each under a header with its file-type icon, sorted by name; a repeated name is followed by " — 📁 ~/its/folder"; missing files are left out; then Clear Menu (clears both). Choosing a scan adds it to the project in the front window, or to a new project if none is open. `OpenRecentMenu` replaces the submenu of AppKit's Open Recent item, and puts it back whenever a menu opens in case SwiftUI rebuilt the menu bar. Tested from inside the app (screen locked): the menu's items, both scan cases and opening a project; how it looks still to check. **Fixed 2026-12-17:** the whole Open Recent item was missing from the File menu (Steve). SwiftUI rebuilds the File menu when it opens and keeps AppKit's Open Recent item only while the item still has AppKit's own submenu; replacing the submenu made SwiftUI drop the item. `OpenRecentMenu` now leaves the submenu in place and becomes its delegate, which fills it. Checked with lldb, simulating the File menu's rebuild with and without recent projects: the item stays, and its submenu lists Projects, Scans and Clear Menu. (A first guess, that an empty submenu was hidden, was wrong.)
 
 ### Lessons: reordering the sidebar (2026-12-17)
 
@@ -601,7 +601,7 @@ Each of these was tried and failed before the current design (don't go back with
 For now the app runs only on Steve's Mac (signed to run locally, no sandbox). Before other volunteers can install it:
 
 1. **Apple Developer Program** membership ($99/year) for a Developer ID certificate.
-2. **Sign with Developer ID and notarise** (`xcodebuild archive`, then `notarytool submit --wait` and `stapler staple`), and distribute as a `.dmg` or `.zip`. Without notarisation, Gatekeeper blocks the app.
+2. **Sign with Developer ID and notarize** (`xcodebuild archive`, then `notarytool submit --wait` and `stapler staple`), and distribute as a `.dmg` or `.zip`. Without notarization, Gatekeeper blocks the app.
 3. **Minimum macOS:** the app uses macOS 27 APIs (the new `Document` protocol). If volunteers have older Macs, the document layer would need to move to `ReferenceFileDocument` (macOS 14+) and newer SwiftUI features would need fallbacks. Decide once we know which macOS versions they run.
 4. **Mac App Store** (optional; Developer ID is simpler): needs the App Sandbox, so scans must be referenced with security-scoped bookmarks, plus App Review.
 5. Add an app icon, version numbering and a short user guide.
@@ -656,7 +656,7 @@ For now the app runs only on Steve's Mac (signed to run locally, no sandbox). Be
 | 2026-12-14 | M4 (Feature D) done and merged into `main`: side-by-side mode, outcome labels, Go to Page / Go to Scan Page. Onion skin and difference modes stay as ideas until Steve asks for them. |
 | 2026-12-14 | App icon: a white gridded card with a staff, lavender crop brackets and line-end dots (`#A16FF6`), and a green spirit-level vial on the middle line, on a violet gradient (`#5F3C9A → #2F1A42`). Chosen from six rounds of mock-ups. Built as a Liquid Glass icon in Icon Composer (`App/ScorePrep/AppIcon.icon`); the layers and their settings are in `App/IconSource/`. Only the vial is fully glass, with refraction on macOS 27. |
 | 2026-12-15 | Feature B requirements started: page numbers are per song; every music page except a song's title page gets one; preferred position is the top outer corner (upper right on odd pages, upper left on even). Examples to come from Steve. |
-| 2026-12-16 | Feature B examples analysed. Apple Vision misses lone digits, so existing page numbers will be found by our own margin-mark detection plus fitting each song's +1 sequence, with Vision as one reader among others. Questions for Steve listed under Feature B. |
+| 2026-12-16 | Feature B examples analyzed. Apple Vision misses lone digits, so existing page numbers will be found by our own margin-mark detection plus fitting each song's +1 sequence, with Vision as one reader among others. Questions for Steve listed under Feature B. |
 | 2026-12-16 | Feature B answers recorded (see Feature B). B1, finding existing numbers and songs without changing pages, is built first on branch `feature-b-page-numbers`; drawing and whiting out wait for the style questions. Vision reads lone digits when each is pasted after a typeset "p.". |
 | 2026-12-16 | B1 built (branch `feature-b-page-numbers`): `score-prep page-numbers` finds printed numbers (own margin-mark detection, Vision with a "Page" prefix), fits each song's sequence, and reports found / inferred / renumbered / guessed / title / unknown per page. All of Steve's examples pass and are regression tests. Unsure pages are left as unknown or marked guessed rather than numbered confidently. |
 | 2026-12-16 | Page-number changes are always shown to Steve as proposals and applied only after he approves them; nothing is drawn or whited out without that review. fa25 p. 151 is a new song (no title page) numbered from the publisher's 24. |

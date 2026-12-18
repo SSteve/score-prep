@@ -4,7 +4,7 @@ The app icon is a Liquid Glass icon made in Icon Composer and saved as
 `App/ScorePrep/AppIcon.icon`. This folder holds what it's built from. None of it ships in the app.
 
 - `make_layers.py` generates the layers (run `python3 App/IconSource/make_layers.py`).
-  Colours and geometry are at the top of the script.
+  Colors and geometry are at the top of the script.
 - `Layers/` holds one folder per Icon Composer group, with layers numbered back to front.
   The SVGs have no background, shadows, highlights or transparency, because Icon Composer adds those.
 - `preview.svg` is a flat preview of the whole icon without glass effects. It's for reference only; don't import it.

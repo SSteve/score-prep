@@ -63,7 +63,7 @@ native macOS 27 app in `App/`. Do not edit files — report findings only.
    shown in the app.
 6. **macOS platform correctness** — the app is **not sandboxed** and uses the
    hardened runtime; scans are referenced by bookmark, so check bookmark
-   resolution, stale bookmarks and missing files. Colour spaces and JPEG
+   resolution, stale bookmarks and missing files. Color spaces and JPEG
    data preserved as described in "Lessons from M2". Correct
    `Scene`/`Commands` wiring, document autosave/undo, accessibility labels.
    The app is English only; don't flag missing localization.

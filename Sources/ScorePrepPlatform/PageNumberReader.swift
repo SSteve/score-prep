@@ -22,7 +22,7 @@ public struct MarkReading: Sendable, Codable, Equatable {
 
 /// Reads margin marks with Vision.
 ///
-/// Vision's text recogniser ignores a lone digit, even a clean one in an empty crop. It reads it
+/// Vision's text recognizer ignores a lone digit, even a clean one in an empty crop. It reads it
 /// when the digit follows a word, so each mark is pasted after a typeset "p.". All of a page's
 /// marks go into one image, one per row, so a page costs one Vision request.
 public enum PageNumberReader {
@@ -180,7 +180,7 @@ public enum PageNumberReader {
             }
         }
         if thicken {
-            // Half a pixel more ink: each pixel moves halfway to the darkest of its 3 × 3 neighbours.
+            // Half a pixel more ink: each pixel moves halfway to the darkest of its 3 × 3 neighbors.
             let src = bytes
             for y in 0..<h {
                 for x in 0..<w {

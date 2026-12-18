@@ -8,7 +8,7 @@ public struct PageAnalysis: Sendable {
     /// Dominant line angle from the projection sweep (radians).
     public var sweepAngle: Double
     public var staves: [TracedStaff]
-    /// One fit per staff, in source-image coordinates, expanded about the page's centre x.
+    /// One fit per staff, in source-image coordinates, expanded about the page's center x.
     /// Staves whose fit failed are omitted; `staves[i]` and `fits[i]` correspond.
     public var fits: [StaffFit]
 

@@ -252,7 +252,7 @@ extension ReviewedPage {
         return neededChange == .none ? "Left as is" : "Left as is (would \(neededChange.title.lowercased()))"
     }
 
-    /// The printed number and where it is, e.g. "25A, top centre".
+    /// The printed number and where it is, e.g. "25A, top center".
     var printedDescription: String {
         guard let p = printed else { return "None found" }
         return "\(p.label), \(p.position)"

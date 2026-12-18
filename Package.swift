@@ -14,7 +14,7 @@ let package = Package(
     ],
     targets: [
         // Pure Swift image analysis. No Apple frameworks, so it builds and tests on Linux.
-        // Always optimised: the pixel loops are ~30x slower at -Onone, which made Debug builds of
+        // Always optimized: the pixel loops are ~30x slower at -Onone, which made Debug builds of
         // the app take ~4 s per page. (Unsafe flags are fine for a root/local package.)
         .target(name: "ScorePrepCore", swiftSettings: [.unsafeFlags(["-O"], .when(configuration: .debug))]),
         // macOS adapters (ImageIO / Core Graphics). Compiles to nothing on other platforms.

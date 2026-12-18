@@ -17,7 +17,7 @@ def hsl(h, s, l):
     return "#{:02X}{:02X}{:02X}".format(round(r * 255), round(g * 255), round(b * 255))
 
 
-# Colours (chosen in the design rounds: "Violet Rich" background, accent 7 "Light").
+# Colors (chosen in the design rounds: "Violet Rich" background, accent 7 "Light").
 BG_TOP = hsl(262, 44, 42)
 BG_BOTTOM = hsl(272, 44 * 0.98, 18)
 ACCENT = hsl(262, 88, 70)  # brackets and line-end dots

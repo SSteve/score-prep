@@ -60,7 +60,7 @@ final class RecentScans {
     }
 }
 
-/// File ▸ Open Recent in two sections, modelled on BBEdit's: "Projects" (the system's recent
+/// File ▸ Open Recent in two sections, modeled on BBEdit's: "Projects" (the system's recent
 /// documents) and "Scans" (`RecentScans`), each sorted by name, then Clear Menu. Choosing a scan
 /// adds it to the project in the front window, or to a new project if none is open.
 ///

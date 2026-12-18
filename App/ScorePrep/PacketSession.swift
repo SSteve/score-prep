@@ -4,7 +4,7 @@ import Observation
 import ScorePrepCore
 import ScorePrepPlatform
 
-/// What the app knows about one packet page after analysing it. Not saved; recomputed when a
+/// What the app knows about one packet page after analyzing it. Not saved; recomputed when a
 /// project opens.
 nonisolated struct PageState: Sendable {
     enum Status: Sendable, Equatable {
@@ -42,7 +42,7 @@ nonisolated struct PageState: Sendable {
 }
 
 /// Per-window runtime state for a project: where its scans are, and the analysis of each page.
-/// Pages are analysed in the background whenever they are added or their settings change.
+/// Pages are analyzed in the background whenever they are added or their settings change.
 @Observable
 final class PacketSession {
     private(set) var pageStates: [UUID: PageState] = [:]
@@ -50,13 +50,13 @@ final class PacketSession {
     private(set) var sourceURLs: [UUID: URL] = [:]
     /// Sources whose file can't be found.
     private(set) var missingSources: [SourceFile] = []
-    /// Pages analysed so far in the current run, and the run's size; nil when idle.
+    /// Pages analyzed so far in the current run, and the run's size; nil when idle.
     private(set) var progress: (done: Int, total: Int)?
     /// Goes up each time a page's analysis arrives, so views can recompute what depends on it.
     private(set) var revision = 0
 
-    /// What each page was last analysed with, so unchanged pages aren't redone.
-    private var analysedKeys: [UUID: Key] = [:]
+    /// What each page was last analyzed with, so unchanged pages aren't redone.
+    private var analyzedKeys: [UUID: Key] = [:]
     private var task: Task<Void, Never>?
 
     private nonisolated struct Key: Hashable, Sendable {
@@ -93,12 +93,12 @@ final class PacketSession {
         for entry in project.pages {
             guard let url = urls[entry.sourceID] else {
                 states[entry.id] = PageState(status: .missingSource)
-                analysedKeys[entry.id] = nil
+                analyzedKeys[entry.id] = nil
                 continue
             }
             let key = Key(path: url.path, page: entry.page, mode: entry.mode)
             var state = pageStates[entry.id] ?? PageState()
-            if analysedKeys[entry.id] != key {
+            if analyzedKeys[entry.id] != key {
                 state.status = .waiting
                 jobs.append(Job(id: entry.id, url: url, key: key))
             }
@@ -106,9 +106,9 @@ final class PacketSession {
         }
         pageStates = states
         let live = Set(project.pages.map(\.id))
-        analysedKeys = analysedKeys.filter { live.contains($0.key) }
+        analyzedKeys = analyzedKeys.filter { live.contains($0.key) }
 
-        // Restart processing with everything still waiting (including pages a cancelled run
+        // Restart processing with everything still waiting (including pages a canceled run
         // didn't reach).
         let waiting = project.pages.compactMap { entry -> Job? in
             guard states[entry.id]?.status == .waiting, let url = urls[entry.sourceID] else { return nil }
@@ -119,7 +119,7 @@ final class PacketSession {
         task = Task { await run(waiting) }
     }
 
-    /// Stops the current run. Pages not yet analysed stay "waiting" until the next sync.
+    /// Stops the current run. Pages not yet analyzed stay "waiting" until the next sync.
     func cancel() {
         task?.cancel()
         task = nil
@@ -135,7 +135,7 @@ final class PacketSession {
                 guard next < jobs.count, !Task.isCancelled else { return }
                 let job = jobs[next]
                 next += 1
-                group.addTask { (job, await Self.analyse(job)) }
+                group.addTask { (job, await Self.analyze(job)) }
             }
             for _ in 0..<width { addNext() }
             for await (job, state) in group {
@@ -143,7 +143,7 @@ final class PacketSession {
                 // Ignore results for pages removed or changed since the job started.
                 if pageStates[job.id] != nil {
                     pageStates[job.id] = state
-                    analysedKeys[job.id] = job.key
+                    analyzedKeys[job.id] = job.key
                     revision += 1
                 }
                 progress?.done += 1
@@ -158,7 +158,7 @@ final class PacketSession {
 
     /// Reads and straightens one page (without encoding it) to find its status and report.
     @concurrent
-    private nonisolated static func analyse(_ job: Job) async -> PageState {
+    private nonisolated static func analyze(_ job: Job) async -> PageState {
         var state = PageState()
         do {
             let pdf = try ScanPDF(url: job.url)

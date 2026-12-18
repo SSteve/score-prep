@@ -29,12 +29,12 @@ add results, and log decisions in its "Decisions log" table.
   `StaffLineMask` (rough-angle opening plus thickness filter, and `dominantAngle` sweep) →
   `StaffTracer` (strips → tracks → 5-line staves) → `StaffFit` (per-staff parallel quadratic,
   outlier rejection) → `Straightener` (median rotation, then per-staff vertical warp bands in
-  the levelled frame, then bilinear remap). `PageAnalyzer` runs the analysis; `SyntheticPage`
+  the leveled frame, then bilinear remap). `PageAnalyzer` runs the analysis; `SyntheticPage`
   generates distorted test pages; `DebugOverlay` draws the detected lines.
 - `Sources/ScorePrepPlatform` — macOS adapters (`ImageFileIO` via ImageIO/CoreGraphics), all
   inside `#if canImport(ImageIO)`. `ScanPDF` reads a page's single image without re-rendering
   (content stream scanned with `CGPDFScanner`; anything else on the page → `unsupported`,
-  copied as is). `PageImageCodec` decodes it in its own colour space (no conversion) and
+  copied as is). `PageImageCodec` decodes it in its own color space (no conversion) and
   re-encodes it the same way (JPEG/1-bit/lossless). `PDFStraightener` runs pages in a bounded
   task group and writes with a Quartz PDF context. `PDFAnalyzer` measures a PDF's pages.
 - Page numbers (Feature B): `MarginMarks` (core) finds small isolated marks above the first staff
@@ -78,7 +78,7 @@ add results, and log decisions in its "Decisions log" table.
 - `Tests/ScorePrepCoreTests` — Swift Testing (`import Testing`), on synthetic pages.
 - `Tests/ScorePrepPlatformTests` — macOS only: PDF in/out on a PDF built in the test, plus Pavane
   pp. 1 and 10 when the LFS files are present (skipped otherwise).
-- `TestData/` — real licensed scans (the choir has licences to copy them for annotation),
+- `TestData/` — real licensed scans (the choir has licenses to copy them for annotation),
   stored in **Git LFS** (`TestData/**` in `.gitattributes`). Run `git lfs install` once before
   cloning; if the PDFs are ~130-byte text pointers, run `git lfs pull`. CI doesn't fetch them
   (the tests are synthetic), which keeps LFS bandwidth at zero; keep it that way unless tests need
@@ -155,15 +155,15 @@ To look at one page: `score-prep straighten file.pdf -o /tmp/out.pdf --pages N -
   just above Otsu's threshold.
 - Reject false staves: per-line slopes must agree within 0.25° (hairpins and slurs diverge);
   4-line staves shorter than half the typical staff length are dropped.
-- The rotation is about the page centre, so it lifts one top corner (≈17 px at 1.2° on a 200 dpi
+- The rotation is about the page center, so it lifts one top corner (≈17 px at 1.2° on a 200 dpi
   letter page) and pushed page numbers near the top edge off the page. `Straightener.inkOffset`
   then moves the result by whole pixels to keep edge ink on the page, ignoring specks, long thin
   lines and slivers near an edge (the paper's edge, which otherwise moved a third of the pages
   by up to 44 px for nothing). About 44 of 733 pages move.
-- Line centres are gray-weighted. Mask-pixel centroids snap to whole rows and give ±0.5 px noise.
+- Line centers are gray-weighted. Mask-pixel centroids snap to whole rows and give ±0.5 px noise.
 - Staff lines are snapped to whole output rows (±0.5 px stretch inside a staff). Otherwise faint
   lines that land between two rows fade visibly.
-- The refinement pass (re-analyse a gray preview, combine both corrections, resample once) is
+- The refinement pass (re-analyze a gray preview, combine both corrections, resample once) is
   what finds bowed, densely beamed staves the first pass misses. It needs only half as many
   staves as pass 1, because a missed staff keeps its pass-1 correction.
 
@@ -174,8 +174,8 @@ To look at one page: `score-prep straighten file.pdf -o /tmp/out.pdf --pages N -
   byte-identical and straightened pages are JPEG-compressed exactly once, by us.
 - ImageIO's JPEG quality scale is not libjpeg's: 0.5 ≈ libjpeg 79, 0.9 ≈ 95. The scanner writes
   ≈ libjpeg 37–55, so 0.9 nearly tripled file sizes. The default is 0.5 (+~40% size, ≈45 dB).
-- Decode JPEGs by drawing into a bitmap context in the image's own colour space: samples are then
-  copied unchanged, and re-encoding with the PDF's colour space keeps the colours. Untagged
+- Decode JPEGs by drawing into a bitmap context in the image's own color space: samples are then
+  copied unchanged, and re-encoding with the PDF's color space keeps the colors. Untagged
   DeviceRGB is written by Quartz as ICCBased sRGB, which is how viewers show DeviceRGB anyway.
 - Quartz rewrites document info: Creator, Title, Author, Subject and Keywords are copied;
   Producer and the dates become Quartz's. It can't write /Rotate, so rotation is baked in.

@@ -83,7 +83,7 @@ struct StraightenImage: ParsableCommand {
     @Flag(help: "Print the page report as JSON.")
     var json = false
 
-    @Flag(help: "Also re-analyse the output and report staff angle and bend before and after.")
+    @Flag(help: "Also re-analyze the output and report staff angle and bend before and after.")
     var measure = false
 
     struct MeasuredReport: Encodable {

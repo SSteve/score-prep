@@ -73,7 +73,7 @@ struct ComparisonView: View {
 
                 if let numberOverlay {
                     PageNumberOverlay(info: numberOverlay)
-                        .position(PageNumberOverlay.centre(origin: imageOrigin, content: content, view: view,
+                        .position(PageNumberOverlay.center(origin: imageOrigin, content: content, view: view,
                                                            minX: preview.after != nil ? divider * view.width : 0))
                 }
                 if preview.after != nil {
@@ -178,7 +178,7 @@ nonisolated struct ScrollState: Equatable {
         let oldSize = CGSize(width: pixels.width * fit * zoom, height: pixels.height * fit * zoom)
         let newSize = CGSize(width: pixels.width * fit * newZoom, height: pixels.height * fit * newZoom)
         let f = newZoom / zoom
-        // The image is centred in the content while it's smaller than the view, so its position
+        // The image is centered in the content while it's smaller than the view, so its position
         // in the content changes as well as the scroll offset.
         func inset(_ viewLength: CGFloat, _ length: CGFloat) -> CGFloat { max(0, (viewLength - length) / 2) }
         let dx = inset(view.width, newSize.width) - inset(view.width, oldSize.width)
@@ -268,7 +268,7 @@ struct ComparisonLabel: View {
     }
 
     var body: some View {
-        // The highlight colour from System Settings › Appearance (or red for a warning), made
+        // The highlight color from System Settings › Appearance (or red for a warning), made
         // opaque so the contrast below holds whatever is underneath.
         let background = Color(nsColor: isWarning ? .systemRed : .selectedTextBackgroundColor).resolve(in: environment)
         let fill = Color.Resolved(red: background.red, green: background.green, blue: background.blue)
@@ -281,7 +281,7 @@ struct ComparisonLabel: View {
     }
 
     /// Black or white, whichever contrasts more with `background` (WCAG 2 contrast ratio). The
-    /// better of the two is always at least 4.58:1, so the label meets WCAG AA for any colour.
+    /// better of the two is always at least 4.58:1, so the label meets WCAG AA for any color.
     static func textColor(on background: Color.Resolved) -> Color {
         let luminance = 0.2126 * Double(background.linearRed) + 0.7152 * Double(background.linearGreen)
             + 0.0722 * Double(background.linearBlue)

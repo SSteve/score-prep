@@ -62,9 +62,9 @@ public enum PageImageCodec {
         }
     }
 
-    /// Decodes a page image to an 8-bit raster with one channel per colour component (1 or 3).
-    /// Sample values are kept as they are in the file (no colour conversion), so re-encoding
-    /// with the same colour space reproduces the original colours. 1-bit images become 0/255.
+    /// Decodes a page image to an 8-bit raster with one channel per color component (1 or 3).
+    /// Sample values are kept as they are in the file (no color conversion), so re-encoding
+    /// with the same color space reproduces the original colors. 1-bit images become 0/255.
     public static func decode(_ image: PageImage) throws -> Raster {
         let n = image.colorSpace.components
         let w = image.width, h = image.height
@@ -129,7 +129,7 @@ public enum PageImageCodec {
 
     // MARK: Display
 
-    /// The page image as a `CGImage` for display, colour-managed with its own colour space.
+    /// The page image as a `CGImage` for display, color-managed with its own color space.
     public static func cgImage(_ image: PageImage) -> CGImage? {
         switch image.encoding {
         case .jpeg:
@@ -175,12 +175,12 @@ public enum PageImageCodec {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
               let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
         else { throw Error.cannotDecode("not a JPEG") }
-        guard let space = image.colorSpace else { throw Error.cannotDecode("JPEG has no colour space") }
+        guard let space = image.colorSpace else { throw Error.cannotDecode("JPEG has no color space") }
         let model = space.model
         guard (n == 3 && model == .rgb) || (n == 1 && model == .monochrome) else {
-            throw Error.cannotDecode("JPEG colour model doesn't match the PDF colour space")
+            throw Error.cannotDecode("JPEG color model doesn't match the PDF color space")
         }
-        // Drawing into a context in the image's own colour space copies samples unchanged.
+        // Drawing into a context in the image's own color space copies samples unchanged.
         let w = image.width, h = image.height
         let bytesPerPixel = n == 3 ? 4 : 1
         var buffer = [UInt8](repeating: 255, count: w * h * bytesPerPixel)

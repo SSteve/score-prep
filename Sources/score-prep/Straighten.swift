@@ -28,7 +28,7 @@ struct Straighten: AsyncParsableCommand {
     var rotateOnly = false
 
     @Option(help: """
-        JPEG quality for re-encoded colour pages, 1–100, on Apple's ImageIO scale. 50 is \
+        JPEG quality for re-encoded color pages, 1–100, on Apple's ImageIO scale. 50 is \
         about quality 79 in libjpeg or Photoshop terms; the scanner's own JPEGs are about 37–55.
         """)
     var jpegQuality = 50

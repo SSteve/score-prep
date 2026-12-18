@@ -4,14 +4,14 @@ import Foundation
 ///
 /// The clean page has systems of 5-line staves with noteheads, stems, beams, barlines and
 /// lyric-like text. Distortion is applied analytically: a vertical warp (splay + bow)
-/// followed by a rotation about the page centre.
+/// followed by a rotation about the page center.
 public struct SyntheticPage: Sendable {
     public struct Distortion: Sendable {
         /// Rotation of the whole page, degrees (positive = lines descend to the right).
         public var rotationDegrees: Double
         /// Difference in line angle between the top and bottom of the page, degrees.
         public var splayDegrees: Double
-        /// Bow at the left and right edges relative to the centre, pixels (positive = edges lower).
+        /// Bow at the left and right edges relative to the center, pixels (positive = edges lower).
         public var bowPixels: Double
 
         public init(rotationDegrees: Double = 0, splayDegrees: Double = 0, bowPixels: Double = 0) {

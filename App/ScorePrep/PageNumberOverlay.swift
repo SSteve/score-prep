@@ -28,7 +28,7 @@ struct PageNumberOverlayInfo: Equatable {
 /// (`PageNumberOverlay.space`). While the next page loads, the panel stays there instead of jumping.
 @Observable
 final class PageNumberOverlayPlacement {
-    var centre: CGPoint?
+    var center: CGPoint?
 }
 
 /// A translucent panel with the page's song, number and how the number was decided, so a packet
@@ -79,8 +79,8 @@ struct PageNumberOverlay: View {
         .onGeometryChange(for: CGPoint.self) { geometry in
             let frame = geometry.frame(in: .named(Self.space))
             return CGPoint(x: frame.midX, y: frame.midY)
-        } action: { centre in
-            if recordsPlacement { placement?.centre = centre }
+        } action: { center in
+            if recordsPlacement { placement?.center = center }
         }
         .allowsHitTesting(false)
         .accessibilityElement(children: .combine)
@@ -91,7 +91,7 @@ struct PageNumberOverlay: View {
     /// divider); down, the middle of the visible part of the page's top half, so the panel and the
     /// printed page number can be seen together. If the top half is scrolled out of view, the
     /// middle of the visible part of the page.
-    static func centre(origin: CGPoint, content: CGSize, view: CGSize, minX: CGFloat = 0) -> CGPoint {
+    static func center(origin: CGPoint, content: CGSize, view: CGSize, minX: CGFloat = 0) -> CGPoint {
         let left = max(origin.x, minX, 0), right = min(origin.x + content.width, view.width)
         let top = max(origin.y, 0), bottom = min(origin.y + content.height, view.height)
         let halfBottom = min(origin.y + content.height / 2, view.height)

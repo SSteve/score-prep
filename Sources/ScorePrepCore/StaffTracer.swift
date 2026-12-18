@@ -35,7 +35,7 @@ public enum StaffTracer {
 
     /// Traces staff lines in `lineMask` and groups them into staves.
     /// `angle` (radians) is the page's approximate line angle, used to shear the strip
-    /// projections so tilted lines still project sharply. When `gray` is given, line centres
+    /// projections so tilted lines still project sharply. When `gray` is given, line centers
     /// are weighted by gray level (sub-pixel accurate) rather than by mask pixels.
     public static func trace(_ lineMask: BitMask, gray: Raster? = nil, metrics: StaffMetrics,
                              angle: Double) -> [TracedStaff] {
@@ -50,7 +50,7 @@ public enum StaffTracer {
         let stripCount = w / stripWidth
         guard stripCount >= 4 else { return [] }
 
-        // 1. Detect line centres in each vertical strip.
+        // 1. Detect line centers in each vertical strip.
         var stripDetections: [[Detection]] = []
         var counts = [Int32](repeating: 0, count: h + 2 * pad)
         var inkWeight = [Double](repeating: 0, count: h + 2 * pad)
@@ -65,7 +65,7 @@ public enum StaffTracer {
                     let off = pad - shift[x]
                     for y in 0..<h where bits[y * w + x] != 0 { counts[y + off] += 1 }
                     if let g = grayData {
-                        // Gray-level weight of line pixels and their vertical neighbours.
+                        // Gray-level weight of line pixels and their vertical neighbors.
                         for y in 0..<h {
                             let near = bits[y * w + x] != 0
                                 || (y > 0 && bits[(y - 1) * w + x] != 0)
@@ -87,16 +87,16 @@ public enum StaffTracer {
                         wsum += Double(counts[r]); ysum += Double(counts[r]) * Double(r); r += 1
                     }
                     if r - start <= maxThickness {
-                        var centre = ysum / wsum
+                        var center = ysum / wsum
                         if grayData != nil {
                             // Refine with gray levels over the segment plus one row each side.
                             var gw = 0.0, gy = 0.0
                             for rr in max(start - 1, 0)...min(r, counts.count - 1) {
                                 gw += inkWeight[rr]; gy += inkWeight[rr] * Double(rr)
                             }
-                            if gw > 0 { centre = gy / gw }
+                            if gw > 0 { center = gy / gw }
                         }
-                        let sy = centre - Double(pad)
+                        let sy = center - Double(pad)
                         dets.append(Detection(sy: sy, x: xMid, y: sy + meanShift))
                     }
                 }

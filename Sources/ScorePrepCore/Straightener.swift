@@ -10,7 +10,7 @@ public struct StraightenOptions: Sendable, Equatable {
     public var maxWarpStaffSpaces = 3.0
     /// Staves whose fit residual exceeds this (pixels) are ignored as unreliable.
     public var maxStaffRMS = 1.5
-    /// Re-analyse the straightened page and refine the correction. Staves that could not be
+    /// Re-analyze the straightened page and refine the correction. Staves that could not be
     /// traced on the original (bowed staves with dense beaming) are usually found once the
     /// page is nearly level. Both corrections are combined, so the scan is resampled once.
     public var refine = true
@@ -68,7 +68,7 @@ public struct WarpBand: Sendable, Equatable {
     public var bottom: Double
     /// Vertical displacement per output column: source y = output y + shift[x] − snap(y).
     public var shift: [Float]
-    /// Output rows on which this staff's line centres land (whole numbers), top to bottom.
+    /// Output rows on which this staff's line centers land (whole numbers), top to bottom.
     public var lineRows: [Double] = []
     /// Per-line snap offsets: how far each line was moved to land on its whole row.
     public var lineSnaps: [Double] = []
@@ -88,7 +88,7 @@ public struct WarpBand: Sendable, Equatable {
     var bottomSnap: Double { lineSnaps.last ?? 0 }
 }
 
-/// The geometric correction for a page: a rotation about the page centre followed by
+/// The geometric correction for a page: a rotation about the page center followed by
 /// a smooth vertical warp in the rotated frame, then a move by whole pixels.
 public struct Correction: Sendable, Equatable {
     public var width: Int
@@ -208,7 +208,7 @@ public enum Straightener {
         refineOptions.refine = false
         let (refinement, report2) = plan(second, options: refineOptions)
         // The refinement is a small residual correction. A staff the second pass misses keeps
-        // its first-pass correction and takes its neighbours' residual, so it need not find
+        // its first-pass correction and takes its neighbors' residual, so it need not find
         // every staff, just enough to be trustworthy.
         guard let refinement, report2.action == .straightened,
               2 * report2.staffCount >= report.staffCount
@@ -226,7 +226,7 @@ public enum Straightener {
 
     /// How far to move the result of `corrections` (whole pixels, right and down) so that the
     /// least ink of the original lands off the page; (0, 0) when nothing is lost anyway. Rotating
-    /// about the centre lifts one top corner and lowers the other, by up to 17 px for 1.2° on a
+    /// about the center lifts one top corner and lowers the other, by up to 17 px for 1.2° on a
     /// letter page at 200 dpi, which pushed page numbers printed close to the top edge off the
     /// page (sp26 pp. 17, 19, 21, 27). Each axis is chosen on its own; ties go to the smaller move.
     ///
@@ -355,7 +355,7 @@ public enum Straightener {
         return p
     }
 
-    /// Works out the correction for an analysed page, or nil if the page should be left alone.
+    /// Works out the correction for an analyzed page, or nil if the page should be left alone.
     public static func plan(_ analysis: PageAnalysis, options: StraightenOptions = .init())
         -> (Correction?, PageReport)
     {
@@ -376,7 +376,7 @@ public enum Straightener {
         let w = analysis.width, h = analysis.height
         let cx = Double(w) / 2, cy = Double(h) / 2
 
-        // Global rotation: median staff angle at the page centre.
+        // Global rotation: median staff angle at the page center.
         let angles = usable.map { $0.1.angle(at: cx) }.sorted()
         let theta = angles[angles.count / 2]
         report.tiltDegrees = theta * 180 / .pi
@@ -392,7 +392,7 @@ public enum Straightener {
             return (correction, report)
         }
 
-        // Re-fit every staff in the rotated (levelled) frame.
+        // Re-fit every staff in the rotated (leveled) frame.
         let cosT = cos(theta), sinT = sin(theta)
         func toRotated(_ p: LinePoint) -> LinePoint {
             let dx = p.x - cx, dy = p.y - cy
@@ -412,7 +412,7 @@ public enum Straightener {
                 shift[x] = Float(g)
                 if Double(x) >= fit.xMin && Double(x) <= fit.xMax { maxWarp = max(maxWarp, abs(g)) }
             }
-            // Land every line centre exactly on a pixel row: a line between two rows would be
+            // Land every line center exactly on a pixel row: a line between two rows would be
             // spread over both at half strength, and thin, faint lines would fade.
             let targets = fit.offsets.map { $0 + f0 }
             let rows = targets.map { $0.rounded() }
@@ -429,7 +429,7 @@ public enum Straightener {
         }
         if staffBands.isEmpty { return (correction, report) }
 
-        // Sort bands and split any overlap between neighbours at the midpoint.
+        // Sort bands and split any overlap between neighbors at the midpoint.
         staffBands.sort { $0.top < $1.top }
         for i in 1..<max(staffBands.count, 1) where staffBands[i - 1].bottom > staffBands[i].top {
             let mid = (staffBands[i - 1].bottom + staffBands[i].top) / 2
@@ -470,7 +470,7 @@ public enum Straightener {
                     let y0 = c * chunk, y1 = min(h, y0 + chunk)
                     let ox = correction.offsetX, oy = correction.offsetY
                     for y in y0..<y1 {
-                        // Output → before the move → levelled frame (vertical warp) → source (rotation).
+                        // Output → before the move → leveled frame (vertical warp) → source (rotation).
                         let ry = y - oy
                         correction.displacement(forRow: Double(ry), into: &shift)
                         for x in 0..<w {

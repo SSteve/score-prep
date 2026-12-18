@@ -19,7 +19,7 @@ nonisolated struct ProjectFile: Codable, Sendable, Equatable {
     var formatVersion = 1
     var sources: [SourceFile] = []
     var pages: [PacketPageEntry] = []
-    /// JPEG quality for re-encoded colour pages, 1–100 on ImageIO's scale.
+    /// JPEG quality for re-encoded color pages, 1–100 on ImageIO's scale.
     var jpegQuality = 50
     /// The page-number changes Steve approved (Feature B), if any. Nothing is changed on a page
     /// unless it matches the current proposal.

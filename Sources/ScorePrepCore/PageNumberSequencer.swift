@@ -5,7 +5,7 @@ public struct PageNumberCandidate: Sendable, Codable, Equatable {
     public var value: Int
     /// A letter written after the number ("A" in "9A"), upper case; "" if none.
     public var suffix: String
-    /// Centre of the mark as a fraction of the page's width and height (origin at the top left).
+    /// Center of the mark as a fraction of the page's width and height (origin at the top left).
     public var x: Double
     public var y: Double
     public var confidence: Double
@@ -17,7 +17,7 @@ public struct PageNumberCandidate: Sendable, Codable, Equatable {
     /// Where on the page the mark is, e.g. "top right", for reports.
     public var position: String {
         let v = y < 0.5 ? "top" : "bottom"
-        let h = x < 0.3 ? "left" : (x > 0.7 ? "right" : "centre")
+        let h = x < 0.3 ? "left" : (x > 0.7 ? "right" : "center")
         return "\(v) \(h)"
     }
 
@@ -120,12 +120,12 @@ public enum PageNumberSequencer {
         let odd = c.value % 2 == 1
         let outer = odd ? c.x > 0.7 : c.x < 0.3
         let inner = odd ? c.x < 0.3 : c.x > 0.7
-        let centre = !outer && !inner
+        let center = !outer && !inner
         var s: Double
         if c.y < 0.14 {
             s = outer ? 2 : (inner ? 0.6 : -0.5)
         } else if c.y > 0.88 {
-            s = outer ? 1.6 : (centre ? 1.2 : 0.4)
+            s = outer ? 1.6 : (center ? 1.2 : 0.4)
         } else {
             s = -0.5
         }

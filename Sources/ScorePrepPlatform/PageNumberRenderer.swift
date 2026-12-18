@@ -42,13 +42,13 @@ public enum PageNumberRenderer {
             let drawn = coverage(text, font: font, inkHeight: Double(mark.height), width: w, height: h)
             scores[font] = similarity(shape, drawn.map { $0 >= 0.5 ? 1 : 0 }, w, h)
         }
-        // The ink's colour: the darker third of the mark's ink pixels (stroke centres, not edges).
+        // The ink's color: the darker third of the mark's ink pixels (stroke centers, not edges).
         let inkPixels = sortedInside.filter { Double($0) < mid }
         let level = inkPixels.isEmpty ? 40 : Double(inkPixels[inkPixels.count / 3])
         return MarkStyle(fontScores: scores, ink: level)
     }
 
-    /// `text` in `font`, scaled so its ink is `inkHeight` high and centred in a w × h grid, as
+    /// `text` in `font`, scaled so its ink is `inkHeight` high and centered in a w × h grid, as
     /// coverage (0–1), rows top to bottom.
     static func coverage(_ text: String, font: String, inkHeight: Double, width w: Int, height h: Int) -> [Float] {
         let line = makeLine(text, font: font, size: 100)
@@ -228,7 +228,7 @@ public enum PageNumberRenderer {
         PixelRect(x: r.x - p, y: r.y - p, width: r.width + 2 * p, height: r.height + 2 * p)
     }
 
-    /// Fills `area` with the paper colour around it. Returns whether any pixel changed.
+    /// Fills `area` with the paper color around it. Returns whether any pixel changed.
     @discardableResult
     static func fill(_ area: PixelRect, in image: inout Raster) -> Bool {
         let x0 = max(0, Int(area.x.rounded(.down))), y0 = max(0, Int(area.y.rounded(.down)))
@@ -248,7 +248,7 @@ public enum PageNumberRenderer {
         return changed
     }
 
-    /// The paper colour in a ring around a box: per channel, the median of the ring's lighter
+    /// The paper color in a ring around a box: per channel, the median of the ring's lighter
     /// half (ink in the ring doesn't darken it).
     static func paperColor(around b: (Int, Int, Int, Int), in image: Raster) -> [UInt8] {
         let ring = 4, ch = image.channels

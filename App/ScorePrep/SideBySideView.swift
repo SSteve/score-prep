@@ -105,7 +105,7 @@ private struct ComparisonPane: View {
 
                 if let numberOverlay {
                     PageNumberOverlay(info: numberOverlay)
-                        .position(PageNumberOverlay.centre(origin: imageOrigin, content: content, view: view))
+                        .position(PageNumberOverlay.center(origin: imageOrigin, content: content, view: view))
                 }
                 ComparisonLabel(label, isWarning: isWarning)
                     .padding(10)

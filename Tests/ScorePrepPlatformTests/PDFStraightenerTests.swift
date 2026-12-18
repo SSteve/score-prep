@@ -12,7 +12,7 @@ import UniformTypeIdentifiers
 @Suite struct PDFStraightenerTests {
     static let synthetic = SyntheticPage()
 
-    /// Builds a 4-page PDF like a scanner's: (1) a tilted colour JPEG page, (2) a blank JPEG
+    /// Builds a 4-page PDF like a scanner's: (1) a tilted color JPEG page, (2) a blank JPEG
     /// page, (3) a tilted 1-bit page, (4) a page with vector content only.
     static func makeFixture(at url: URL) throws {
         let w = synthetic.width, h = synthetic.height
@@ -35,7 +35,7 @@ import UniformTypeIdentifiers
             return try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
         }
 
-        // 1: tilted music, colour JPEG.
+        // 1: tilted music, color JPEG.
         ctx.beginPDFPage(nil)
         ctx.draw(try jpegImage(synthetic.render(.init(rotationDegrees: 0.8))), in: media)
         ctx.endPDFPage()
@@ -123,7 +123,7 @@ import UniformTypeIdentifiers
         guard case .unsupported = after.content(ofPage: 4) else { Issue.record("page 4 changed"); return }
     }
 
-    @Test func honoursPageSelection() async throws {
+    @Test func honorsPageSelection() async throws {
         let dir = try Self.temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: dir) }
         let input = dir.appendingPathComponent("in.pdf"), output = dir.appendingPathComponent("out.pdf")

@@ -162,7 +162,7 @@ struct ContentView: View {
                 ProgressView("Straightening…")
                     .position(x: size.width / 4, y: size.height / 2)
                 PageNumberOverlay(info: numberOverlay, recordsPlacement: false)
-                    .position(overlayPlacement.centre ?? CGPoint(x: size.width * 0.75, y: size.height / 4))
+                    .position(overlayPlacement.center ?? CGPoint(x: size.width * 0.75, y: size.height / 4))
             } else {
                 ProgressView("Straightening…")
                     .position(x: size.width / 2, y: size.height / 2)
@@ -203,14 +203,14 @@ struct ContentView: View {
                 HStack(spacing: 8) {
                     ProgressView(value: Double(progress.done), total: Double(max(progress.total, 1)))
                         .frame(width: 120)
-                    Text("Analysing \(progress.done) of \(progress.total)")
+                    Text("Analyzing \(progress.done) of \(progress.total)")
                         .font(.callout)
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
                     Button("Stop", systemImage: "xmark.circle.fill") { session.cancel() }
                         .labelStyle(.iconOnly)
                         .buttonStyle(.borderless)
-                        .help("Stop analysing")
+                        .help("Stop analyzing")
                 }
                 // Keep the bar and the Stop button clear of the toolbar item's rounded ends.
                 .padding(.horizontal, 10)

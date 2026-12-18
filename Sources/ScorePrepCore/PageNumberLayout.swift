@@ -229,7 +229,7 @@ public struct PageNumberLayoutResult: Sendable, Equatable {
     /// For `.blocked`: the number that would have been drawn, to show where.
     public var blockedDrawing: PageNumberDrawing?
     /// A number was to be added, but a mark the size of a number is where it would go: the
-    /// page's own number, printed but not read (B1 infers the number from its neighbours). The
+    /// page's own number, printed but not read (B1 infers the number from its neighbors). The
     /// page is left as it is, and that's not a problem: in a check of 20 such pages, 19 had their
     /// number printed (Steve, 2026-12-17). The mark, in the original page's pixels.
     public var printedUnread: PixelRect?
@@ -398,7 +398,7 @@ public enum PageNumberLayout {
     }
 
     /// A lone letter just right of the digits (the "A" of "9A"), as `PDFPageNumbers.letterAfter`,
-    /// or centred in the right half of a mark that holds both (no digits-only part was read).
+    /// or centered in the right half of a mark that holds both (no digits-only part was read).
     static func letterMark(after digits: MarginMark, _ input: PageLayoutInput) -> MarginMark? {
         for m in input.marks where m.mark != digits && m.text.count == 1 && "ABCDabcd".contains(m.text) {
             let o = m.mark
@@ -569,7 +569,7 @@ public enum PageNumberLayout {
             // scanner cut it. The song's usual place, lower down, often runs into what sat
             // beside the original (a bar number, a clef, the system's bracket: sp26 pp. 65, 81).
             // The page's number is known to have been here, so only the number's own box must be
-            // clear: no wide zone for an unread neighbour.
+            // clear: no wide zone for an unread neighbor.
             let x0 = remains.map(\.x).min()! + 2, x1 = remains.map(\.maxX).max()! - 2
             let margin = max(3, 0.12 * digitHeight)
             var redraw = result

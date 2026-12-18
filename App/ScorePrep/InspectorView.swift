@@ -218,7 +218,7 @@ struct InspectorView: View {
         } header: {
             Text("Export")
         } footer: {
-            Text("For straightened colour and greyscale pages in this packet. Black-and-white pages are lossless, and unchanged pages are copied as they are. 50 looks the same as the scan.")
+            Text("For straightened color and grayscale pages in this packet. Black-and-white pages are lossless, and unchanged pages are copied as they are. 50 looks the same as the scan.")
         }
     }
 
@@ -261,7 +261,7 @@ struct InspectorView: View {
 
 extension PageImageInfo {
     var formatDescription: String {
-        let kind = bitsPerComponent == 1 ? "Black and white (1-bit)" : components == 3 ? "Colour" : "Greyscale"
+        let kind = bitsPerComponent == 1 ? "Black and white (1-bit)" : components == 3 ? "Color" : "Grayscale"
         return "\(kind), \(encoding == .jpeg ? "JPEG" : "lossless")"
     }
 }

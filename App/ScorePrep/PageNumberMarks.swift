@@ -26,7 +26,7 @@ nonisolated struct PageNumberMarks: Sendable {
     /// without it (both straightened with `corrections`).
     init(drawing: PageNumberDrawing, corrections: [Correction], original: Raster, plain: Raster, numbered: Raster) {
         whiteOuts = PageNumberRenderer.whiteOutAreas(drawing, corrections: corrections, original: original).map(CGRect.init)
-        newNumber = PageNumberRenderer.placement(drawing, corrections: corrections).map { CGRect($0.box) }
+        newNumber = PageNumberRenderer.placement(drawing, corrections: corrections, page: (plain.width, plain.height)).map { CGRect($0.box) }
         arrow = nil
         if let new = newNumber {
             // A move when the old number is well away from the new one.

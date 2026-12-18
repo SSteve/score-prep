@@ -65,5 +65,71 @@ import ScorePrepCore
         #expect((0..<6).allSatisfy { y in (200..<215).allSatisfy { page.data[y * 400 + $0] == 245 } })
         #expect(page.data[61 * 400 + 200] == 40)
     }
+
+    @Test func bigInkAtTheTopEdgeIsNotTakenForRemains() {
+        var page = Raster(width: 400, height: 300, channels: 1, fill: 245)
+        // A note 45 px tall touching the top edge, wholly inside the area: not a cut-off number.
+        for y in 0..<45 { for x in 170..<240 { page.data[y * 400 + x] = 40 } }
+        var d = Self.drawing
+        d.whiteOuts = []
+        d.cutOffArea = PixelRect(x: 150, y: 0, width: 100, height: 80)
+        PageNumberRenderer.whiteOut(d, in: &page)
+        #expect(page.data[10 * 400 + 200] == 40)
+    }
+
+    @Test func removingALetterLeavesTheDigitsWhole() {
+        var page = Raster(width: 400, height: 300, channels: 1, fill: 245)
+        // Digits at x 100–124 (21 px high) and a tall hand-written letter from x 126.
+        for y in 110..<131 { for x in 100..<125 { page.data[y * 400 + x] = 30 } }
+        for y in 98..<146 { for x in 126..<154 { page.data[y * 400 + x] = 30 } }
+        let d = PageNumberDrawing(text: "", font: "TimesNewRomanPSMT", digitHeight: 21, side: .right, outerX: 125,
+                                  baselineY: 131, ink: 40, whiteOuts: [PixelRect(x: 126, y: 98, width: 28, height: 48)])
+        PageNumberRenderer.whiteOut(d, in: &page)
+        #expect((110..<131).allSatisfy { y in (100..<125).allSatisfy { page.data[y * 400 + $0] == 30 } })
+        #expect((98..<146).allSatisfy { y in (126..<154).allSatisfy { page.data[y * 400 + $0] == 245 } })
+    }
+
+    @Test func numberIsKeptOnThePage() throws {
+        var d = Self.drawing
+        d.baselineY = 10   // a number placed so high that it would start above the page
+        #expect(try #require(PageNumberRenderer.placement(d, corrections: [])).box.y < 0)
+        let kept = try #require(PageNumberRenderer.placement(d, corrections: [], page: (400, 300)))
+        #expect(kept.box.y == 1 && kept.box.height == 30)
+    }
+
+    // A synthetic page rotated ±1.2°: rotating it back lifts one top corner by about 11 px.
+    static let synthetic = SyntheticPage()
+
+    @Test(arguments: [-1.2, 1.2])
+    func newNumberNearTheTopEdgeStaysOnThePage(_ degrees: Double) throws {
+        let image = Self.synthetic.render(.init(rotationDegrees: degrees)).grayscale()
+        let w = Double(image.width)
+        // Numbers redrawn 4 px below the edge, in either corner.
+        for (side, outerX) in [(PageNumberDrawing.Side.left, 60.0), (.right, w - 60)] {
+            let d = PageNumberDrawing(text: "4", font: "TimesNewRomanPSMT", digitHeight: 22, side: side,
+                                      outerX: outerX, baselineY: 26, ink: 40, whiteOuts: [])
+            let planned = PageNumberRenderer.corrections(for: image, options: .init(), numbering: d)
+            #expect(planned.report.action == .straightened)
+            let box = try #require(PageNumberRenderer.placement(d, corrections: planned.corrections)).box
+            #expect(box.y >= -1, "number lands at y \(box.y)")
+        }
+    }
+
+    @Test(arguments: [-1.2, 1.2])
+    func oldNumbersBeingWhitedOutDontMoveThePage(_ degrees: Double) {
+        var image = Self.synthetic.render(.init(rotationDegrees: degrees)).grayscale()
+        // Old numbers 4 px below the top edge in both corners: one of them would be lifted off.
+        let w = image.width
+        let olds = [PixelRect(x: 60, y: 4, width: 16, height: 22), PixelRect(x: Double(w - 76), y: 4, width: 16, height: 22)]
+        for o in olds {
+            for y in Int(o.y)..<Int(o.maxY) { for x in Int(o.x)..<Int(o.maxX) { image.data[y * w + x] = 0 } }
+        }
+        #expect((Straightener.corrections(for: image).report.inkOffsetY ?? 0) > 0)
+        // Both whited out, the new number well below the edge.
+        let d = PageNumberDrawing(text: "5", font: "TimesNewRomanPSMT", digitHeight: 22, side: .right,
+                                  outerX: Double(w) - 120, baselineY: 90, ink: 40, whiteOuts: olds)
+        let report = PageNumberRenderer.corrections(for: image, options: .init(), numbering: d).report
+        #expect(report.inkOffsetX == nil && report.inkOffsetY == nil)
+    }
 }
 #endif

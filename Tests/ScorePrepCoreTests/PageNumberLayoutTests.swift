@@ -98,6 +98,21 @@ import Testing
         #expect(d2.whiteOuts == [PixelRect(x: 875, y: 98, width: 23, height: 48)])
     }
 
+    @Test func removingALetterReadWithTheDigits() throws {
+        // "9A" read as one mark (the candidate), the digits on their own, and the letter.
+        let whole = PixelRect(x: 850, y: 98, width: 56, height: 48)
+        let digits = PixelRect(x: 850, y: 110, width: 24, height: 21)
+        let letter = PixelRect(x: 878, y: 98, width: 28, height: 48)
+        let pages = [Self.reviewed(1, number: 9, printed: whole, value: 9, suffix: "A", change: .removeLetter)]
+        let marks = [Self.mark(digits, value: 9), Self.mark(letter, value: nil, text: "A")]
+        let d = try #require(PageNumberLayout.plan(pages, inputs: [Self.input(printed: whole, value: 9, marks: marks)])[0].drawing)
+        #expect(d.whiteOuts == [letter] && d.outerX == digits.maxX)
+        // Without the digits' own mark: they end where the letter begins.
+        let input2 = Self.input(printed: whole, value: 9, marks: [Self.mark(letter, value: nil, text: "A")])
+        let d2 = try #require(PageNumberLayout.plan(pages, inputs: [input2])[0].drawing)
+        #expect(d2.whiteOuts == [letter] && d2.outerX == letter.x - 1)
+    }
+
     @Test func movedNumberGoesToTheOuterCorner() throws {
         // 3 printed in the left (inner) corner of an odd page.
         let old = PixelRect(x: 116, y: 110, width: 24, height: 30)
@@ -188,6 +203,14 @@ import Testing
         #expect(abs(d.outerX - 114) < 0.01)              // in line with the remains
         #expect(abs(d.baselineY - (3.6 + 30)) < 0.01)    // just below the edge, not 60 px lower
         #expect(d.cutOffArea?.contains(PixelRect(x: 112, y: 0, width: 24, height: 12)) == true)
+    }
+
+    @Test func bigInkAtTheTopEdgeIsNotACutOffNumber() throws {
+        // A 45 px tall note touching the top edge near where the 4 goes: not the remains of a
+        // number, so the 4 goes in its usual place (nothing is whited out there).
+        let r = Self.addFourAtTheEdge(PixelRect(x: 70, y: 0, width: 80, height: 45))
+        let d = try #require(r.drawing)
+        #expect(abs(d.baselineY - 140) < 0.01)
     }
 
     @Test func nearlyWholeNumberAtTheTopEdgeIsThePrintedNumber() {

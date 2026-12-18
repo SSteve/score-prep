@@ -130,10 +130,12 @@ public struct InkGrid: Sendable, Codable, Equatable {
 }
 
 extension InkGrid {
-    /// Boxes of ink touching the top edge and lying wholly inside `area` (ink running out of it
-    /// is music or text, not remains): what `PageNumberRenderer.cutOffRemains` whites out, as
-    /// far as cells show it.
-    public func edgeRemains(in area: PixelRect) -> [PixelRect] {
+    /// Boxes of ink touching the top edge, lying wholly inside `area` (ink running out of it is
+    /// music or text, not remains) and no bigger than `limit` (a cut-off number's remains, not a
+    /// note or a title): what `PageNumberRenderer.cutOffRemains` whites out, as far as cells show
+    /// it. Cells make boxes up to two cells bigger than the ink, so the limit is that much looser
+    /// here, and anything the renderer whites out is among these.
+    public func edgeRemains(in area: PixelRect, limit: (width: Double, height: Double)) -> [PixelRect] {
         let c = Double(cell)
         func inside(_ x: Int, _ y: Int) -> Bool {
             let cx = (Double(x) + 0.5) * c, cy = (Double(y) + 0.5) * c
@@ -155,8 +157,9 @@ extension InkGrid {
                     }
                 }
             }
-            if !escaped {
-                boxes.append(PixelRect(x: Double(minX) * c, y: 0, width: Double(maxX - minX + 1) * c, height: Double(maxY + 1) * c))
+            let box = PixelRect(x: Double(minX) * c, y: 0, width: Double(maxX - minX + 1) * c, height: Double(maxY + 1) * c)
+            if !escaped, box.width <= limit.width + 2 * c, box.height <= limit.height + 2 * c {
+                boxes.append(box)
             }
         }
         return boxes
@@ -251,6 +254,8 @@ public struct PageNumberDrawing: Sendable, Codable, Equatable, Hashable {
     /// Which corner; the number's ink is aligned to `outerX` on this side.
     public var side: Side
     /// The outer edge of the number's ink (its right edge for `.right`, left edge for `.left`).
+    /// For a letter removal (`text` empty), the kept digits' right edge: white-outs are never
+    /// padded left of it.
     public var outerX: Double
     /// The bottom of the digits' ink (the baseline).
     public var baselineY: Double
@@ -267,6 +272,16 @@ public struct PageNumberDrawing: Sendable, Codable, Equatable, Hashable {
         self.text = text; self.font = font; self.digitHeight = digitHeight; self.side = side
         self.outerX = outerX; self.baselineY = baselineY; self.ink = ink
         self.whiteOuts = whiteOuts; self.cutOffArea = cutOffArea
+    }
+
+    /// The biggest piece of ink at the top edge taken as the remains of a cut-off number: no
+    /// taller than a digit and a fifth, no wider than the number and a digit.
+    public static func remainsLimit(digitHeight: Double, digits: Int) -> (width: Double, height: Double) {
+        (digitHeight * 0.62 * Double(digits) + digitHeight, 1.2 * digitHeight)
+    }
+
+    public var remainsLimit: (width: Double, height: Double) {
+        Self.remainsLimit(digitHeight: digitHeight, digits: max(1, text.count))
     }
 
     /// A rough box for the new number, assuming digits about 0.6 of their height wide (the
@@ -366,24 +381,31 @@ public enum PageNumberLayout {
                        topMargin: median(refs.map(\.topMargin)))
     }
 
-    /// The mark a printed candidate was read from.
+    /// The mark of a printed candidate's digits: the mark it was read from, or, when that mark
+    /// also holds a hand-written letter ("9A" read as one mark), the narrowest part of it reading
+    /// as the same number (`MarginMarks.find` offers the digits on their own too).
     static func digitsMark(_ printed: PageNumberCandidate, _ input: PageLayoutInput) -> LayoutMark? {
         let g = input.geometry
         let cx = printed.x * Double(g.width), cy = printed.y * Double(g.height)
-        return input.marks
-            .filter { $0.value == printed.value }
-            .min { hypot(PixelRect($0.mark).midX - cx, PixelRect($0.mark).midY - cy)
-                 < hypot(PixelRect($1.mark).midX - cx, PixelRect($1.mark).midY - cy) }
-            .flatMap { hypot(PixelRect($0.mark).midX - cx, PixelRect($0.mark).midY - cy) < 2 ? $0 : nil }
+        let same = input.marks.filter { $0.value == printed.value }
+        guard let read = same
+            .min(by: { hypot(PixelRect($0.mark).midX - cx, PixelRect($0.mark).midY - cy)
+                     < hypot(PixelRect($1.mark).midX - cx, PixelRect($1.mark).midY - cy) })
+            .flatMap({ hypot(PixelRect($0.mark).midX - cx, PixelRect($0.mark).midY - cy) < 2 ? $0 : nil })
+        else { return nil }
+        return same.filter { PixelRect(read.mark).contains(PixelRect($0.mark)) }
+            .min { $0.mark.width < $1.mark.width } ?? read
     }
 
-    /// A lone letter just right of the digits (the "A" of "9A"), as `PDFPageNumbers.letterAfter`.
+    /// A lone letter just right of the digits (the "A" of "9A"), as `PDFPageNumbers.letterAfter`,
+    /// or centred in the right half of a mark that holds both (no digits-only part was read).
     static func letterMark(after digits: MarginMark, _ input: PageLayoutInput) -> MarginMark? {
         for m in input.marks where m.mark != digits && m.text.count == 1 && "ABCDabcd".contains(m.text) {
             let o = m.mark
             let gap = o.x - (digits.x + digits.width)
             let overlap = min(digits.y + digits.height, o.y + o.height) - max(digits.y, o.y)
             if gap >= -digits.height / 4, gap <= 2 * digits.height, overlap > 0 { return o }
+            if PixelRect(digits).contains(PixelRect(o)), PixelRect(o).midX > PixelRect(digits).midX { return o }
         }
         return nil
     }
@@ -433,13 +455,15 @@ public enum PageNumberLayout {
             guard let d = digits, let letter = letterMark(after: d.mark, input) else {
                 return .failure(Failure(problem: .oldNumberNotFound))
             }
-            // Only what lies right of the digits, in case the letter's mark overlaps them.
+            // Only what lies right of the digits, in case the letter's mark overlaps them. When
+            // one mark holds both, the digits end where the letter begins.
             let l = PixelRect(letter)
-            let x0 = max(l.x, Double(d.mark.x + d.mark.width) + 1)
+            let digitsEnd = PixelRect(d.mark).contains(l) ? l.x - 1 : PixelRect(d.mark).maxX
+            let x0 = max(l.x, digitsEnd + 1)
             whiteOuts.append(PixelRect(x: x0, y: l.y, width: l.maxX - x0, height: l.height))
             return .success(PageNumberDrawing(text: "", font: summary?.font ?? fallbackFont ?? defaultFont,
                                               digitHeight: Double(d.mark.height), side: side,
-                                              outerX: PixelRect(d.mark).maxX, baselineY: PixelRect(d.mark).maxY,
+                                              outerX: digitsEnd, baselineY: PixelRect(d.mark).maxY,
                                               ink: summary?.ink ?? 40, whiteOuts: whiteOuts))
         case .add, .none:
             break
@@ -536,7 +560,10 @@ public enum PageNumberLayout {
         // is; a 4 px grid can't tell a whole number from one missing its top few pixels, as on
         // fa26-1 p. 4). Its remains are whited out with `cutOffArea` and the number drawn again
         // (Steve, 2026-12-17), so they don't count as ink in the way.
-        let remains = cutOff.map { grid.edgeRemains(in: $0) } ?? []
+        let remains = cutOff.map {
+            grid.edgeRemains(in: $0, limit: PageNumberDrawing.remainsLimit(digitHeight: digitHeight,
+                                                                           digits: String(number).count))
+        } ?? []
         if !remains.isEmpty {
             // Redraw it where it was: in line with the remains, as near the top edge as the
             // scanner cut it. The song's usual place, lower down, often runs into what sat

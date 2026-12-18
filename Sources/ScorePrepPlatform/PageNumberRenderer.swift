@@ -86,6 +86,24 @@ public enum PageNumberRenderer {
 
     // MARK: Changing the page
 
+    /// The page's corrections, as `Straightener.corrections`, with the page moved (`inkOffset`)
+    /// to keep on it the page as it will be: `numbering`'s old number whited out, which needn't
+    /// stay on the page, and its new number, which must.
+    public static func corrections(for image: Raster, options: StraightenOptions, numbering: PageNumberDrawing?)
+        -> (corrections: [Correction], report: PageReport, analysis: PageAnalysis)
+    {
+        guard let numbering else { return Straightener.corrections(for: image, options: options) }
+        var changed = image
+        whiteOut(numbering, in: &changed)
+        var ink = Binarizer.inkMask(changed)
+        if let box = numbering.approximateBox {
+            let x0 = max(0, Int(box.x.rounded(.down))), x1 = min(ink.width, Int(box.maxX.rounded(.up)))
+            let y0 = max(0, Int(box.y.rounded(.down))), y1 = min(ink.height, Int(box.maxY.rounded(.up)))
+            for y in y0..<max(y0, y1) { for x in x0..<max(x0, x1) { ink.bits[y * ink.width + x] = 1 } }
+        }
+        return Straightener.corrections(for: image, options: options, edgeInk: ink)
+    }
+
     /// The page as exported: `numbering`'s white-outs made on the original, then straightened
     /// with `corrections`, then the number drawn. With neither, `image` itself.
     public static func render(_ image: Raster, corrections: [Correction], numbering: PageNumberDrawing?) -> Raster {
@@ -98,15 +116,29 @@ public enum PageNumberRenderer {
 
     /// Whites out `drawing`'s areas on the original page (before straightening).
     public static func whiteOut(_ drawing: PageNumberDrawing, in image: inout Raster) {
-        var areas = drawing.whiteOuts.map { padded($0, by: max(2, $0.height * 0.2)) }
-        if let area = drawing.cutOffArea { areas += cutOffRemains(in: area, of: image) }
+        var areas = paddedWhiteOuts(drawing)
+        if let area = drawing.cutOffArea { areas += cutOffRemains(in: area, of: image, limit: drawing.remainsLimit) }
         for area in areas { fill(area, in: &image) }
+    }
+
+    /// `drawing`'s white-outs, padded to catch the ink's soft edges, but for a letter removal
+    /// never into the digits that stay.
+    static func paddedWhiteOuts(_ drawing: PageNumberDrawing) -> [PixelRect] {
+        drawing.whiteOuts.map { r in
+            var p = padded(r, by: max(2, r.height * 0.2))
+            if drawing.text.isEmpty, r.x > drawing.outerX {
+                let x0 = max(p.x, drawing.outerX + 1)
+                p = PixelRect(x: x0, y: p.y, width: p.maxX - x0, height: p.height)
+            }
+            return p
+        }
     }
 
     /// Draws `drawing`'s number on the straightened page. `corrections` are the ones the page
     /// was straightened with (empty if it wasn't), so the number lands where its anchor went.
     public static func drawNumber(_ drawing: PageNumberDrawing, corrections: [Correction], on image: inout Raster) {
-        guard !drawing.text.isEmpty, let placed = placement(drawing, corrections: corrections) else { return }
+        guard !drawing.text.isEmpty,
+              let placed = placement(drawing, corrections: corrections, page: (image.width, image.height)) else { return }
         let box = placed.box
         let x0 = Int(box.x.rounded(.down)) - 2, y0 = Int(box.y.rounded(.down)) - 2
         let w = Int(box.width.rounded(.up)) + 5, h = Int(box.height.rounded(.up)) + 5
@@ -137,9 +169,11 @@ public enum PageNumberRenderer {
     }
 
     /// Where the number goes on the straightened page: its ink box and the font size giving
-    /// the right digit height.
-    public static func placement(_ drawing: PageNumberDrawing, corrections: [Correction])
-        -> (box: PixelRect, fontSize: Double)? {
+    /// the right digit height. With `page`, the box is kept a pixel inside it: straightening can
+    /// carry a number placed near the top edge off it (a corner rises by up to ~17 px), which
+    /// the page's move (`corrections(for:options:numbering:)`) usually prevents, but not always.
+    public static func placement(_ drawing: PageNumberDrawing, corrections: [Correction],
+                                 page: (width: Int, height: Int)? = nil) -> (box: PixelRect, fontSize: Double)? {
         guard !drawing.text.isEmpty else { return nil }
         let unit = makeLine(drawing.text, font: drawing.font, size: 100)
         let ink = CTLineGetImageBounds(unit, nil)
@@ -149,15 +183,22 @@ public enum PageNumberRenderer {
         let size = 100 * drawing.digitHeight / digits.height
         let width = ink.width * size / 100, height = drawing.digitHeight
         let anchor = Straightener.outputPoint(corrections, x: drawing.outerX, y: drawing.baselineY)
-        let x = drawing.side == .right ? anchor.x - width : anchor.x
-        return (PixelRect(x: x, y: anchor.y - height, width: width, height: height), size)
+        var x = drawing.side == .right ? anchor.x - width : anchor.x
+        var y = anchor.y - height
+        if let page {
+            x = min(max(x, 1), Double(page.width) - 1 - width)
+            y = min(max(y, 1), Double(page.height) - 1 - height)
+        }
+        return (PixelRect(x: x, y: y, width: width, height: height), size)
     }
 
     /// Where `drawing`'s white-outs are after straightening, for showing them (padded as whited out).
     public static func whiteOutAreas(_ drawing: PageNumberDrawing, corrections: [Correction], original: Raster?)
         -> [PixelRect] {
-        var areas = drawing.whiteOuts.map { padded($0, by: max(2, $0.height * 0.2)) }
-        if let area = drawing.cutOffArea, let original { areas += cutOffRemains(in: area, of: original) }
+        var areas = paddedWhiteOuts(drawing)
+        if let area = drawing.cutOffArea, let original {
+            areas += cutOffRemains(in: area, of: original, limit: drawing.remainsLimit)
+        }
         return areas.map { r in
             let corners = [(r.x, r.y), (r.maxX, r.y), (r.x, r.maxY), (r.maxX, r.maxY)]
                 .map { Straightener.outputPoint(corrections, x: $0.0, y: $0.1) }
@@ -202,9 +243,11 @@ public enum PageNumberRenderer {
         }
     }
 
-    /// Boxes of small ink components that touch the top edge inside `area`: the remains of a
-    /// number the scanner cut off.
-    static func cutOffRemains(in area: PixelRect, of image: Raster) -> [PixelRect] {
+    /// Boxes of small ink components that touch the top edge inside `area`, each within `limit`
+    /// (`PageNumberDrawing.remainsLimit`): the remains of a number the scanner cut off, not a
+    /// note or anything else that happens to reach the edge. `InkGrid.edgeRemains` finds the
+    /// same in the layout.
+    static func cutOffRemains(in area: PixelRect, of image: Raster, limit: (width: Double, height: Double)) -> [PixelRect] {
         let gray = image.grayscale()
         let x0 = max(0, Int(area.x)), x1 = min(gray.width, Int(area.maxX))
         let y1 = min(gray.height, Int(area.maxY))
@@ -231,7 +274,7 @@ public enum PageNumberRenderer {
                 }
             }
             // Only small marks wholly inside the area, never music or text running into it.
-            if !escaped, maxY < y1 - 1 {
+            if !escaped, maxY < y1 - 1, Double(maxX - minX + 1) <= limit.width, Double(maxY + 1) <= limit.height {
                 boxes.append(padded(PixelRect(x: Double(minX), y: 0, width: Double(maxX - minX + 1), height: Double(maxY + 1)), by: 2))
             }
         }

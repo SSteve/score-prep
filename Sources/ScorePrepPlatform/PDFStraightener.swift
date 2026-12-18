@@ -260,7 +260,7 @@ public enum PDFStraightener {
             } else {
                 var options = settings.options
                 if mode == .rotateOnly { options.rotateOnly = true }
-                let planned = Straightener.corrections(for: raster, options: options)
+                let planned = PageNumberRenderer.corrections(for: raster, options: options, numbering: numbering)
                 result.report = planned.report
                 result.before = PageMeasurement(planned.analysis)
                 if let dir = settings.debugDirectory {

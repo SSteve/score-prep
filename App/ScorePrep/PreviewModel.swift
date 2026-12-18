@@ -131,7 +131,7 @@ final class PreviewModel {
         } else {
             var options = StraightenOptions()
             options.rotateOnly = key.mode == .rotateOnly
-            let planned = Straightener.corrections(for: raster, options: options)
+            let planned = PageNumberRenderer.corrections(for: raster, options: options, numbering: key.numbering)
             corrections = planned.corrections
             analysis = planned.analysis
             preview.report = planned.report

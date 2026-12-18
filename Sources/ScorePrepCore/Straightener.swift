@@ -174,7 +174,11 @@ public enum Straightener {
     /// Analyses `image` and works out its corrections without applying them, so other changes
     /// (page numbers) can be made to the page first. Empty when the page is left as it is.
     /// `apply(corrections, to: image)` gives what `straighten` returns.
-    public static func corrections(for image: Raster, options: StraightenOptions = .init())
+    ///
+    /// `edgeInk` is the ink to keep on the page when the result is moved (`inkOffset`); by
+    /// default the image's own. A page-number change passes the page as it will be: old numbers
+    /// whited out, the new number's box filled.
+    public static func corrections(for image: Raster, options: StraightenOptions = .init(), edgeInk: BitMask? = nil)
         -> (corrections: [Correction], report: PageReport, analysis: PageAnalysis)
     {
         let analysis = PageAnalyzer.analyze(image)
@@ -184,7 +188,7 @@ public enum Straightener {
         func finished(_ corrections: [Correction], _ report: PageReport)
             -> (corrections: [Correction], report: PageReport, analysis: PageAnalysis)
         {
-            let offset = inkOffset(corrections, ink: Binarizer.inkMask(image))
+            let offset = inkOffset(corrections, ink: edgeInk ?? Binarizer.inkMask(image))
             guard offset != (0, 0) else { return (corrections, report, analysis) }
             var corrections = corrections, report = report
             corrections[corrections.count - 1].offsetX = offset.x

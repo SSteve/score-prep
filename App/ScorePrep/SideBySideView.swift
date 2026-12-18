@@ -49,6 +49,10 @@ struct SideBySideView: View {
                            zoom: $zoom, pinch: $pinch, sync: sync, numberOverlay: numberOverlay,
                            numberMarks: preview.after == nil ? nil : preview.numberMarks)
         }
+        // Kept a point away from the sidebar, inspector and toolbar: a scroll view that touches
+        // them extends underneath (the pane only clips it), so legacy scroll bars were placed
+        // over the page and a fitted page could still scroll.
+        .padding(EdgeInsets(top: 1, leading: 1, bottom: 0, trailing: 1))
         .background(Color(nsColor: .separatorColor))
     }
 }
@@ -139,8 +143,8 @@ private struct ComparisonPane: View {
 /// when one scrolls, the others are moved to match. This is done in AppKit, on the clip views'
 /// bounds-change notifications, because following through SwiftUI's `ScrollPosition` lags.
 ///
-/// Positions are compared after removing each scroll view's content insets, because a pane next
-/// to the floating sidebar extends under it and has a leading inset the other pane doesn't.
+/// Positions are compared after removing each scroll view's content insets, in case one pane has
+/// insets the other doesn't (a pane touching the sidebar or inspector would extend under it).
 final class ScrollSync: NSObject {
     private let scrollViews = NSHashTable<NSScrollView>.weakObjects()
     private var isSyncing = false

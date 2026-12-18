@@ -7,14 +7,22 @@ import SwiftUI
 /// How a page-number change is shown on the "after" side (screen only, never exported): dashed red
 /// boxes where something is whited out, a blue box around the new number, an arrow for a move,
 /// and inside the boxes an onion skin (removed ink as a faint red ghost, the new number in blue).
-/// Holding Space shows the page without the change in the same areas.
+/// Holding a key shows one part of it in the same areas (`NumberChangeLayer`).
 nonisolated struct PageNumberMarks: Sendable {
-    /// A changed part of the page, in page pixels, with its onion skin and its look before the change.
+    /// A changed part of the page, in page pixels, with its onion skin, its look before the change,
+    /// and what is removed and what is added, each on its own.
     struct Patch: Sendable {
         var rect: CGRect
         var ghost: CGImage
         var original: CGImage
+        /// The area whited out, with the removed ink in red (opaque).
+        var removed: CGImage
+        /// The area whited out, with the new number in blue (opaque).
+        var added: CGImage
     }
+
+    static let red: (r: Double, g: Double, b: Double) = (0.85, 0.1, 0.1)
+    static let blue: (r: Double, g: Double, b: Double) = (0.1, 0.35, 0.95)
 
     var patches: [Patch]
     var whiteOuts: [CGRect]
@@ -23,8 +31,10 @@ nonisolated struct PageNumberMarks: Sendable {
     var arrow: (from: CGPoint, to: CGPoint)?
 
     /// The marks for `numbered`, the page with the change made, against `plain`, the same page
-    /// without it (both straightened with `corrections`).
-    init(drawing: PageNumberDrawing, corrections: [Correction], original: Raster, plain: Raster, numbered: Raster) {
+    /// without it, and `cleaned`, the page whited out but without the new number (all three
+    /// straightened with `corrections`).
+    init(drawing: PageNumberDrawing, corrections: [Correction], original: Raster, plain: Raster, cleaned: Raster,
+         numbered: Raster) {
         whiteOuts = PageNumberRenderer.whiteOutAreas(drawing, corrections: corrections, original: original).map(CGRect.init)
         newNumber = PageNumberRenderer.placement(drawing, corrections: corrections, page: (plain.width, plain.height)).map { CGRect($0.box) }
         arrow = nil
@@ -49,23 +59,30 @@ nonisolated struct PageNumberMarks: Sendable {
             while let i = merged.firstIndex(where: { $0.intersects(r) }) { r = r.union(merged.remove(at: i)) }
             merged.append(r)
         }
-        patches = merged.compactMap { Self.patch($0, plain: plain, numbered: numbered) }
+        patches = merged.compactMap { Self.patch($0, plain: plain, cleaned: cleaned, numbered: numbered) }
     }
 
     private static func distance(_ a: CGRect, _ b: CGRect) -> CGFloat {
         hypot(a.midX - b.midX, a.midY - b.midY)
     }
 
-    private static func patch(_ r: CGRect, plain: Raster, numbered: Raster) -> Patch? {
+    private static func patch(_ r: CGRect, plain: Raster, cleaned: Raster, numbered: Raster) -> Patch? {
         let x0 = Int(r.minX), y0 = Int(r.minY), w = Int(r.width), h = Int(r.height)
         guard w > 0, h > 0 else { return nil }
         var ghost = [UInt8](repeating: 0, count: w * h * 4)
         var before = [UInt8](repeating: 0, count: w * h)
+        var removed = [UInt8](repeating: 255, count: w * h * 4)
+        var added = [UInt8](repeating: 255, count: w * h * 4)
         for y in 0..<h {
             for x in 0..<w {
                 let p = gray(plain, x0 + x, y0 + y), n = gray(numbered, x0 + x, y0 + y)
+                let c = gray(cleaned, x0 + x, y0 + y)
                 before[y * w + x] = p
                 let o = (y * w + x) * 4
+                // Removed and added on their own, against the whited-out page, so old and new
+                // ink that overlap each show in full.
+                tint(&removed, at: o, paper: c, ink: p, color: red)
+                tint(&added, at: o, paper: c, ink: n, color: blue)
                 if n > p {
                     // Ink removed: a faint red ghost of it (premultiplied RGBA).
                     let a = Double(n - p) / 255 * 0.45
@@ -77,8 +94,20 @@ nonisolated struct PageNumberMarks: Sendable {
                 }
             }
         }
-        guard let g = image(ghost, w, h, channels: 4), let b = image(before, w, h, channels: 1) else { return nil }
-        return Patch(rect: CGRect(x: x0, y: y0, width: w, height: h), ghost: g, original: b)
+        guard let g = image(ghost, w, h, channels: 4), let b = image(before, w, h, channels: 1),
+              let rm = image(removed, w, h, channels: 4), let ad = image(added, w, h, channels: 4) else { return nil }
+        return Patch(rect: CGRect(x: x0, y: y0, width: w, height: h), ghost: g, original: b, removed: rm, added: ad)
+    }
+
+    /// An opaque pixel of `paper`, drawn toward `color` by as much as `ink` is darker than it.
+    private static func tint(_ out: inout [UInt8], at o: Int, paper: UInt8, ink: UInt8,
+                             color: (r: Double, g: Double, b: Double)) {
+        let base = Double(paper)
+        let a = ink < paper ? Double(paper - ink) / Double(max(paper, 1)) : 0
+        out[o] = UInt8(base * (1 - a) + 255 * color.r * a)
+        out[o + 1] = UInt8(base * (1 - a) + 255 * color.g * a)
+        out[o + 2] = UInt8(base * (1 - a) + 255 * color.b * a)
+        out[o + 3] = 255
     }
 
     private static func gray(_ r: Raster, _ x: Int, _ y: Int) -> UInt8 {
@@ -107,41 +136,55 @@ struct PageNumberMarksView: View {
     let marks: PageNumberMarks
     var imageWidth: CGFloat
     var size: CGSize
-    /// Space is held: show the page as it was in the changed areas, without the marks.
-    var showOriginal: Bool
+    /// What to show, by the key held.
+    var layer: NumberChangeLayer
 
-    private static let red = Color(red: 0.85, green: 0.1, blue: 0.1)
-    private static let blue = Color(red: 0.1, green: 0.35, blue: 0.95)
+    private static let red = Color(red: PageNumberMarks.red.r, green: PageNumberMarks.red.g, blue: PageNumberMarks.red.b)
+    private static let blue = Color(red: PageNumberMarks.blue.r, green: PageNumberMarks.blue.g,
+                                    blue: PageNumberMarks.blue.b)
 
     var body: some View {
         let s = size.width / imageWidth
         ZStack(alignment: .topLeading) {
             ForEach(marks.patches.indices, id: \.self) { i in
                 let p = marks.patches[i]
-                Image(decorative: showOriginal ? p.original : p.ghost, scale: 1)
+                Image(decorative: image(of: p), scale: 1)
                     .resizable()
                     .interpolation(.high)
                     .frame(width: p.rect.width * s, height: p.rect.height * s)
                     .offset(x: p.rect.minX * s, y: p.rect.minY * s)
             }
-            if !showOriginal {
+            if layer != .asItWas {
                 Canvas { context, _ in
                     let pad: CGFloat = 3
-                    for r in marks.whiteOuts {
-                        context.stroke(Path(scaled(r, s).insetBy(dx: -pad, dy: -pad)), with: .color(Self.red),
-                                       style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
+                    if layer != .added {
+                        for r in marks.whiteOuts {
+                            context.stroke(Path(scaled(r, s).insetBy(dx: -pad, dy: -pad)), with: .color(Self.red),
+                                           style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
+                        }
                     }
-                    if let r = marks.newNumber {
-                        context.stroke(Path(scaled(r, s).insetBy(dx: -pad - 2, dy: -pad - 2)), with: .color(Self.blue),
-                                       lineWidth: 2)
+                    if layer != .removed {
+                        if let r = marks.newNumber {
+                            context.stroke(Path(scaled(r, s).insetBy(dx: -pad - 2, dy: -pad - 2)),
+                                           with: .color(Self.blue), lineWidth: 2)
+                        }
+                        if let arrow = marks.arrow { drawArrow(arrow, scale: s, in: context) }
                     }
-                    if let arrow = marks.arrow { drawArrow(arrow, scale: s, in: context) }
                 }
                 .frame(width: size.width, height: size.height)
             }
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
         .allowsHitTesting(false)
+    }
+
+    private func image(of p: PageNumberMarks.Patch) -> CGImage {
+        switch layer {
+        case .marked: p.ghost
+        case .asItWas: p.original
+        case .removed: p.removed
+        case .added: p.added
+        }
     }
 
     private func scaled(_ r: CGRect, _ s: CGFloat) -> CGRect {

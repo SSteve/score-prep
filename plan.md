@@ -409,6 +409,7 @@ Fixed after Steve tried sp26 p. 4 (a move, shown as "Something is in the way"): 
 - [x] Design
 - [ ] Code review, then merge into `main` (ask Steve first)
 - Manual edits on the page moved to Feature I (2026-12-17).
+- [ ] Hold ← or → to see one side of a change (Steve, 2026-12-17; built 2026-12-17, Steve to try it in the app). On the "after" side only, like Space: hold ← for only what is removed (the area whited out, the removed ink in full red, the dashed red boxes; no new number, no blue), hold → for only what is added (the area whited out, the new number in blue, the blue box and arrow; no red). For a number replaced in place, where the onion skin's red and blue overlap. Both are drawn against the page whited out but without the new number (`PageNumberRenderer.renderStages`), so ink where old and new strokes cross shows in each. Same rules as Space (`HoldKeys`): only on a page with a change, held not toggled, left alone in a text field or on a focused control; on such a page ← and → no longer scroll a zoomed page sideways.
 
 ### Feature C — Folder and tablet layouts (**Preliminary**)
 
@@ -677,3 +678,4 @@ For now the app runs only on Steve's Mac (signed to run locally, no sandbox). Be
 | 2026-12-17 | Code-review fixes for B2: removing a letter never pads its white-out into the kept digits; a "9A" read as one mark uses its digits-only part (or ends the digits where the letter begins); only number-sized ink at the top edge counts as a cut-off number's remains (≤ 1.2 digits tall, ≤ the number plus a digit wide), so notes reaching the edge aren't erased; the page's ink offset is worked out on the page as exported (old number whited out, new number's box as ink), and the new number is kept a pixel inside the page. On fa26-1 the same 6 numbers are drawn; the 5 pages with redrawn cut-off numbers move 2 px less, with the numbers whole. |
 | 2026-12-17 | Holding Space shows the page as it was only on a page with a page-number change; elsewhere Space works as usual (scrolls, presses a focused button), and on a focused AppKit control it works the control. A page whose page numbers couldn't be read (a Vision error) says so in the review and is left as it is, rather than showing "Something is in the way". |
 | 2026-12-17 | Feature B merged into `main` after code review (REVIEW.md) and the fixes from it. |
+| 2026-12-17 | Holding ← shows only what is removed (in red), holding → only what is added (in blue), on the "after" side, held like Space (Steve). |

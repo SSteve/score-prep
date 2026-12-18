@@ -233,7 +233,7 @@ struct PageImage: View {
     var size: CGSize
     /// The page-number change to mark on the page (the "after" side only).
     var numberMarks: PageNumberMarks? = nil
-    @Environment(\.showsPageAsItWas) private var showsPageAsItWas
+    @Environment(\.numberChangeLayer) private var numberChangeLayer
 
     var body: some View {
         Image(decorative: image, scale: 1)
@@ -249,7 +249,7 @@ struct PageImage: View {
             .overlay(alignment: .topLeading) {
                 if let numberMarks {
                     PageNumberMarksView(marks: numberMarks, imageWidth: imageWidth, size: size,
-                                        showOriginal: showsPageAsItWas)
+                                        layer: numberChangeLayer)
                 }
             }
     }

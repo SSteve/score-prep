@@ -36,6 +36,19 @@ import ScorePrepCore
         }
     }
 
+    /// The stages the app shows on their own (← removed, → added) make up the exported page.
+    @Test func stagesMatchTheExportedPage() {
+        let before = Self.page()
+        let stages = PageNumberRenderer.renderStages(before, corrections: [], numbering: Self.drawing)
+        #expect(stages.page == PageNumberRenderer.render(before, corrections: [], numbering: Self.drawing))
+        #expect(stages.numberingChanged)
+        // Cleaned: the old number whited out, the new one not drawn yet.
+        let old = (40..<70).flatMap { y in (300..<330).map { stages.cleaned.data[y * 400 + $0] } }
+        #expect(old.allSatisfy { $0 == 245 })
+        let box = (40..<70).flatMap { y in (40..<70).map { stages.cleaned.data[y * 400 + $0] } }
+        #expect(box.allSatisfy { $0 == 245 })
+    }
+
     @Test func withoutChangesThePageIsUntouched() {
         let before = Self.page()
         #expect(PageNumberRenderer.render(before, corrections: [], numbering: nil) == before)

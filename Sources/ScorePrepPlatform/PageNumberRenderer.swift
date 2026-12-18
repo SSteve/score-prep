@@ -114,12 +114,21 @@ public enum PageNumberRenderer {
     /// draw and there was nothing to white out).
     public static func renderReportingChange(_ image: Raster, corrections: [Correction], numbering: PageNumberDrawing?)
         -> (page: Raster, numberingChanged: Bool) {
-        var page = image
+        let stages = renderStages(image, corrections: corrections, numbering: numbering)
+        return (stages.page, stages.numberingChanged)
+    }
+
+    /// As `renderReportingChange`, and also `cleaned`: the page whited out and straightened, before
+    /// the number is drawn (the app shows what is removed and what is added on their own).
+    public static func renderStages(_ image: Raster, corrections: [Correction], numbering: PageNumberDrawing?)
+        -> (cleaned: Raster, page: Raster, numberingChanged: Bool) {
+        var cleaned = image
         var changed = false
-        if let numbering { changed = whiteOut(numbering, in: &page) }
-        if !corrections.isEmpty { page = Straightener.apply(corrections, to: page) }
+        if let numbering { changed = whiteOut(numbering, in: &cleaned) }
+        if !corrections.isEmpty { cleaned = Straightener.apply(corrections, to: cleaned) }
+        var page = cleaned
         if let numbering, drawNumber(numbering, corrections: corrections, on: &page) { changed = true }
-        return (page, changed)
+        return (cleaned, page, changed)
     }
 
     /// Whites out `drawing`'s areas on the original page (before straightening). Returns whether

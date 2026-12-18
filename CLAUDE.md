@@ -51,7 +51,8 @@ add results, and log decisions in its "Decisions log" table.
   works out the page's move (`inkOffset`) on the page as exported (old number whited out, new one counted as
   ink), and the export and the app's preview both use it. The
   export draws only drawings exactly as approved. In the app, `PageNumberMarks` draws the boxes and
-  onion skin on the "after" side and `HoldSpace` shows the page as it was (only on a page with a change; elsewhere Space works as usual). `SCOREPREP_READER_DEBUG=DIR` saves the images given to Vision.
+  onion skin on the "after" side; `HoldKeys` shows the page as it was while Space is held, only what is removed while ← is
+  held and only what is added while → is held (only on a page with a change; elsewhere the keys work as usual). `SCOREPREP_READER_DEBUG=DIR` saves the images given to Vision.
 - `Sources/score-prep` — CLI (swift-argument-parser): `straighten in.pdf -o out.pdf [--pages]
   [--rotate-only] [--jpeg-quality] [--debug DIR] [--json] [--jobs]` (macOS),
   `--page-numbers` and `--page-number-review DIR` (B2 testing, automatic plan without review),

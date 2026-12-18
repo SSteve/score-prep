@@ -142,9 +142,10 @@ final class PreviewModel {
         var output = plain
         if let numbering = key.numbering {
             try Task.checkCancellation()
-            output = PageNumberRenderer.render(raster, corrections: corrections, numbering: numbering)
+            let stages = PageNumberRenderer.renderStages(raster, corrections: corrections, numbering: numbering)
+            output = stages.page
             preview.numberMarks = PageNumberMarks(drawing: numbering, corrections: corrections, original: raster,
-                                                  plain: plain, numbered: output)
+                                                  plain: plain, cleaned: stages.cleaned, numbered: output)
         }
         if output == raster {
             preview.after = before

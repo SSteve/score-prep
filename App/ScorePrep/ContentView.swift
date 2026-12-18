@@ -22,8 +22,8 @@ struct ContentView: View {
     @State private var selection: Set<UUID> = []
     @State private var showInspector = true
     @State private var showLines = false
-    /// Space is held: show the page as it was where its page number changes.
-    @State private var spaceHeld = false
+    /// Which part of a page-number change is shown, by the key held (Space, ←, →).
+    @State private var numberChangeLayer = NumberChangeLayer.marked
     @State private var zoom = 1.0
     @AppStorage("comparisonMode") private var comparisonMode = ComparisonMode.swipe
     @State private var isAddingScans = false
@@ -136,8 +136,8 @@ struct ContentView: View {
             // page-number panel can stay in place between pages.
             .coordinateSpace(.named(PageNumberOverlay.space))
             .environment(overlayPlacement)
-            .environment(\.showsPageAsItWas, spaceHeld)
-            .background { HoldSpace(isHeld: $spaceHeld, isActive: showsNumberChange) }
+            .environment(\.numberChangeLayer, numberChangeLayer)
+            .background { HoldKeys(layer: $numberChangeLayer, isActive: showsNumberChange) }
         }
         .onChange(of: previewNumbering) { updatePreview() }
         .sheet(isPresented: Binding(get: { goTo != nil }, set: { if !$0 { goTo = nil } }),
@@ -178,7 +178,7 @@ struct ContentView: View {
         }
     }
 
-    /// Whether the page shown has a page-number change marked on it, which holding Space hides.
+    /// Whether the page shown has a page-number change marked on it, which holding Space, ← or → changes.
     private var showsNumberChange: Bool {
         guard let preview = previews.preview else { return false }
         return preview.numberMarks != nil && preview.after != nil

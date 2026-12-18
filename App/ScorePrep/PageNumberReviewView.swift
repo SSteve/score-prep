@@ -163,7 +163,7 @@ struct PageNumberReviewView: View {
     private func include(_ row: PageNumberRow) -> Bool {
         switch filter {
         case .all: true
-        case .changes: row.change != .none || row.layout.problem != nil
+        case .changes: row.change != .none || row.hasProblem
         case .check: row.needsAttention
         }
     }
@@ -193,7 +193,7 @@ private struct ReviewRow: View {
                 .frame(width: 34, alignment: .trailing)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Printed: \(r.printedDescription)")
-                Text(row.layout.problem?.title ?? row.statusTitle)
+                Text(row.problemTitle ?? row.statusTitle)
                     .font(.caption)
                     .foregroundStyle(row.needsAttention ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
             }
@@ -203,7 +203,7 @@ private struct ReviewRow: View {
                 .foregroundStyle(r.number == nil ? .secondary : .primary)
                 .frame(minWidth: 30, alignment: .trailing)
             Image(systemName: row.changeSystemImage)
-                .foregroundStyle(row.layout.problem != nil ? AnyShapeStyle(.orange)
+                .foregroundStyle(row.hasProblem ? AnyShapeStyle(.orange)
                                  : row.change == .none ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.blue))
                 .frame(width: 18)
                 .help(row.changeDescription)

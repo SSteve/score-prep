@@ -107,18 +107,30 @@ public enum PageNumberRenderer {
     /// The page as exported: `numbering`'s white-outs made on the original, then straightened
     /// with `corrections`, then the number drawn. With neither, `image` itself.
     public static func render(_ image: Raster, corrections: [Correction], numbering: PageNumberDrawing?) -> Raster {
-        var page = image
-        if let numbering { whiteOut(numbering, in: &page) }
-        if !corrections.isEmpty { page = Straightener.apply(corrections, to: page) }
-        if let numbering { drawNumber(numbering, corrections: corrections, on: &page) }
-        return page
+        renderReportingChange(image, corrections: corrections, numbering: numbering).page
     }
 
-    /// Whites out `drawing`'s areas on the original page (before straightening).
-    public static func whiteOut(_ drawing: PageNumberDrawing, in image: inout Raster) {
+    /// As `render`, and whether `numbering` changed any pixel (false if, say, its font couldn't
+    /// draw and there was nothing to white out).
+    public static func renderReportingChange(_ image: Raster, corrections: [Correction], numbering: PageNumberDrawing?)
+        -> (page: Raster, numberingChanged: Bool) {
+        var page = image
+        var changed = false
+        if let numbering { changed = whiteOut(numbering, in: &page) }
+        if !corrections.isEmpty { page = Straightener.apply(corrections, to: page) }
+        if let numbering, drawNumber(numbering, corrections: corrections, on: &page) { changed = true }
+        return (page, changed)
+    }
+
+    /// Whites out `drawing`'s areas on the original page (before straightening). Returns whether
+    /// any pixel changed.
+    @discardableResult
+    public static func whiteOut(_ drawing: PageNumberDrawing, in image: inout Raster) -> Bool {
         var areas = paddedWhiteOuts(drawing)
         if let area = drawing.cutOffArea { areas += cutOffRemains(in: area, of: image, limit: drawing.remainsLimit) }
-        for area in areas { fill(area, in: &image) }
+        var changed = false
+        for area in areas where fill(area, in: &image) { changed = true }
+        return changed
     }
 
     /// `drawing`'s white-outs, padded to catch the ink's soft edges, but for a letter removal
@@ -136,13 +148,15 @@ public enum PageNumberRenderer {
 
     /// Draws `drawing`'s number on the straightened page. `corrections` are the ones the page
     /// was straightened with (empty if it wasn't), so the number lands where its anchor went.
-    public static func drawNumber(_ drawing: PageNumberDrawing, corrections: [Correction], on image: inout Raster) {
+    /// Returns whether any pixel changed.
+    @discardableResult
+    public static func drawNumber(_ drawing: PageNumberDrawing, corrections: [Correction], on image: inout Raster) -> Bool {
         guard !drawing.text.isEmpty,
-              let placed = placement(drawing, corrections: corrections, page: (image.width, image.height)) else { return }
+              let placed = placement(drawing, corrections: corrections, page: (image.width, image.height)) else { return false }
         let box = placed.box
         let x0 = Int(box.x.rounded(.down)) - 2, y0 = Int(box.y.rounded(.down)) - 2
         let w = Int(box.width.rounded(.up)) + 5, h = Int(box.height.rounded(.up)) + 5
-        guard w > 0, h > 0, let ctx = grayContext(w, h) else { return }
+        guard w > 0, h > 0, let ctx = grayContext(w, h) else { return false }
         // Glyph space has y up; the bitmap's first row is the top.
         let line = makeLine(drawing.text, font: drawing.font, size: placed.fontSize)
         let ink = CTLineGetImageBounds(line, nil)
@@ -150,6 +164,7 @@ public enum PageNumberRenderer {
         CTLineDraw(line, ctx)
         let cover = readCoverage(ctx, w, h)
         let inkLevel = Float(drawing.ink), ch = image.channels
+        var changed = false
         for y in 0..<h {
             let iy = y0 + y
             guard iy >= 0, iy < image.height else { continue }
@@ -162,10 +177,12 @@ public enum PageNumberRenderer {
                     let i = (iy * image.width + ix) * ch + c
                     let v = Float(image.data[i])
                     // Darken only: the number never lightens what is under it.
-                    image.data[i] = UInt8(min(v, v * (1 - a) + inkLevel * a).rounded())
+                    let new = UInt8(min(v, v * (1 - a) + inkLevel * a).rounded())
+                    if new != image.data[i] { image.data[i] = new; changed = true }
                 }
             }
         }
+        return changed
     }
 
     /// Where the number goes on the straightened page: its ink box and the font size giving
@@ -211,18 +228,24 @@ public enum PageNumberRenderer {
         PixelRect(x: r.x - p, y: r.y - p, width: r.width + 2 * p, height: r.height + 2 * p)
     }
 
-    /// Fills `area` with the paper colour around it.
-    static func fill(_ area: PixelRect, in image: inout Raster) {
+    /// Fills `area` with the paper colour around it. Returns whether any pixel changed.
+    @discardableResult
+    static func fill(_ area: PixelRect, in image: inout Raster) -> Bool {
         let x0 = max(0, Int(area.x.rounded(.down))), y0 = max(0, Int(area.y.rounded(.down)))
         let x1 = min(image.width, Int(area.maxX.rounded(.up))), y1 = min(image.height, Int(area.maxY.rounded(.up)))
-        guard x0 < x1, y0 < y1 else { return }
+        guard x0 < x1, y0 < y1 else { return false }
         let ch = image.channels
         let paper = paperColor(around: (x0, y0, x1, y1), in: image)
+        var changed = false
         for y in y0..<y1 {
             for x in x0..<x1 {
-                for c in 0..<ch { image.data[(y * image.width + x) * ch + c] = paper[c] }
+                for c in 0..<ch {
+                    let i = (y * image.width + x) * ch + c
+                    if image.data[i] != paper[c] { image.data[i] = paper[c]; changed = true }
+                }
             }
         }
+        return changed
     }
 
     /// The paper colour in a ring around a box: per channel, the median of the ring's lighter

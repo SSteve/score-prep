@@ -255,6 +255,7 @@ public enum PDFStraightener {
         do {
             let raster = try PageImageCodec.decode(image)
             var output = raster
+            var numberingChanged = false
             if mode == .off {
                 result.status = .skipped
             } else {
@@ -273,10 +274,17 @@ public enum PDFStraightener {
                 case .straightened: result.status = .straightened
                 case .rotatedOnly: result.status = .rotatedOnly
                 }
-                output = PageNumberRenderer.render(raster, corrections: planned.corrections, numbering: numbering)
+                (output, numberingChanged) = PageNumberRenderer.renderReportingChange(
+                    raster, corrections: planned.corrections, numbering: numbering)
             }
-            if mode == .off { output = PageNumberRenderer.render(raster, corrections: [], numbering: numbering) }
-            if let numbering { result.numberDrawn = numbering.text.isEmpty ? "letter removed" : numbering.text }
+            if mode == .off {
+                (output, numberingChanged) = PageNumberRenderer.renderReportingChange(
+                    raster, corrections: [], numbering: numbering)
+            }
+            // Only pages the change actually reached count as numbered.
+            if let numbering, numberingChanged {
+                result.numberDrawn = numbering.text.isEmpty ? "letter removed" : numbering.text
+            }
             if output == raster {
                 // Nothing changed: copy the page as it is.
                 result.seconds = Date().timeIntervalSince(start)

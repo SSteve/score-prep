@@ -14,11 +14,21 @@ nonisolated struct PageNumberRow: Identifiable, Sendable, Equatable {
     var startsSong = false
     /// What would be drawn and whited out, or why the proposed change can't be made.
     var layout = PageNumberLayoutResult()
+    /// Why the page's numbers couldn't be read, if they couldn't. Nothing is then done to the page.
+    var readError: String?
 
     /// What will be done to the page: the review's change, unless it can't be made or the page's
     /// number turns out to be printed (unread) where it would be added.
     var change: PageNumberChange {
-        layout.problem == nil && layout.printedUnread == nil ? reviewed.change : .none
+        !hasProblem && layout.printedUnread == nil ? reviewed.change : .none
+    }
+
+    /// The page's numbers couldn't be read, or its change can't be made.
+    var hasProblem: Bool { readError != nil || layout.problem != nil }
+
+    /// What is wrong with the page, in a few words, if anything.
+    @MainActor var problemTitle: String? {
+        readError != nil ? "Couldn't read page numbers" : layout.problem?.title
     }
     /// How the number was decided: "Printed, not read" when the number was worked out and a
     /// number-sized mark sits where it would be added.
@@ -27,10 +37,11 @@ nonisolated struct PageNumberRow: Identifiable, Sendable, Equatable {
     }
 
     /// Needs a person: nobody decided its number, or its change can't be made.
-    var needsAttention: Bool { reviewed.needsAttention || layout.problem != nil }
+    var needsAttention: Bool { reviewed.needsAttention || hasProblem }
 
     /// What will be done to the page, e.g. "Add number" or "Left as is (would add number)".
     @MainActor var changeDescription: String {
+        if let readError { return "Couldn't read page numbers: \(readError)" }
         if layout.printedUnread != nil, !reviewed.leftAsIs { return "No change (number printed, not read)" }
         guard let problem = layout.problem else { return reviewed.changeDescription }
         return "\(problem.title): \(reviewed.change.title.lowercased()) not done"
@@ -38,7 +49,7 @@ nonisolated struct PageNumberRow: Identifiable, Sendable, Equatable {
 
     @MainActor var changeSystemImage: String {
         if reviewed.leftAsIs { return "hand.raised.fill" }
-        return layout.problem == nil ? change.systemImage : "exclamationmark.triangle.fill"
+        return hasProblem ? "exclamationmark.triangle.fill" : change.systemImage
     }
 }
 
@@ -77,6 +88,9 @@ final class PageNumbersModel {
     /// Pages whose numbers haven't been read yet; the proposal waits for them.
     private(set) var pending = 0
     private var rowIndex: [UUID: Int] = [:]
+    /// `approvedDrawings` for the approval it was worked out for, until the rows change: the
+    /// preview asks for it whenever the window redraws.
+    @ObservationIgnored private var approvedCache: (approval: ApprovedPageNumbers, drawings: [UUID: PageNumberDrawing])?
 
     func row(_ id: UUID) -> PageNumberRow? { rowIndex[id].map { rows[$0] } }
 
@@ -113,12 +127,15 @@ final class PageNumbersModel {
         let reviewed = PageNumberReview.review(plan, edits: edits)
         let layout = PageNumberLayout.plan(reviewed, inputs: layoutInputs)
         let newRows = project.pages.enumerated().map { i, entry in
-            PageNumberRow(number: i + 1, entry: entry, reviewed: reviewed[i],
-                          startsSong: reviewed[i].song != nil && (i == 0 || reviewed[i - 1].song != reviewed[i].song),
-                          layout: layout[i])
+            // A page whose numbers couldn't be read has nothing to lay out: say why instead.
+            let readError = states[i]?.numbersError
+            return PageNumberRow(number: i + 1, entry: entry, reviewed: reviewed[i],
+                                 startsSong: reviewed[i].song != nil && (i == 0 || reviewed[i - 1].song != reviewed[i].song),
+                                 layout: readError == nil ? layout[i] : PageNumberLayoutResult(), readError: readError)
         }
         guard newRows != rows else { return }
         rows = newRows
+        approvedCache = nil
         rowIndex = Dictionary(uniqueKeysWithValues: rows.enumerated().map { ($1.id, $0) })
         var newGroups: [SongGroup] = []
         for row in rows {
@@ -145,11 +162,13 @@ final class PageNumbersModel {
     /// The page-number changes to make on export: pages whose proposal is exactly as approved.
     func approvedDrawings(in project: ProjectFile) -> [UUID: PageNumberDrawing] {
         guard pending == 0, let approved = project.approvedPageNumbers else { return [:] }
+        if let cache = approvedCache, cache.approval == approved { return cache.drawings }
         let approvedSet = Set(approved.pages)
         var result: [UUID: PageNumberDrawing] = [:]
         for entry in proposal where approvedSet.contains(entry) {
             if let d = entry.drawing { result[entry.pageID] = d }
         }
+        approvedCache = (approved, result)
         return result
     }
 

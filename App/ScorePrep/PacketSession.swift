@@ -23,6 +23,22 @@ nonisolated struct PageState: Sendable {
     /// The page numbers read in the page's margins (Feature B); nil until read, or if the page
     /// couldn't be read.
     var numbers: PDFPageNumberScan?
+    /// Why reading the page numbers failed (a Vision error), if it did.
+    var numbersError: String?
+
+    /// Reads the page numbers of `raster`, keeping the error if reading fails.
+    mutating func readNumbers(_ page: Int, _ raster: Raster, analysis: PageAnalysis? = nil) async {
+        do {
+            if let analysis {
+                numbers = try await PDFPageNumbers.scanPage(page, raster, analysis: analysis)
+            } else {
+                numbers = try await PDFPageNumbers.scanPage(page, raster)
+            }
+        } catch {
+            numbers = nil
+            numbersError = error.localizedDescription
+        }
+    }
 }
 
 /// Per-window runtime state for a project: where its scans are, and the analysis of each page.
@@ -156,14 +172,14 @@ final class PacketSession {
                 let raster = try PageImageCodec.decode(image)
                 if job.key.mode == .off {
                     state.status = .done(.skipped)
-                    state.numbers = try? await PDFPageNumbers.scanPage(job.key.page, raster)
+                    await state.readNumbers(job.key.page, raster)
                     return state
                 }
                 var options = StraightenOptions()
                 options.rotateOnly = job.key.mode == .rotateOnly
                 let result = Straightener.straighten(raster, options: options)
                 // Numbers are read on the original page, using the straightener's analysis of it.
-                state.numbers = try? await PDFPageNumbers.scanPage(job.key.page, raster, analysis: result.analysis)
+                await state.readNumbers(job.key.page, raster, analysis: result.analysis)
                 state.report = result.report
                 state.before = PageMeasurement(result.analysis)
                 state.reason = result.report.reason

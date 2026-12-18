@@ -137,7 +137,7 @@ struct ContentView: View {
             .coordinateSpace(.named(PageNumberOverlay.space))
             .environment(overlayPlacement)
             .environment(\.showsPageAsItWas, spaceHeld)
-            .background { HoldSpace(isHeld: $spaceHeld) }
+            .background { HoldSpace(isHeld: $spaceHeld, isActive: showsNumberChange) }
         }
         .onChange(of: previewNumbering) { updatePreview() }
         .sheet(isPresented: Binding(get: { goTo != nil }, set: { if !$0 { goTo = nil } }),
@@ -176,6 +176,12 @@ struct ContentView: View {
         case .swipe: ComparisonView(preview: preview, zoom: $zoom, showLines: showLines, numberOverlay: numberOverlay)
         case .sideBySide: SideBySideView(preview: preview, zoom: $zoom, showLines: showLines, numberOverlay: numberOverlay)
         }
+    }
+
+    /// Whether the page shown has a page-number change marked on it, which holding Space hides.
+    private var showsNumberChange: Bool {
+        guard let preview = previews.preview else { return false }
+        return preview.numberMarks != nil && preview.after != nil
     }
 
     /// The page-number panel for the selected page, while reviewing page numbers.
@@ -577,7 +583,6 @@ private struct MissingSourceBanner: View {
     }
 }
 
-/// Progress and result of an export.
 /// The window's alerts: messages, and the warning before exporting without some page numbers.
 private struct Alerts: ViewModifier {
     @Binding var message: String?
@@ -601,6 +606,7 @@ private struct Alerts: ViewModifier {
     }
 }
 
+/// Progress and result of an export.
 private struct ExportSheet: View {
     let exporter: ExportModel
 

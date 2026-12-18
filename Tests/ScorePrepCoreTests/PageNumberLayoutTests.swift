@@ -271,6 +271,20 @@ import Testing
         #expect(r[0].problem == .blocked)
     }
 
+    @Test func edgeRemainsAreSmallInkAtTheTopEdgeWhollyInsideTheArea() {
+        let small = PixelRect(x: 112, y: 0, width: 24, height: 12)     // remains of a cut-off digit
+        let big = PixelRect(x: 300, y: 0, width: 80, height: 45)       // a note reaching the edge
+        let runningOut = PixelRect(x: 480, y: 0, width: 60, height: 10) // starts outside the area
+        let below = PixelRect(x: 700, y: 5, width: 20, height: 20)     // doesn't touch the edge
+        let g = Self.grid([small, big, runningOut, below])
+        // A 30 px digit, one digit long: up to 36 px tall and 48.6 px wide (plus two cells).
+        let limit = PageNumberDrawing.remainsLimit(digitHeight: 30, digits: 1)
+        #expect(g.edgeRemains(in: PixelRect(x: 56, y: 0, width: 200, height: 180), limit: limit) == [small])
+        #expect(g.edgeRemains(in: PixelRect(x: 250, y: 0, width: 200, height: 180), limit: limit).isEmpty)
+        #expect(g.edgeRemains(in: PixelRect(x: 500, y: 0, width: 100, height: 180), limit: limit).isEmpty)
+        #expect(g.edgeRemains(in: PixelRect(x: 650, y: 0, width: 200, height: 180), limit: limit).isEmpty)
+    }
+
     @Test func inkGridIgnoresSpecksAndExceptions() {
         var mask = BitMask(width: 100, height: 100)
         mask.bits[10 * 100 + 10] = 1   // a speck of dust

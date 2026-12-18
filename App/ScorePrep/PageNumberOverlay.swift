@@ -20,7 +20,7 @@ struct PageNumberOverlayInfo: Equatable {
         change = row.change
         leftAsIs = row.reviewed.leftAsIs
         needsAttention = row.needsAttention
-        problem = row.layout.problem?.title
+        problem = row.problemTitle
     }
 }
 
@@ -40,7 +40,7 @@ struct PageNumberOverlay: View {
     @Environment(PageNumberOverlayPlacement.self) private var placement: PageNumberOverlayPlacement?
 
     /// The coordinate space of the page area, shared by the comparison and the loading placeholder.
-    static let space = "pageArea"
+    nonisolated static let space = "pageArea"
 
     var body: some View {
         VStack(spacing: 6) {

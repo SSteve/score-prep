@@ -18,7 +18,8 @@ struct ContentView: View {
     /// Whether the page-number review is shown beside the page.
     @SceneStorage("showPageNumbers") private var showPageNumbers = false
     /// Whether the review list is shown while reviewing page numbers (the overlay shows either way).
-    @SceneStorage("showReviewList") private var showReviewList = true
+    /// Remembered between runs and across windows, as it was when last changed.
+    @AppStorage("showReviewList") private var showReviewList = true
     @State private var selection: Set<UUID> = []
     @State private var showInspector = true
     @State private var showLines = false
@@ -88,12 +89,11 @@ struct ContentView: View {
     @ViewBuilder
     private var detail: some View {
         if showPageNumbers && showReviewList && !document.project.pages.isEmpty {
-            HSplitView {
+            ReviewSplitView {
                 PageNumberReviewView(model: numbers, approval: numbers.approval(in: document.project),
                                      selection: $selection, onAction: numberAction, onApprove: approvePageNumbers)
-                    .frame(minWidth: 340, idealWidth: 420, maxWidth: 640)
+            } detail: {
                 pageDetail
-                    .frame(minWidth: 300)
             }
         } else {
             pageDetail

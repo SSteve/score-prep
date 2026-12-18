@@ -68,6 +68,21 @@ nonisolated struct PacketPageEntry: Codable, Sendable, Hashable, Identifiable {
     var mode: StraightenMode = .automatic
     /// A correction to the page's number or song start; nil to use what was found.
     var numbering: PageNumberEdit?
+    /// Whether copy edges and scanner shadows along the page's edges are whited out (Feature E).
+    /// On by default, also for pages of projects saved before there was a choice.
+    var removeEdges = true
+}
+
+nonisolated extension PacketPageEntry {
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        sourceID = try c.decode(UUID.self, forKey: .sourceID)
+        page = try c.decode(Int.self, forKey: .page)
+        mode = try c.decodeIfPresent(StraightenMode.self, forKey: .mode) ?? .automatic
+        numbering = try c.decodeIfPresent(PageNumberEdit.self, forKey: .numbering)
+        removeEdges = try c.decodeIfPresent(Bool.self, forKey: .removeEdges) ?? true
+    }
 }
 
 /// A snapshot of the proposed page-number changes taken when they were approved.

@@ -454,7 +454,7 @@ Initial idea for score-prep:
 - [ ] Swipe mode: the scroll bar is invisible (Steve, 2026-12-17; not started, don't start until Steve says). The swipe view's scroll view runs under the inspector (the page shows through the translucent inspector), so its vertical scroll bar is drawn under the inspector where it can't be seen. Same cause as the side-by-side fix above, but swipe extends under the floating sidebar on purpose, so the fix has to keep that.
 - Later, only if Steve asks: onion skin and difference modes (not part of M4)
 
-### Feature E — Remove scanning artifacts (**Preliminary**)
+### Feature E — Remove copy edges and scanner shadows (**built; Steve to try**)
 
 Remove copy edges and scanner shadows along the page edges: thin lines and gray or dark bands left by the edge of the sheet that was copied or scanned, without removing wanted annotations.
 
@@ -465,12 +465,26 @@ Requirements (Steve, 2026-12-17):
 - Automatic, with an on/off switch for each page (like the straightening mode); no approval step.
 - What is removed is shown with the page-number hold keys: ← shows it with the other removals, Space shows the page as it was. The keys must then also work on pages with only a removal.
 
-Rules proposed (to confirm in the design): remove only outside the music area (traced staves plus a margin); only shapes that are long thin lines roughly parallel to an edge, or bands touching an edge; leave a shape whole if anything character- or number-sized touches it (`MarginMarks`); when in doubt, leave it. White out before straightening, as B2 does.
-
 Survey of all 733 pages (2026-12-17): punch holes show only on fa23-2 pp. 1 and 3 (thin faint arcs at the left edge, the hole's upper rim), so they are left to Feature I. Edge lines and shadows are common, e.g. fa25 (short lines along the bottom edge, pp. 1–30 and 82–100; slanted edge lines, pp. 108–178), sp25-1 pp. 1–15 (dark line near the right edge, heavy on p. 15) and p. 42 (black block, bottom right), sp25-2 pp. 1–21 (slanted lines), sp26 p. 26 (dark shadow, bottom left), fa26-1 p. 6 (dark smudge, bottom right) and pp. 33–38 (frame lines of a copied page).
 
+**Design (built 2026-12-18).** `EdgeArtifacts` (core) finds them on the original page, using its staff analysis; the page is whited out before straightening, as B2 does with old numbers, so the result is straightened once. Three kinds, all outside the **music block** (the staves' extent, plus 3 staff spaces beside it for brackets and braces and 8 above and below for lyrics, dynamics, low ledger notes and pedal marks):
+
+- **Lines** (ink): thin (≤ 0.12 in), straight, within 6° of the nearest edge's direction and within 1 in of it, at least 1 in long in all; dashes in a row count as one line if at least half its span is ink. Each piece must be even (no hook or tick: a pedal mark's ends), straight (no slur), and the line must be clear: no other ink in a corridor 0.08 in either side (a row of lyric hyphens), none within 0.3 in past either end in line with it ("Ped." and its dashes), and none between it and the edge (a footer rule has text below it).
+- **Bands**: the same rules on the shadow mask (anything 40 levels darker than the paper), up to 0.35 in thick: dark streaks near an edge that don't touch it (sp25-1 p. 15).
+- **Shadows**: shadow-mask shapes touching the page's edge along at least 0.5 in and reaching no more than 1 in into the page, with nothing letter-sized inside (neither a separate ink shape nor a shape clearly darker than the shadow itself).
+
+Finds that overlap on the same side are joined into one. Lines are filled with the paper next to them; bands and shadows with the page's paper. The pixels whited out are the shape itself, widened by about 0.01 in and by its lighter fringe.
+
+**Where it shows.** Export: each page's switch (`PacketPageEntry.removeEdges`, on by default, also for older projects) is passed as `PacketPage.removeEdges`; the page report counts them (`edgesRemoved`). App: Inspector ▸ Edges ("Remove edge marks", and how many were found), also in the page list's context menu and for several selected pages. While reviewing page numbers, what is removed is marked like an old number (dashed red box, red onion skin) and the hold keys work on any page with something marked: Space shows the page as it was, ← only what is removed. Outside the review, edge marks are removed but not marked. The page-number scan leaves them out of the ink a new number must avoid, so an edge line no longer blocks a number. CLI: `score-prep edges in.pdf … [--overlays DIR] [--explain]` lists what would be removed (overlays: red pixels, orange boxes for lines, magenta for shadows, blue music block; `--explain` says why each long piece near an edge was left alone); `straighten --edges` removes them.
+
+**Results (2026-12-18).** On all 733 pages: 223 pages have something removed (fa23-1 1, fa23-2 21, fa25 65, fa26-2 36, sp26 26, sp25-1 16, sp25-2 41, fa26-1 17, Pavane 0). Every find was checked by eye on overlays; the false positives seen while tuning (pedal brackets under the music, a dashed "Ped." line, a system bracket) are now left alone, with tests for each. About 0.12 s per page; a full export with `--edges` takes as long as before (≈ 23 s for all 733 pages), and the straightening results are identical (same median, worst and 7 misses). Left for Feature I: corner wedges (fa26-1 p. 6), a shadow joined to the music (sp26 p. 26), whole copy frames (fa26-1 p. 34, one connected rectangle), light gray gradients (sp25-1 p. 42), and the punch-hole arcs.
+
 - [x] Gather requirements
-- [ ] Design
+- [x] Design
+- [x] Build the detector (`EdgeArtifacts`, tests in `EdgeArtifactsTests`) and `score-prep edges`
+- [x] Export (`PacketPage.removeEdges`, `straighten --edges`), with a PDF test
+- [x] App: per-page switch, inspector, marks and hold keys while reviewing page numbers
+- [ ] Steve tries it in the app (the screen was locked overnight, so the app was built but not driven): the switch, the marks, and the hold keys on a page with only edge marks (e.g. sp25-1 pp. 2–15, fa25 pp. 108–136)
 
 ### Feature F — Re-create text-only pages as PDF text (**Preliminary**)
 
@@ -692,3 +706,5 @@ For now the app runs only on Steve's Mac (signed to run locally, no sandbox). Be
 | 2026-12-17 | Side by side: the panes are kept a point away from the sidebar, inspector and toolbar. A SwiftUI scroll view touching them extends underneath (the right pane's ran 300 pt under the inspector, clipped by the pane), so with "Show scroll bars: Always" the bars were drawn over the page (Steve). Measured in the app: each pane's scroll view is now exactly the pane, with no insets. |
 | 2026-12-17 | Holding ← shows only what is removed (in red), holding → only what is added (in blue), on the "after" side, held like Space (Steve). |
 | 2026-12-17 | Feature E narrowed to copy edges and scanner shadows, automatic with a per-page switch, shown with the hold keys; false positives matter most and misses go to Feature I. Specks, punch-hole ghosts, backgrounds and bleed-through are out of scope (Steve). |
+| 2026-12-18 | Feature E finds lines, bands and edge-touching shadows only outside the music block (staves + 3 staff spaces beside, 8 above and below), each only if nothing else is next to it, past its ends, or between it and the edge. Tuned on all 733 pages: pedal brackets and a dashed "Ped." line were the false positives seen, and are now left alone. Corner wedges, whole frames and light gradients are left to Feature I. |
+| 2026-12-18 | Edge marks are on by default for every page (also in older projects); they are marked on the page, with the hold keys, only while reviewing page numbers, as Steve asked. |

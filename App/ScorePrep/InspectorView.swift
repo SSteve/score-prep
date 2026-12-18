@@ -10,6 +10,7 @@ struct InspectorView: View {
     /// The preview of the selected page, if it's loaded.
     let preview: PagePreview?
     var onSetMode: (Set<UUID>, StraightenMode) -> Void
+    var onSetRemoveEdges: (Set<UUID>, Bool) -> Void
     var onSetJPEGQuality: (Int) -> Void
     /// Opens the Go to Page dialog for packet pages, or for pages of one scan.
     var onGoToPage: () -> Void
@@ -40,10 +41,12 @@ struct InspectorView: View {
                 pageSection(number: index + 1, entry: entry)
                 pageNumberSection(entry: entry)
                 straighteningSection(entry: entry, state: session.pageStates[entry.id])
+                edgesSection([entry])
             } else if selected.count > 1 {
                 Section("\(selected.count) Pages Selected") {
                     modePicker(Set(selected.map(\.element.id)), modes: Set(selected.map(\.element.mode)))
                 }
+                edgesSection(selected.map(\.element))
             } else {
                 Text("Select a page to see its details.")
                     .foregroundStyle(.secondary)
@@ -183,6 +186,35 @@ struct InspectorView: View {
                 Text("Target after straightening: under 0.1° and 1 px.")
             }
         }
+    }
+
+    /// The edge-mark switch (Feature E) for `entries`, and for one page what was found.
+    @ViewBuilder
+    private func edgesSection(_ entries: [PacketPageEntry]) -> some View {
+        let on = entries.filter(\.removeEdges).count
+        Section {
+            Toggle("Remove edge marks", isOn: Binding(
+                get: { on == entries.count },
+                set: { onSetRemoveEdges(Set(entries.map(\.id)), $0) }
+            ))
+            if entries.count > 1, on > 0, on < entries.count {
+                Text("On for \(on) of \(entries.count) pages.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+            if entries.count == 1, entries[0].removeEdges, let preview {
+                LabeledContent("Found", value: edgeCount(preview.edgeMarks))
+            }
+        } header: {
+            Text("Edges")
+        } footer: {
+            Text("Copy edges and scanner shadows along the page's edges are whited out. Hold ← while reviewing page numbers to see them.")
+        }
+    }
+
+    private func edgeCount(_ n: Int?) -> String {
+        guard let n else { return "Not checked" }
+        return n == 0 ? "None" : n == 1 ? "1 mark" : "\(n) marks"
     }
 
     private func exportSection(showPage: Bool) -> some View {

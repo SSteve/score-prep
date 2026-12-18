@@ -42,7 +42,7 @@ struct ContentView: View {
     var body: some View {
         NavigationSplitView {
             PageListView(project: document.project, session: session, selection: $selection,
-                         onRemove: removePages, onSetMode: setMode, onMoveGroup: moveGroup,
+                         onRemove: removePages, onSetMode: setMode, onSetRemoveEdges: setRemoveEdges, onMoveGroup: moveGroup,
                          onMovePages: movePages)
                 .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 420)
         } detail: {
@@ -50,7 +50,8 @@ struct ContentView: View {
         }
         .inspector(isPresented: $showInspector) {
             InspectorView(project: document.project, selection: selection, session: session,
-                          preview: previews.preview, onSetMode: setMode, onSetJPEGQuality: setJPEGQuality,
+                          preview: previews.preview, onSetMode: setMode, onSetRemoveEdges: setRemoveEdges,
+                          onSetJPEGQuality: setJPEGQuality,
                           onGoToPage: { showGoTo(.packet) }, onGoToScanPage: { showGoTo(.scan($0)) },
                           numbers: numbers, onNumberAction: numberAction)
                 .inspectorColumnWidth(min: 260, ideal: 300, max: 420)
@@ -80,6 +81,8 @@ struct ContentView: View {
         .onChange(of: document.project) { refresh() }
         .onChange(of: session.revision) { numbers.update(project: document.project, session: session) }
         .onChange(of: selection) { updatePreview() }
+        // Edge marks are marked on the page only while reviewing page numbers.
+        .onChange(of: showPageNumbers) { updatePreview() }
         .sheet(isPresented: exportSheetBinding) { ExportSheet(exporter: exporter) }
         .modifier(Alerts(message: $message, exportWarning: $exportWarning, onExport: startExport))
     }
@@ -178,7 +181,8 @@ struct ContentView: View {
         }
     }
 
-    /// Whether the page shown has a page-number change marked on it, which holding Space, ← or → changes.
+    /// Whether the page shown has a change marked on it (a page number, or edge marks removed while
+    /// reviewing page numbers), which holding Space, ← or → changes.
     private var showsNumberChange: Bool {
         guard let preview = previews.preview else { return false }
         return preview.numberMarks != nil && preview.after != nil
@@ -269,7 +273,7 @@ struct ContentView: View {
             return
         }
         previews.show(.init(url: url, page: entry.page, mode: entry.mode, jpegQuality: document.project.jpegQuality,
-                            numbering: previewNumbering))
+                            numbering: previewNumbering, removeEdges: entry.removeEdges, markEdges: showPageNumbers))
     }
 
     /// The page-number change shown on the selected page: while reviewing page numbers, the
@@ -323,6 +327,14 @@ struct ContentView: View {
         document.change("Change Straightening", undoManager: undoManager) { project in
             for i in project.pages.indices where ids.contains(project.pages[i].id) {
                 project.pages[i].mode = mode
+            }
+        }
+    }
+
+    private func setRemoveEdges(_ ids: Set<UUID>, _ on: Bool) {
+        document.change(on ? "Remove Edge Marks" : "Keep Edge Marks", undoManager: undoManager) { project in
+            for i in project.pages.indices where ids.contains(project.pages[i].id) {
+                project.pages[i].removeEdges = on
             }
         }
     }

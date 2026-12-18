@@ -42,7 +42,8 @@ final class ExportModel {
         let index = Dictionary(uniqueKeysWithValues: project.sources.enumerated().map { ($1.id, $0) })
         let pages = project.pages.compactMap { entry in
             index[entry.sourceID].map {
-                PacketPage(source: $0, page: entry.page, mode: entry.mode, numbering: numbering[entry.id])
+                PacketPage(source: $0, page: entry.page, mode: entry.mode, numbering: numbering[entry.id],
+                           removeEdges: entry.removeEdges)
             }
         }
         var settings = PDFStraightenSettings()

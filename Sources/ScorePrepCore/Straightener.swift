@@ -178,10 +178,14 @@ public enum Straightener {
     /// `edgeInk` is the ink to keep on the page when the result is moved (`inkOffset`); by
     /// default the image's own. A page-number change passes the page as it will be: old numbers
     /// whited out, the new number's box filled.
-    public static func corrections(for image: Raster, options: StraightenOptions = .init(), edgeInk: BitMask? = nil)
+    ///
+    /// `analysis` is `PageAnalyzer.analyze(image)` if the caller already has it (the edge-artifact
+    /// search needs it first).
+    public static func corrections(for image: Raster, options: StraightenOptions = .init(), edgeInk: BitMask? = nil,
+                                   analysis known: PageAnalysis? = nil)
         -> (corrections: [Correction], report: PageReport, analysis: PageAnalysis)
     {
-        let analysis = PageAnalyzer.analyze(image)
+        let analysis = known ?? PageAnalyzer.analyze(image)
         let (correction, report) = plan(analysis, options: options)
         guard let correction else { return ([], report, analysis) }
         // Last: move the result so ink near the edges stays on the page.

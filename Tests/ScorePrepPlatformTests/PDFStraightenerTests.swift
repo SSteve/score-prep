@@ -161,6 +161,54 @@ import UniformTypeIdentifiers
         #expect(second.data == original.data, "a page with straightening off is copied unchanged")
     }
 
+    /// A one-page PDF at 150 dpi: a blank page with a copy edge (a dark line) half an inch above
+    /// the bottom edge, as a JPEG.
+    static func makeEdgeFixture(at url: URL) throws {
+        let w = 1275, h = 1650
+        var page = Raster(width: w, height: h, channels: 1, fill: 245)
+        for y in 1574..<1578 { for x in 300..<1000 { page.data[y * w + x] = 30 } }
+        var media = CGRect(x: 0, y: 0, width: Double(w) * 72 / 150, height: Double(h) * 72 / 150)
+        let ctx = try #require(CGContext(url as CFURL, mediaBox: &media, nil))
+        let image = try #require(CGImage(
+            width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 8, bytesPerRow: w, space: CGColorSpaceCreateDeviceGray(),
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue),
+            provider: CGDataProvider(data: Data(page.data) as CFData)!, decode: nil,
+            shouldInterpolate: false, intent: .defaultIntent))
+        let data = NSMutableData()
+        let dest = try #require(CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(dest, image, [kCGImageDestinationLossyCompressionQuality: 0.8] as CFDictionary)
+        #expect(CGImageDestinationFinalize(dest))
+        let source = try #require(CGImageSourceCreateWithData(data, nil))
+        ctx.beginPDFPage(nil)
+        ctx.draw(try #require(CGImageSourceCreateImageAtIndex(source, 0, nil)), in: media)
+        ctx.endPDFPage()
+        ctx.closePDF()
+    }
+
+    /// Feature E: with `removeEdges` the copy edge is whited out, even on a page without staves
+    /// and with straightening off; without it the page is copied unchanged.
+    @Test(arguments: [StraightenMode.automatic, .off])
+    func removesEdgesOnlyWhenAsked(_ mode: StraightenMode) async throws {
+        let dir = try Self.temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let input = dir.appendingPathComponent("in.pdf")
+        let kept = dir.appendingPathComponent("kept.pdf"), cleaned = dir.appendingPathComponent("cleaned.pdf")
+        try Self.makeEdgeFixture(at: input)
+        let keep = try await PDFStraightener.runPacket(sources: [input], pages: [PacketPage(source: 0, page: 1, mode: mode)],
+                                                       output: kept)
+        #expect(keep.pages[0].edgesRemoved == nil)
+        let clean = try await PDFStraightener.runPacket(
+            sources: [input], pages: [PacketPage(source: 0, page: 1, mode: mode, removeEdges: true)], output: cleaned)
+        #expect(clean.pages[0].edgesRemoved == 1)
+        guard case .image(let original) = try ScanPDF(url: input).content(ofPage: 1),
+              case .image(let a) = try ScanPDF(url: kept).content(ofPage: 1),
+              case .image(let b) = try ScanPDF(url: cleaned).content(ofPage: 1)
+        else { Issue.record("pages are not images"); return }
+        #expect(a.data == original.data, "without edge removal the page is copied unchanged")
+        let after = try PageImageCodec.decode(b).grayscale()
+        #expect(after.data[1576 * after.width + 650] > 200, "the line is whited out")
+    }
+
     @Test func refusesToOverwriteInput() async throws {
         let dir = try Self.temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: dir) }

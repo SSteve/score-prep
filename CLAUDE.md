@@ -19,7 +19,9 @@ add results, and log decisions in its "Decisions log" table.
   in.pdf`); the app's review screen (Page Numbers toolbar button) shows proposals per song, edits and
   approval; B2 draws approved numbers on export (the "after" side marks each change; hold Space to see
   the page as it was). Page numbers never change without Steve's approval. See plan.md.
-- Features C, E, F, G, H and I (manual edits on the page, split out of B) are **Preliminary** (M5+). The user will supply requirements, so don't
+- **Feature E (copy edges and scanner shadows) is built** on branch `feature-e-edge-artifacts`, not yet
+  merged; Steve still has to try it in the app. See plan.md Feature E.
+- Features C, F, G, H and I (manual edits on the page, split out of B) are **Preliminary** (M5+). The user will supply requirements, so don't
   build them until they have.
 
 ## Layout
@@ -53,8 +55,16 @@ add results, and log decisions in its "Decisions log" table.
   export draws only drawings exactly as approved. In the app, `PageNumberMarks` draws the boxes and
   onion skin on the "after" side; `HoldKeys` shows the page as it was while Space is held, only what is removed while ← is
   held and only what is added while → is held (only on a page with a change; elsewhere the keys work as usual). `SCOREPREP_READER_DEBUG=DIR` saves the images given to Vision.
+- Edge marks (Feature E): `EdgeArtifacts` (core) finds copy edges (thin lines along an edge, maybe dashed),
+  bands (dark streaks near an edge) and shadows touching the edge, only outside the music block and only
+  when nothing else is beside them, past their ends or between them and the edge (false positives matter
+  most; misses are left to Feature I). Found on the original with its analysis, whited out before
+  straightening (`PageNumberRenderer.corrections/renderStages(…artifacts:)`, `PacketPage.removeEdges`).
+  The app's switch is `PacketPageEntry.removeEdges` (on by default); while reviewing page numbers they are
+  marked like an old number (`PageNumberMarks(drawing:artifacts:…)`) and the hold keys work on them.
 - `Sources/score-prep` — CLI (swift-argument-parser): `straighten in.pdf -o out.pdf [--pages]
-  [--rotate-only] [--jpeg-quality] [--debug DIR] [--json] [--jobs]` (macOS),
+  [--rotate-only] [--jpeg-quality] [--debug DIR] [--json] [--jobs] [--edges]` (macOS),
+  `edges in.pdf… [--overlays DIR] [--explain]` (what Feature E would remove, and why not),
   `--page-numbers` and `--page-number-review DIR` (B2 testing, automatic plan without review),
   `page-numbers in.pdf [--pages] [--json] [--marks] [--scan-cache FILE]` (macOS; `--scan-cache` saves the
   slow part so the sequencer can be re-tuned quickly), `straighten-image [--measure] [--json]`, `analyze [--staves] [--pages]` (images or PDFs), `synth`. Negative option values need `=`, e.g. `--rotation=-0.8`.

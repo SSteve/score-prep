@@ -21,12 +21,16 @@ public struct PacketPage: Sendable, Equatable {
     public var mode: StraightenMode
     /// Page-number change to make (B2), if any; only approved changes are passed in.
     public var numbering: PageNumberDrawing?
+    /// Whether to white out copy edges and scanner shadows along the page's edges (Feature E).
+    public var removeEdges: Bool
 
-    public init(source: Int, page: Int, mode: StraightenMode = .automatic, numbering: PageNumberDrawing? = nil) {
+    public init(source: Int, page: Int, mode: StraightenMode = .automatic, numbering: PageNumberDrawing? = nil,
+                removeEdges: Bool = false) {
         self.source = source
         self.page = page
         self.mode = mode
         self.numbering = numbering
+        self.removeEdges = removeEdges
     }
 }
 
@@ -92,6 +96,8 @@ public struct PDFPageResult: Sendable, Codable {
     public var report: PageReport?
     /// The page number written on the page (B2), if one was.
     public var numberDrawn: String?
+    /// How many copy edges and shadows were whited out (Feature E), if any.
+    public var edgesRemoved: Int?
     /// Staff angle and bend measured on the input page.
     public var before: PageMeasurement?
     /// Encoded image size before and after (bytes; uncompressed sample size for Flate images).
@@ -186,7 +192,7 @@ public enum PDFStraightener {
                 result.reason = reason
                 results[number] = result
             case .image(let image):
-                if packetPage.mode == .off && packetPage.numbering == nil {
+                if packetPage.mode == .off && packetPage.numbering == nil && !packetPage.removeEdges {
                     result.image = PageImageInfo(image)
                     results[number] = result
                 } else {
@@ -210,7 +216,8 @@ public enum PDFStraightener {
                 let (number, image, packetPage) = work[next]
                 next += 1
                 group.addTask {
-                    processPage(number, image, mode: packetPage.mode, numbering: packetPage.numbering, settings: settings)
+                    processPage(number, image, mode: packetPage.mode, numbering: packetPage.numbering,
+                                removeEdges: packetPage.removeEdges, settings: settings)
                 }
             }
             for _ in 0..<jobs { addNext() }
@@ -245,7 +252,7 @@ public enum PDFStraightener {
     /// Decodes, straightens and re-encodes one page. Returns nil for the image if the page is
     /// to be copied unchanged.
     static func processPage(_ number: Int, _ image: PageImage, mode: StraightenMode = .automatic,
-                            numbering: PageNumberDrawing? = nil,
+                            numbering: PageNumberDrawing? = nil, removeEdges: Bool = false,
                             settings: PDFStraightenSettings) -> (PDFPageResult, EncodedPageImage?)
     {
         let start = Date()
@@ -255,13 +262,17 @@ public enum PDFStraightener {
         do {
             let raster = try PageImageCodec.decode(image)
             var output = raster
-            var numberingChanged = false
+            var numberingChanged = false, artifactsChanged = false
+            // Edges are found on the original, with its analysis, which straightening then reuses.
+            let original = removeEdges ? PageAnalyzer.analyze(raster) : nil
+            let artifacts = original.map { EdgeArtifacts.find(raster, analysis: $0, dpi: image.dpi > 0 ? image.dpi : nil) } ?? []
             if mode == .off {
                 result.status = .skipped
             } else {
                 var options = settings.options
                 if mode == .rotateOnly { options.rotateOnly = true }
-                let planned = PageNumberRenderer.corrections(for: raster, options: options, numbering: numbering)
+                let planned = PageNumberRenderer.corrections(for: raster, options: options, numbering: numbering,
+                                                             artifacts: artifacts, analysis: original)
                 result.report = planned.report
                 result.before = PageMeasurement(planned.analysis)
                 if let dir = settings.debugDirectory {
@@ -274,13 +285,14 @@ public enum PDFStraightener {
                 case .straightened: result.status = .straightened
                 case .rotatedOnly: result.status = .rotatedOnly
                 }
-                (output, numberingChanged) = PageNumberRenderer.renderReportingChange(
-                    raster, corrections: planned.corrections, numbering: numbering)
+                (output, numberingChanged, artifactsChanged) = PageNumberRenderer.renderReportingChange(
+                    raster, corrections: planned.corrections, numbering: numbering, artifacts: artifacts)
             }
             if mode == .off {
-                (output, numberingChanged) = PageNumberRenderer.renderReportingChange(
-                    raster, corrections: [], numbering: numbering)
+                (output, numberingChanged, artifactsChanged) = PageNumberRenderer.renderReportingChange(
+                    raster, corrections: [], numbering: numbering, artifacts: artifacts)
             }
+            if artifactsChanged { result.edgesRemoved = artifacts.count }
             // Only pages the change actually reached count as numbered.
             if let numbering, numberingChanged {
                 result.numberDrawn = numbering.text.isEmpty ? "letter removed" : numbering.text

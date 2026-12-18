@@ -23,8 +23,10 @@ nonisolated struct PagePreview: Sendable {
     var mode: StraightenMode
     /// Whether staves were found on the original, i.e. the page has music.
     var hasStaves = false
-    /// The page-number change shown on the "after" side, if any.
+    /// The changes marked on the "after" side (a page number, edge marks), if any.
     var numberMarks: PageNumberMarks?
+    /// How many copy edges and shadows are whited out (Feature E); nil if not looked for.
+    var edgeMarks: Int?
 }
 
 /// Loads previews for the selected page in the background and keeps a few recent ones.
@@ -37,6 +39,10 @@ final class PreviewModel {
         var jpegQuality: Int
         /// The page-number change to show, if any.
         var numbering: PageNumberDrawing?
+        /// Whether copy edges and shadows are whited out (Feature E), and whether they're marked
+        /// on the page (while reviewing page numbers) or only removed.
+        var removeEdges = false
+        var markEdges = false
     }
 
     private(set) var preview: PagePreview?
@@ -118,20 +124,26 @@ final class PreviewModel {
                                   beforeFits: [], afterFits: [], afterMeasurement: nil, report: nil,
                                   beforeBytes: image.data.count, afterBytes: nil, isJPEG: image.encoding == .jpeg,
                                   mode: key.mode)
-        guard key.mode != .off || key.numbering != nil else {
-            preview.beforeFits = PageAnalyzer.analyze(raster).fits
+        // As the export does it (PDFStraightener.processPage): edge marks found on the original,
+        // the corrections, then the changes made with them.
+        let original = PageAnalyzer.analyze(raster)
+        let artifacts = key.removeEdges
+            ? EdgeArtifacts.find(raster, analysis: original, dpi: image.dpi > 0 ? image.dpi : nil) : []
+        if key.removeEdges { preview.edgeMarks = artifacts.count }
+        guard key.mode != .off || key.numbering != nil || !artifacts.isEmpty else {
+            preview.beforeFits = original.fits
             return preview
         }
-        // As the export does it (PDFStraightener.processPage): the corrections, then the
-        // page-number change made with them.
+        try Task.checkCancellation()
         var corrections: [Correction] = []
         let analysis: PageAnalysis
         if key.mode == .off {
-            analysis = PageAnalyzer.analyze(raster)
+            analysis = original
         } else {
             var options = StraightenOptions()
             options.rotateOnly = key.mode == .rotateOnly
-            let planned = PageNumberRenderer.corrections(for: raster, options: options, numbering: key.numbering)
+            let planned = PageNumberRenderer.corrections(for: raster, options: options, numbering: key.numbering,
+                                                         artifacts: artifacts, analysis: original)
             corrections = planned.corrections
             analysis = planned.analysis
             preview.report = planned.report
@@ -140,12 +152,17 @@ final class PreviewModel {
         preview.hasStaves = !analysis.staves.isEmpty
         let plain = corrections.isEmpty ? raster : Straightener.apply(corrections, to: raster)
         var output = plain
-        if let numbering = key.numbering {
+        if key.numbering != nil || !artifacts.isEmpty {
             try Task.checkCancellation()
-            let stages = PageNumberRenderer.renderStages(raster, corrections: corrections, numbering: numbering)
+            let stages = PageNumberRenderer.renderStages(raster, corrections: corrections, numbering: key.numbering,
+                                                         artifacts: artifacts)
             output = stages.page
-            preview.numberMarks = PageNumberMarks(drawing: numbering, corrections: corrections, original: raster,
-                                                  plain: plain, cleaned: stages.cleaned, numbered: output)
+            let marked = key.markEdges ? artifacts : []
+            if key.numbering != nil || !marked.isEmpty {
+                preview.numberMarks = PageNumberMarks(drawing: key.numbering, artifacts: marked, corrections: corrections,
+                                                      original: raster, plain: plain, cleaned: stages.cleaned,
+                                                      numbered: output)
+            }
         }
         if output == raster {
             preview.after = before

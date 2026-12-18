@@ -71,6 +71,7 @@ struct PageListView: View {
     @Binding var selection: Set<UUID>
     var onRemove: (Set<UUID>) -> Void
     var onSetMode: (Set<UUID>, StraightenMode) -> Void
+    var onSetRemoveEdges: (Set<UUID>, Bool) -> Void
     var onMoveGroup: (_ groupIndex: Int, _ offset: Int) -> Void
     /// Moves pages by dragging: the pages, and the page they go before (nil: the end).
     var onMovePages: (_ ids: [UUID], _ before: UUID?) -> Void
@@ -115,6 +116,10 @@ struct PageListView: View {
                             Text(mode.title).tag(Optional(mode))
                         }
                     }
+                    Toggle("Remove Edge Marks", isOn: Binding(
+                        get: { project.pages.filter { ids.contains($0.id) }.allSatisfy(\.removeEdges) },
+                        set: { onSetRemoveEdges(ids, $0) }
+                    ))
                     Divider()
                     Button("Remove from Packet", role: .destructive) { onRemove(ids) }
                 }

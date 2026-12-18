@@ -81,9 +81,17 @@ public enum PDFPageNumbers {
         // In a request of their own, so the marks above are read exactly as before.
         let crowdedMarks = MarginMarks.findCrowded(ink: ink, analysis: analysis, excluding: marks)
         let crowded = try await PageNumberReader.read(crowdedMarks, in: raster)
+        // Copy edges and shadows (Feature E) are whited out on export, so they don't stand in a
+        // new number's way.
+        var topInk = ink
+        for artifact in EdgeArtifacts.find(raster, analysis: analysis) {
+            for run in artifact.runs where run.y >= 0 && run.y < topInk.height {
+                for x in max(0, run.x0)..<min(topInk.width, max(run.x0, run.x1)) { topInk.bits[run.y * topInk.width + x] = 0 }
+            }
+        }
         return PDFPageNumberScan(page: number, staffCount: analysis.fits.count, width: raster.width,
                                  height: raster.height, readings: readings, geometry: PageGeometry(analysis),
-                                 topInk: InkGrid(ink: ink), skipped: nil, crowded: crowded)
+                                 topInk: InkGrid(ink: topInk), skipped: nil, crowded: crowded)
     }
 
     /// The layout's input for scanned pages (B2): where the music is, and the marks.

@@ -45,6 +45,9 @@ struct Straighten: AsyncParsableCommand {
         """)
     var pageNumbers = false
 
+    @Flag(help: "Also white out copy edges and scanner shadows along the page edges (Feature E).")
+    var edges = false
+
     @Option(help: "With --page-numbers: directory for before/after images of each page-number change.")
     var pageNumberReview: String?
 
@@ -75,7 +78,8 @@ struct Straighten: AsyncParsableCommand {
         let pageCount = try ScanPDF(url: inputURL).pageCount
         var packet = (1..<pageCount + 1).map { n in
             PacketPage(source: 0, page: n, mode: settings.pages.map { $0.contains(n) } ?? true
-                       ? (rotateOnly ? .rotateOnly : .automatic) : .off)
+                       ? (rotateOnly ? .rotateOnly : .automatic) : .off,
+                       removeEdges: edges && (settings.pages.map { $0.contains(n) } ?? true))
         }
         var drawings: [PageNumberDrawing?] = []
         var blocked: [PageNumberDrawing?] = []
@@ -102,6 +106,7 @@ struct Straighten: AsyncParsableCommand {
             let counter = String(repeating: " ", count: width - String(done).count) + "\(done)/\(total)"
             var line = "[\(counter)] p\(page.page): \(page.summary)"
             if let n = page.numberDrawn { line += "; page number \(n)" }
+            if let n = page.edgesRemoved { line += "; \(n) edge mark\(n == 1 ? "" : "s") removed" }
             if page.seconds > 0 { line += String(format: " [%.1f s]", page.seconds) }
             FileHandle.standardError.write(Data((line + "\n").utf8))
         }

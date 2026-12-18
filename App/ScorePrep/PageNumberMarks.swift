@@ -4,10 +4,11 @@ import ScorePrepCore
 import ScorePrepPlatform
 import SwiftUI
 
-/// How a page-number change is shown on the "after" side (screen only, never exported): dashed red
-/// boxes where something is whited out, a blue box around the new number, an arrow for a move,
-/// and inside the boxes an onion skin (removed ink as a faint red ghost, the new number in blue).
-/// Holding a key shows one part of it in the same areas (`NumberChangeLayer`).
+/// How a page's changes are shown on the "after" side (screen only, never exported): dashed red
+/// boxes where something is whited out (an old page number, edge marks), a blue box around the new
+/// number, an arrow for a move, and inside the boxes an onion skin (removed ink as a faint red
+/// ghost, the new number in blue). Holding a key shows one part of it in the same areas
+/// (`NumberChangeLayer`).
 nonisolated struct PageNumberMarks: Sendable {
     /// A changed part of the page, in page pixels, with its onion skin, its look before the change,
     /// and what is removed and what is added, each on its own.
@@ -30,18 +31,24 @@ nonisolated struct PageNumberMarks: Sendable {
     /// For a number moved elsewhere: from the old place to the new.
     var arrow: (from: CGPoint, to: CGPoint)?
 
-    /// The marks for `numbered`, the page with the change made, against `plain`, the same page
-    /// without it, and `cleaned`, the page whited out but without the new number (all three
-    /// straightened with `corrections`).
-    init(drawing: PageNumberDrawing, corrections: [Correction], original: Raster, plain: Raster, cleaned: Raster,
-         numbered: Raster) {
-        whiteOuts = PageNumberRenderer.whiteOutAreas(drawing, corrections: corrections, original: original).map(CGRect.init)
-        newNumber = PageNumberRenderer.placement(drawing, corrections: corrections, page: (plain.width, plain.height)).map { CGRect($0.box) }
+    /// The marks for `numbered`, the page with the changes made, against `plain`, the same page
+    /// without them, and `cleaned`, the page whited out but without the new number (all three
+    /// straightened with `corrections`). `drawing` is the page-number change, if any, and
+    /// `artifacts` the edge marks removed (Feature E) to show.
+    init(drawing: PageNumberDrawing?, artifacts: [EdgeArtifact] = [], corrections: [Correction], original: Raster,
+         plain: Raster, cleaned: Raster, numbered: Raster) {
+        let numberWhiteOuts = drawing.map {
+            PageNumberRenderer.whiteOutAreas($0, corrections: corrections, original: original).map(CGRect.init)
+        } ?? []
+        whiteOuts = numberWhiteOuts + artifacts.map { Self.area($0.box, corrections: corrections) }
+        newNumber = drawing.flatMap {
+            PageNumberRenderer.placement($0, corrections: corrections, page: (plain.width, plain.height)).map { CGRect($0.box) }
+        }
         arrow = nil
         if let new = newNumber {
             // A move when the old number is well away from the new one.
-            let far = whiteOuts.filter { $0.insetBy(dx: -2 * new.height, dy: -2 * new.height).intersects(new) == false }
-            if far.count == whiteOuts.count, let old = far.min(by: { Self.distance($0, new) < Self.distance($1, new) }) {
+            let far = numberWhiteOuts.filter { $0.insetBy(dx: -2 * new.height, dy: -2 * new.height).intersects(new) == false }
+            if !far.isEmpty, far.count == numberWhiteOuts.count, let old = far.min(by: { Self.distance($0, new) < Self.distance($1, new) }) {
                 let from = CGPoint(x: old.midX, y: old.midY), to = CGPoint(x: new.midX, y: new.midY)
                 arrow = (from, to)
             }
@@ -60,6 +67,15 @@ nonisolated struct PageNumberMarks: Sendable {
             merged.append(r)
         }
         patches = merged.compactMap { Self.patch($0, plain: plain, cleaned: cleaned, numbered: numbered) }
+    }
+
+    /// Where `box` on the original page lands after `corrections`, a little padded.
+    private static func area(_ box: PixelRect, corrections: [Correction]) -> CGRect {
+        let pad = 3.0
+        let corners = [(box.x - pad, box.y - pad), (box.maxX + pad, box.y - pad), (box.x - pad, box.maxY + pad),
+                       (box.maxX + pad, box.maxY + pad)].map { Straightener.outputPoint(corrections, x: $0.0, y: $0.1) }
+        let xs = corners.map(\.x), ys = corners.map(\.y)
+        return CGRect(x: xs.min()!, y: ys.min()!, width: xs.max()! - xs.min()!, height: ys.max()! - ys.min()!)
     }
 
     private static func distance(_ a: CGRect, _ b: CGRect) -> CGFloat {

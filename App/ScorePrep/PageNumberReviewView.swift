@@ -69,20 +69,36 @@ struct PageNumberReviewView: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
-            HStack {
-                Picker("Show", selection: $filter) {
-                    ForEach(Filter.allCases, id: \.self) { Text($0.title).tag($0) }
+            // The approve button goes on a row of its own only when it wouldn't fit beside the filter.
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    filterPicker
+                    Spacer()
+                    approveButton
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
-                Spacer()
-                Button("Approve Page Numbers…") { confirmingApproval = true }
-                    .disabled(!canApprove)
-                    .help("Approve the proposed page numbers. Nothing is changed before you do.")
+                VStack(alignment: .leading, spacing: 8) {
+                    filterPicker
+                    approveButton
+                }
             }
         }
         .padding(12)
+    }
+
+    private var filterPicker: some View {
+        Picker("Show", selection: $filter) {
+            ForEach(Filter.allCases, id: \.self) { Text($0.title).tag($0) }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .fixedSize()
+    }
+
+    private var approveButton: some View {
+        Button("Approve Page Numbers…") { confirmingApproval = true }
+            .disabled(!canApprove)
+            .help("Approve the proposed page numbers. Nothing is changed before you do.")
+            .fixedSize()
     }
 
     private var summary: String {

@@ -94,6 +94,7 @@ struct ContentView: View {
         if showPageNumbers && showReviewList && !document.project.pages.isEmpty {
             ReviewSplitView {
                 PageNumberReviewView(model: numbers, approval: numbers.approval(in: document.project),
+                                     edgeMarks: edgeMarksToRemove,
                                      selection: $selection, onAction: numberAction, onApprove: approvePageNumbers)
             } detail: {
                 pageDetail
@@ -101,6 +102,15 @@ struct ContentView: View {
         } else {
             pageDetail
         }
+    }
+
+    /// Edge marks to be removed, by page: pages whose switch is on and where some were found.
+    private var edgeMarksToRemove: [UUID: Int] {
+        var marks: [UUID: Int] = [:]
+        for entry in document.project.pages where entry.removeEdges {
+            if let count = session.pageStates[entry.id]?.edgeMarks, count > 0 { marks[entry.id] = count }
+        }
+        return marks
     }
 
     @ViewBuilder

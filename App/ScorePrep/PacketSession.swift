@@ -25,6 +25,8 @@ nonisolated struct PageState: Sendable {
     var numbers: PDFPageNumberScan?
     /// Why reading the page numbers failed (a Vision error), if it did.
     var numbersError: String?
+    /// How many edge marks (Feature E) were found on the page, whether or not its switch is on.
+    var edgeMarks = 0
 
     /// Reads the page numbers of `raster`, keeping the error if reading fails.
     mutating func readNumbers(_ page: Int, _ raster: Raster, analysis: PageAnalysis? = nil) async {
@@ -170,15 +172,20 @@ final class PacketSession {
                 state.image = PageImageInfo(image)
                 state.thumbnail = PageImageCodec.thumbnail(image, maxPixelSize: 240)
                 let raster = try PageImageCodec.decode(image)
+                let dpi = image.dpi > 0 ? image.dpi : nil
                 if job.key.mode == .off {
                     state.status = .done(.skipped)
-                    await state.readNumbers(job.key.page, raster)
+                    let analysis = PageAnalyzer.analyze(raster)
+                    state.edgeMarks = EdgeArtifacts.find(raster, analysis: analysis, dpi: dpi).count
+                    await state.readNumbers(job.key.page, raster, analysis: analysis)
                     return state
                 }
                 var options = StraightenOptions()
                 options.rotateOnly = job.key.mode == .rotateOnly
                 let result = Straightener.straighten(raster, options: options)
-                // Numbers are read on the original page, using the straightener's analysis of it.
+                // Numbers and edge marks are found on the original page, using the straightener's
+                // analysis of it.
+                state.edgeMarks = EdgeArtifacts.find(raster, analysis: result.analysis, dpi: dpi).count
                 await state.readNumbers(job.key.page, raster, analysis: result.analysis)
                 state.report = result.report
                 state.before = PageMeasurement(result.analysis)

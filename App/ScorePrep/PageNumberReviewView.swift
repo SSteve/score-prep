@@ -17,6 +17,8 @@ nonisolated enum PageNumberAction: Sendable {
 struct PageNumberReviewView: View {
     let model: PageNumbersModel
     let approval: PageNumbersModel.Approval
+    /// Edge marks to be removed (Feature E), by page; such pages count as changes too.
+    var edgeMarks: [UUID: Int] = [:]
     @Binding var selection: Set<UUID>
     var onAction: (Set<UUID>, PageNumberAction) -> Void
     var onApprove: () -> Void
@@ -86,6 +88,7 @@ struct PageNumberReviewView: View {
     private var summary: String {
         var parts = ["\(model.songCount) songs", "\(model.changeCount) pages to change"]
         if model.attentionCount > 0 { parts.append("\(model.attentionCount) to check") }
+        if !edgeMarks.isEmpty { parts.append("\(edgeMarks.count) with edge marks") }
         return parts.joined(separator: " · ")
     }
 
@@ -140,7 +143,7 @@ struct PageNumberReviewView: View {
                 ForEach(groups) { group in
                     Section(group.title) {
                         ForEach(group.rows) { row in
-                            ReviewRow(row: row).tag(row.id)
+                            ReviewRow(row: row, edgeMarks: edgeMarks[row.id] ?? 0).tag(row.id)
                         }
                     }
                 }
@@ -163,7 +166,7 @@ struct PageNumberReviewView: View {
     private func include(_ row: PageNumberRow) -> Bool {
         switch filter {
         case .all: true
-        case .changes: row.change != .none || row.hasProblem
+        case .changes: row.change != .none || row.hasProblem || edgeMarks[row.id] != nil
         case .check: row.needsAttention
         }
     }
@@ -183,6 +186,7 @@ struct PageNumberReviewView: View {
 
 private struct ReviewRow: View {
     let row: PageNumberRow
+    let edgeMarks: Int
 
     var body: some View {
         let r = row.reviewed
@@ -193,9 +197,16 @@ private struct ReviewRow: View {
                 .frame(width: 34, alignment: .trailing)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Printed: \(r.printedDescription)")
-                Text(row.problemTitle ?? row.statusTitle)
-                    .font(.caption)
-                    .foregroundStyle(row.needsAttention ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+                HStack(spacing: 6) {
+                    Text(row.problemTitle ?? row.statusTitle)
+                        .foregroundStyle(row.needsAttention ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+                    if edgeMarks > 0 {
+                        Label(edgeMarks == 1 ? "1 edge mark" : "\(edgeMarks) edge marks", systemImage: "eraser")
+                            .labelStyle(.titleAndIcon)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .font(.caption)
             }
             Spacer()
             Text(r.number.map(String.init) ?? "—")

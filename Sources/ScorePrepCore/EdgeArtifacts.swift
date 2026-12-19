@@ -98,12 +98,14 @@ public enum EdgeArtifacts {
         let inkThreshold = UInt8(min(max(Int(Binarizer.otsuThreshold(gray)), paper - 55), 215))
         let speck = max(8, Int(Double(p.speck) * (dpi / 200) * (dpi / 200)))
         let music = musicBlock(analysis, parameters: p)
-        let ink = Components(gray: gray) { $0 <= inkThreshold }
+        var ink = Components(gray: gray) { $0 <= inkThreshold }
+        ink.splitFrames(around: music, dpi: dpi)
 
         var found = lines(ink, gray: gray, dpi: dpi, music: music, speck: speck, maxThickness: p.maxLineThickness,
                           kind: .line, fringeLimit: inkLimit(gray), parameters: p, trace: trace)
         let shadowLevel = UInt8(max(0, paper - p.shadowContrast))
-        let shade = Components(gray: gray) { $0 < shadowLevel }
+        var shade = Components(gray: gray) { $0 < shadowLevel }
+        shade.splitFrames(around: music, dpi: dpi)
         // Bands: the same rules as lines, on the shadow mask, for thick dark streaks and smudges
         // near an edge that don't touch it.
         let bands = lines(shade, gray: gray, dpi: dpi, music: music, speck: speck, maxThickness: p.maxBandThickness,
@@ -576,6 +578,86 @@ public enum EdgeArtifacts {
     /// Connected components (8-connected) of the pixels passing `isOn`.
     struct Components {
         struct Box { var x0: Int; var y0: Int; var x1: Int; var y1: Int }
+
+        /// Splits frames and corners into their straight arms. Lines along two or more edges that
+        /// meet (a copy's corner or its whole frame) are one component whose box covers the music,
+        /// so it is never taken for a line. A component at least 1 in each way whose box overlaps
+        /// `music` but none of whose pixels are in it is split: each pixel goes to the horizontal
+        /// or the vertical arm, by the longer of its row and column runs, and each arm's connected
+        /// pieces become components of their own (the original keeps no pixels). The arms then
+        /// pass or fail as lines like any other piece.
+        mutating func splitFrames(around music: PixelRect?, dpi: Double) {
+            guard let music else { return }
+            let w = width, h = height
+            let mx0 = Int(music.x), my0 = Int(music.y)
+            let mx1 = Int(music.x + music.width), my1 = Int(music.y + music.height)
+            let minSize = Int(dpi)
+            var candidates = Set<Int32>()
+            for (id, b) in boxes.enumerated()
+            where b.x1 - b.x0 >= minSize && b.y1 - b.y0 >= minSize && b.x0 < mx1 && mx0 < b.x1 && b.y0 < my1 && my0 < b.y1 {
+                candidates.insert(Int32(id))
+            }
+            guard !candidates.isEmpty else { return }
+            // Any pixel in the music: not a frame.
+            for y in max(0, my0)..<min(h, my1) {
+                for x in max(0, mx0)..<min(w, mx1) where candidates.contains(labels[y * w + x]) {
+                    candidates.remove(labels[y * w + x])
+                    if candidates.isEmpty { return }
+                }
+            }
+            // Row and column run lengths of the candidates' pixels.
+            var hRun = [Int32](repeating: 0, count: w * h), vRun = [Int32](repeating: 0, count: w * h)
+            for y in 0..<h {
+                var x = 0
+                while x < w {
+                    let label = labels[y * w + x]
+                    guard candidates.contains(label) else { x += 1; continue }
+                    var end = x
+                    while end < w, labels[y * w + end] == label { end += 1 }
+                    for i in x..<end { hRun[y * w + i] = Int32(end - x) }
+                    x = end
+                }
+            }
+            for x in 0..<w {
+                var y = 0
+                while y < h {
+                    let label = labels[y * w + x]
+                    guard candidates.contains(label) else { y += 1; continue }
+                    var end = y
+                    while end < h, labels[end * w + x] == label { end += 1 }
+                    for i in y..<end { vRun[i * w + x] = Int32(end - y) }
+                    y = end
+                }
+            }
+            // Relabel each arm's connected pieces.
+            var split = [Int32](repeating: -1, count: w * h)
+            var stack: [Int] = []
+            for start in 0..<(w * h) where candidates.contains(labels[start]) && split[start] < 0 {
+                let id = Int32(boxes.count)
+                let original = labels[start], vertical = vRun[start] > hRun[start]
+                split[start] = id
+                stack.append(start)
+                var box = Box(x0: start % w, y0: start / w, x1: start % w + 1, y1: start / w + 1), n = 0
+                while let i = stack.popLast() {
+                    n += 1
+                    let x = i % w, y = i / w
+                    box.x0 = min(box.x0, x); box.x1 = max(box.x1, x + 1)
+                    box.y0 = min(box.y0, y); box.y1 = max(box.y1, y + 1)
+                    for ny in max(0, y - 1)...min(h - 1, y + 1) {
+                        for nx in max(0, x - 1)...min(w - 1, x + 1) {
+                            let j = ny * w + nx
+                            if labels[j] == original, split[j] < 0, (vRun[j] > hRun[j]) == vertical {
+                                split[j] = id; stack.append(j)
+                            }
+                        }
+                    }
+                }
+                boxes.append(box)
+                counts.append(n)
+            }
+            for i in 0..<(w * h) where split[i] >= 0 { labels[i] = split[i] }
+            for id in candidates { counts[Int(id)] = 0 }
+        }
         let width: Int
         let height: Int
         /// Component of each pixel, or -1.

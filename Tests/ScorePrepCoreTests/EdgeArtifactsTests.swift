@@ -101,6 +101,20 @@ import Testing
         #expect(Binarizer.inkMask(cleaned).inkCount == Binarizer.inkMask(Self.music).inkCount)
     }
 
+    /// A copy's corner: lines along the top and the left that meet, one piece of ink whose box
+    /// covers the music. Each arm is found as a line; the music is untouched.
+    @Test func findsCornerArms() throws {
+        var page = Self.music
+        Self.line(&page, from: (40, 40), to: (1650, 40))
+        Self.line(&page, from: (40, 40), to: (40, 2150))
+        let found = Self.find(page)
+        #expect(found.count == 2)
+        #expect(Set(found.map(\.side)) == [.top, .left])
+        var cleaned = page
+        #expect(EdgeArtifacts.whiteOut(found, in: &cleaned))
+        #expect(Binarizer.inkMask(cleaned).inkCount == Binarizer.inkMask(Self.music).inkCount)
+    }
+
     /// A short stroke written beside a copy edge (a "1" in the margin) is not part of the line.
     @Test func keepsStrokeBesideLine() {
         var page = Self.music

@@ -238,11 +238,11 @@ struct ContentView: View {
             }
             .pickerStyle(.segmented)
             .help("Compare by swiping a divider (⌘1) or side by side (⌘2)")
-            Toggle("Page Numbers", systemImage: "number.square", isOn: $showPageNumbers)
-                .help("Review the proposed page numbers (⌘R)")
+            Toggle("Review", systemImage: "checklist", isOn: $showPageNumbers)
+                .help("Review the changes to the pages: page numbers and edge marks (⌘R)")
             if showPageNumbers {
                 Toggle("Review List", systemImage: "list.bullet.rectangle", isOn: $showReviewList)
-                    .help("Show or hide the list of proposed page numbers (⇧⌘R)")
+                    .help("Show or hide the list of changes (⇧⌘R)")
             }
             Toggle("Staff Lines", systemImage: "lines.measurement.horizontal", isOn: $showLines)
                 .help("Show the detected staff lines (⌘L)")
@@ -530,7 +530,7 @@ struct ContentView: View {
         }
         let unapproved = numbers.unapprovedChangeCount(in: project)
         if unapproved > 0 {
-            exportWarning = "\(unapproved) proposed page-number change\(unapproved == 1 ? " isn't" : "s aren't") approved and won't be made. Approve them first in Review Page Numbers to include them."
+            exportWarning = "\(unapproved) proposed page-number change\(unapproved == 1 ? " isn't" : "s aren't") approved and won't be made. Approve them first in Review to include them."
             return
         }
         startExport()

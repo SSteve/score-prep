@@ -60,7 +60,7 @@ struct PageNumberReviewView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Page Numbers").font(.headline)
+                Text("Review").font(.headline)
                 Spacer()
                 approvalLabel
             }
@@ -77,7 +77,7 @@ struct PageNumberReviewView: View {
                 .labelsHidden()
                 .fixedSize()
                 Spacer()
-                Button("Approve Changes…") { confirmingApproval = true }
+                Button("Approve Page Numbers…") { confirmingApproval = true }
                     .disabled(!canApprove)
                     .help("Approve the proposed page numbers. Nothing is changed before you do.")
             }

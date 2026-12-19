@@ -16,7 +16,7 @@ add results, and log decisions in its "Decisions log" table.
   mode, outcome labels on the "after" side, Go to Page / Go to Scan Page. See plan.md Feature D.
   Onion skin and difference modes are ideas only; build them only if Steve asks.
 - **Feature B (page numbers) is done** and merged into `main` (after code review): B1 finds the printed numbers, songs and missing numbers (`score-prep page-numbers
-  in.pdf`); the app's review screen (Page Numbers toolbar button) shows proposals per song, edits and
+  in.pdf`); the app's review screen (Review toolbar button, ⌘R; called Page Numbers until Feature E) shows proposals per song, edits and
   approval; B2 draws approved numbers on export (the "after" side marks each change; hold Space to see
   the page as it was). Page numbers never change without Steve's approval. See plan.md.
 - **Feature E (copy edges and scanner shadows) is built** on branch `feature-e-edge-artifacts`, not yet

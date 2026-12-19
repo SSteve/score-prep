@@ -208,7 +208,7 @@ struct InspectorView: View {
         } header: {
             Text("Edges")
         } footer: {
-            Text("Copy edges and scanner shadows along the page's edges are whited out. Hold ← while reviewing page numbers to see them.")
+            Text("Copy edges and scanner shadows along the page's edges are whited out. Hold ← in Review to see them.")
         }
     }
 

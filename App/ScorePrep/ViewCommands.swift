@@ -52,7 +52,7 @@ struct ViewCommands: Commands {
                 .keyboardShortcut("l")
                 .disabled(showLines == nil)
             Divider()
-            Toggle("Review Page Numbers", isOn: Binding(get: { reviewNumbers ?? false }, set: { reviewNumbers = $0 }))
+            Toggle("Review Changes", isOn: Binding(get: { reviewNumbers ?? false }, set: { reviewNumbers = $0 }))
                 .keyboardShortcut("r")
                 .disabled(reviewNumbers == nil)
             Toggle("Show Review List", isOn: Binding(get: { showReviewList ?? false }, set: { showReviewList = $0 }))

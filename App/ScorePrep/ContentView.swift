@@ -353,6 +353,7 @@ struct ContentView: View {
         guard !ids.isEmpty else { return }
         let name = switch action {
         case .setNumber: "Set Page Number"
+        case .accept: ids.count == 1 ? "Accept Page Number" : "Accept Page Numbers"
         case .leaveUnnumbered: "Leave Unnumbered"
         case .startSong: "Start Song"
         case .continueSong: "Continue Song"
@@ -364,6 +365,9 @@ struct ContentView: View {
                 var edit = project.pages[i].numbering ?? PageNumberEdit()
                 switch action {
                 case .setNumber(let value): edit.number = .number(value)
+                case .accept:
+                    guard let row = numbers.row(project.pages[i].id) else { continue }
+                    edit.number = row.reviewed.number.map { .number($0) } ?? .none
                 case .leaveUnnumbered: edit.number = .none
                 case .startSong: edit.songStart = true
                 case .continueSong: edit.songStart = false

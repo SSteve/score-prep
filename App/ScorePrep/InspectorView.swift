@@ -94,7 +94,8 @@ struct InspectorView: View {
                 .multilineTextAlignment(.trailing)
                 .monospacedDigit()
                 .focused($isEditingNumber)
-                .onSubmit(commitNumber)
+                // Return also accepts the number shown, so a guess can be confirmed as it is.
+                .onSubmit { commitNumber(accept: true) }
                 // Selecting another page ends the edit: the typed number goes to the page it was typed for.
                 .onChange(of: entry.id) {
                     guard isEditingNumber else { return }
@@ -142,15 +143,17 @@ struct InspectorView: View {
     }
 
     /// Applies the typed page number. Empty leaves the page unnumbered; anything else that isn't a
-    /// positive number puts the current value back.
-    private func commitNumber() {
+    /// positive number puts the current value back. With `accept` (Return), an unchanged number is
+    /// kept as decided by a person, unless it already was.
+    private func commitNumber(accept: Bool = false) {
         guard let id = numberPage, let row = numbers.row(id) else { return }
         let current = row.reviewed.number
+        let decided = row.reviewed.source == .edited
         let text = numberText.trimmingCharacters(in: .whitespaces)
         if text.isEmpty {
-            if current != nil { onNumberAction([id], .leaveUnnumbered) }
+            if current != nil || (accept && !decided) { onNumberAction([id], .leaveUnnumbered) }
         } else if let value = Int(text), value > 0 {
-            if value != current { onNumberAction([id], .setNumber(value)) }
+            if value != current || (accept && !decided) { onNumberAction([id], .setNumber(value)) }
         } else {
             numberText = current.map(String.init) ?? ""
         }

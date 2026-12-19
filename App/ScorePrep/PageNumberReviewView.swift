@@ -4,6 +4,8 @@ import SwiftUI
 /// Edits to page numbers, applied to the pages given.
 nonisolated enum PageNumberAction: Sendable {
     case setNumber(Int)
+    /// Keeps the number the page has now (also a guess, or none), as decided by a person.
+    case accept
     case leaveUnnumbered
     case startSong
     case continueSong
@@ -189,6 +191,9 @@ struct PageNumberReviewView: View {
 
     @ViewBuilder
     private func menu(_ ids: Set<UUID>) -> some View {
+        Button(ids.count == 1 ? "Accept Number" : "Accept Numbers") { onAction(ids, .accept) }
+            .disabled(!ids.contains { model.row($0).map { $0.reviewed.source != .edited } ?? false })
+        Divider()
         Button("Start a Song Here") { onAction(ids, .startSong) }
         Button("Continue the Previous Song") { onAction(ids, .continueSong) }
         Divider()

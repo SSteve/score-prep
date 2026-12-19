@@ -81,6 +81,36 @@ import Testing
         #expect(found.first?.side == .left)
     }
 
+    /// A copy edge as scanned: broken into dashes with short ragged bits between them, and
+    /// shifted sideways by 0.03 in halfway down. It is found as one line, top to bottom.
+    @Test func findsBrokenJoggedLineWhole() throws {
+        var page = Self.music
+        for y in stride(from: 150, to: 2050, by: 70) {
+            let x = y < 1100 ? 100.0 : 106.0
+            Self.line(&page, from: (x, Double(y)), to: (x, Double(y + 40)))
+            // A bit too short to be a dash of its own.
+            Self.line(&page, from: (x, Double(y + 48)), to: (x, Double(y + 60)))
+        }
+        let found = Self.find(page)
+        let edge = try #require(found.first)
+        #expect(found.count == 1)
+        #expect(edge.kind == .line && edge.side == .left)
+        #expect(edge.box.y <= 160 && edge.box.y + edge.box.height >= 2040)
+        var cleaned = page
+        #expect(EdgeArtifacts.whiteOut(found, in: &cleaned))
+        #expect(Binarizer.inkMask(cleaned).inkCount == Binarizer.inkMask(Self.music).inkCount)
+    }
+
+    /// A short stroke written beside a copy edge (a "1" in the margin) is not part of the line.
+    @Test func keepsStrokeBesideLine() {
+        var page = Self.music
+        Self.line(&page, from: (100, 150), to: (100, 2050))
+        Self.line(&page, from: (112, 1000), to: (112, 1030))
+        var cleaned = page
+        _ = EdgeArtifacts.whiteOut(Self.find(page), in: &cleaned)
+        #expect(cleaned.data[1015 * Self.width + 112] < 100)
+    }
+
     @Test func findsBandAlongTheRight() throws {
         var page = Self.music
         Self.fill(&page, x: 1600, y: 100, w: 35, h: 1500)

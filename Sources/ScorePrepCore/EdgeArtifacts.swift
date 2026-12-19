@@ -213,11 +213,113 @@ public enum EdgeArtifacts {
             segments.append(seg)
         }
 
-        // Dashes in a row form one line.
+        // Dashes in a row form one line. Two pieces belong together when they run the same way and
+        // one carries on where the other leaves off: in line with it, or after a small sideways jog
+        // (a copy edge that shifted on the copier), measured where they meet.
         segments.sort { $0.length > $1.length }
         let lineComponents = Set(segments.map(\.component))
+        var parent = Array(segments.indices)
+        func root(_ i: Int) -> Int { var i = i; while parent[i] != i { parent[i] = parent[parent[i]]; i = parent[i] }; return i }
+        for i in segments.indices {
+            for j in segments.indices where j > i && continues(segments[i], segments[j], dpi: dpi) {
+                parent[root(j)] = root(i)
+            }
+        }
+        var byRoot: [Int: [Segment]] = [:]
+        for i in segments.indices { byRoot[root(i), default: []].append(segments[i]) }
+        // Longest piece first: it sets the line's direction.
+        let groups = byRoot.values.map { $0.sorted { $0.length > $1.length } }.sorted { $0[0].u0 < $1[0].u0 }
+
+        func judge(_ group: [Segment]) -> EdgeArtifact? {
+            let seed = group[0]
+            let total = group.reduce(0) { $0 + $1.length }
+            let u0 = group.map(\.u0).min()!, u1 = group.map(\.u1).max()!
+            func reject(_ why: String) {
+                guard let trace, total >= 0.5 * dpi else { return }
+                trace("\(kind == .line ? "line" : "band") \(seed.horizontal ? "across" : "down") "
+                      + "\(inchText(u0, dpi))–\(inchText(u1, dpi)) in, \(group.count) pieces, \(inchText(total, dpi)) in of ink: \(why)")
+            }
+            guard total >= p.minLineLength * dpi, total >= p.minLineCoverage * Double(u1 - u0) else {
+                reject("too short or sparse"); return nil
+            }
+            var members = Set(group.map(\.component))
+            let thickness = group.map(\.thickness).max()!
+            let track = Track(group)
+            let mid = track.position(at: Double(u0 + u1) / 2)
+            let across = Double(seed.horizontal ? h : w)
+            let side: EdgeArtifact.Side = seed.horizontal ? (mid < across / 2 ? .top : .bottom)
+                                                          : (mid < across / 2 ? .left : .right)
+            // Clear along the line: nothing else in a corridor around it. Thin pieces lying along
+            // the line inside the corridor are more of it (bits too short, faint or ragged to be
+            // dashes of their own); anything else there is other ink.
+            let half = p.corridor * dpi + thickness / 2
+            var inCorridor: [Int: Int] = [:]
+            var own = 0
+            for u in u0..<u1 {
+                let center = track.position(at: Double(u))
+                let vLow = max(0, Int((center - half).rounded(.down))), vHigh = min(Int(across) - 1, Int((center + half).rounded(.up)))
+                guard vLow <= vHigh else { continue }
+                for v in vLow...vHigh {
+                    let (x, y) = seed.horizontal ? (u, v) : (v, u)
+                    let label = ink.labels[y * w + x]
+                    guard label >= 0 else { continue }
+                    if members.contains(Int(label)) { own += 1 } else if ink.counts[Int(label)] >= speck { inCorridor[Int(label), default: 0] += 1 }
+                }
+            }
+            var other = 0
+            var others: [(id: Int, n: Int)] = []
+            for (id, n) in inCorridor {
+                if liesAlong(track, component: id, ink: ink, inCorridor: n, maxThickness: maxThickness, thickness: thickness, dpi: dpi) {
+                    members.insert(id); own += n
+                } else {
+                    other += n; others.append((id, n))
+                }
+            }
+            guard own > 0, Double(other) <= p.maxCorridorInk * Double(own) else {
+                let worst = others.sorted { $0.n > $1.n }.prefix(4).map { id, n in
+                    let b = ink.boxes[id]
+                    return "\(n) px at (\(inchText(b.x0, dpi)), \(inchText(b.y0, dpi))) \(inchText(b.x1 - b.x0, dpi)) × \(inchText(b.y1 - b.y0, dpi)) in"
+                }
+                reject("other ink along it (\(other) px against \(own); \(worst.joined(separator: "; ")))"); return nil
+            }
+            // Nothing carries on past its ends, in line with it: a pedal mark's "Ped." or its
+            // dashes inside the music, a row of hyphens. Other line pieces (a frame's corner) may.
+            let reach = Int((p.endClearance * dpi).rounded())
+            // Ragged bits of the line itself just past its ends are more of it.
+            let past = inkPastEnds(of: track, from: u0, to: u1, reach: reach, half: half, ink: ink,
+                                   allowed: lineComponents.union(members), speck: speck, width: w, height: h)
+            for (id, n) in past {
+                guard liesAlong(track, component: id, ink: ink, inCorridor: n, maxThickness: maxThickness,
+                                thickness: thickness, dpi: dpi) else { reject("ink past its ends"); return nil }
+                members.insert(id)
+            }
+            // Outermost: no other ink between the line and the edge.
+            if hasInk(beyond: track, side: side, from: u0, to: u1, thickness: thickness, ink: ink, members: members,
+                      speck: speck, width: w, height: h) { reject("ink between it and the edge"); return nil }
+            // The pixels: the members' ink, widened to take its soft edges.
+            let pad = max(2, Int((0.012 * dpi).rounded()))
+            let runs = paintedRuns(of: members, in: ink, pad: pad, gray: gray, limit: fringeLimit)
+            guard !runs.isEmpty else { return nil }
+            return EdgeArtifact(kind: kind, side: side, runs: runs)
+        }
+
+        var found: [EdgeArtifact] = []
+        for group in groups {
+            if let artifact = judge(group) { found.append(artifact); continue }
+            // A joined line that fails as a whole (too sparse, or reaching other ink) may still
+            // have parts that pass: its pieces grouped as before joining, in line with the longest.
+            let parts = straightGroups(group, dpi: dpi)
+            guard parts.count > 1 else { continue }
+            for part in parts { if let artifact = judge(part) { found.append(artifact) } }
+        }
+        return found
+    }
+
+    /// Pieces in line with the longest piece of their group (within 1.5°, and in line at their
+    /// middle), longest first: dashes of one straight line.
+    static func straightGroups(_ segments: [Segment], dpi: Double) -> [[Segment]] {
         var groups: [[Segment]] = []
-        for seg in segments {
+        for seg in segments.sorted(by: { $0.length > $1.length }) {
             let mid = Double(seg.u0 + seg.u1) / 2
             if let g = groups.firstIndex(where: { group in
                 let seed = group[0]
@@ -229,65 +331,74 @@ public enum EdgeArtifacts {
                 groups.append([seg])
             }
         }
-
-        var found: [EdgeArtifact] = []
-        for group in groups {
-            let seed = group[0]
-            let total = group.reduce(0) { $0 + $1.length }
-            let u0 = group.map(\.u0).min()!, u1 = group.map(\.u1).max()!
-            func reject(_ why: String) {
-                guard let trace, total >= 0.5 * dpi else { return }
-                trace("\(kind == .line ? "line" : "band") \(seed.horizontal ? "across" : "down") "
-                      + "\(inchText(u0, dpi))–\(inchText(u1, dpi)) in, \(group.count) pieces, \(inchText(total, dpi)) in of ink: \(why)")
-            }
-            guard total >= p.minLineLength * dpi, total >= p.minLineCoverage * Double(u1 - u0) else {
-                reject("too short or sparse"); continue
-            }
-            let members = Set(group.map(\.component))
-            let thickness = group.map(\.thickness).max()!
-            let mid = seed.position(at: Double(u0 + u1) / 2)
-            let across = Double(seed.horizontal ? h : w)
-            let side: EdgeArtifact.Side = seed.horizontal ? (mid < across / 2 ? .top : .bottom)
-                                                          : (mid < across / 2 ? .left : .right)
-            // Clear along the line: nothing else in a corridor around it.
-            let half = p.corridor * dpi + thickness / 2
-            var own = 0, other = 0
-            for u in u0..<u1 {
-                let center = seed.position(at: Double(u))
-                let vLow = max(0, Int((center - half).rounded(.down))), vHigh = min(Int(across) - 1, Int((center + half).rounded(.up)))
-                guard vLow <= vHigh else { continue }
-                for v in vLow...vHigh {
-                    let (x, y) = seed.horizontal ? (u, v) : (v, u)
-                    let label = ink.labels[y * w + x]
-                    guard label >= 0 else { continue }
-                    if members.contains(Int(label)) { own += 1 } else if ink.counts[Int(label)] >= speck { other += 1 }
-                }
-            }
-            guard own > 0, Double(other) <= p.maxCorridorInk * Double(own) else {
-                reject("other ink along it (\(other) px against \(own))"); continue
-            }
-            // Nothing carries on past its ends, in line with it: a pedal mark's "Ped." or its
-            // dashes inside the music, a row of hyphens. Other line pieces (a frame's corner) may.
-            let reach = Int((p.endClearance * dpi).rounded())
-            if inkPastEnds(of: seed, from: u0, to: u1, reach: reach, half: half, ink: ink,
-                           allowed: lineComponents, speck: speck, width: w, height: h) { reject("ink past its ends"); continue }
-            // Outermost: no other ink between the line and the edge.
-            if hasInk(beyond: seed, side: side, from: u0, to: u1, thickness: thickness, ink: ink, members: members,
-                      speck: speck, width: w, height: h) { reject("ink between it and the edge"); continue }
-            // The pixels: the members' ink, widened to take its soft edges.
-            let pad = max(2, Int((0.012 * dpi).rounded()))
-            let runs = paintedRuns(of: members, in: ink, pad: pad, gray: gray, limit: fringeLimit)
-            guard !runs.isEmpty else { continue }
-            found.append(EdgeArtifact(kind: kind, side: side, runs: runs))
-        }
-        return found
+        return groups
     }
 
-    /// Whether ink (not specks, not `allowed`) lies within `reach` past either end of the line,
-    /// within `half` of it.
-    static func inkPastEnds(of seed: Segment, from u0: Int, to u1: Int, reach: Int, half: Double, ink: Components,
-                            allowed: Set<Int>, speck: Int, width w: Int, height h: Int) -> Bool {
+    /// A line made of pieces, possibly with small sideways jogs between them: across-position at
+    /// each point along it, from the piece there, between pieces straight from one to the next,
+    /// and past the ends along the end piece.
+    struct Track {
+        var horizontal: Bool
+        /// Sorted along the line.
+        var pieces: [Segment]
+
+        init(_ group: [Segment]) {
+            horizontal = group[0].horizontal
+            pieces = group.sorted { $0.u0 < $1.u0 }
+        }
+
+        func position(at u: Double) -> Double {
+            var best: Segment?
+            for piece in pieces where Double(piece.u0) <= u && u <= Double(piece.u1) {
+                if best == nil || piece.length > best!.length { best = piece }
+            }
+            if let best { return best.position(at: u) }
+            guard let next = pieces.firstIndex(where: { Double($0.u0) > u }) else {
+                let last = pieces.max { $0.u1 < $1.u1 }!
+                return last.position(at: u)
+            }
+            let after = pieces[next]
+            guard let before = pieces[..<next].max(by: { $0.u1 < $1.u1 }) else { return after.position(at: u) }
+            let a = Double(before.u1), b = Double(after.u0)
+            guard b > a else { return after.position(at: u) }
+            let t = (u - a) / (b - a)
+            return before.position(at: a) * (1 - t) + after.position(at: b) * t
+        }
+    }
+
+    /// Whether `b` carries on `a`'s line: the same way (within 1.5°; 3° for pieces that touch or
+    /// nearly do, as a short piece's slope is rough and copy edges wander), and where they meet (or
+    /// halfway across the gap between them) no further apart sideways than a small jog.
+    static func continues(_ a: Segment, _ b: Segment, dpi: Double) -> Bool {
+        let lo = max(a.u0, b.u0), hi = min(a.u1, b.u1)
+        let maxAngle = Double(lo - hi) <= 0.1 * dpi ? 3.0 : 1.5
+        guard a.horizontal == b.horizontal, abs(a.k - b.k) <= tan(maxAngle * .pi / 180) else { return false }
+        let meet = Double(lo + hi) / 2   // overlap middle, or gap middle
+        let tolerance = max(0.04 * dpi, 2 * max(a.thickness, b.thickness))
+        return abs(a.position(at: meet) - b.position(at: meet)) <= tolerance
+    }
+
+    /// Whether component `id` is a thin piece of the track itself: no thicker than a line, longer
+    /// along the line than across it, (nearly) all of it inside the corridor, and centered on the
+    /// line (a stroke beside it, such as a handwritten "1", is not).
+    static func liesAlong(_ track: Track, component id: Int, ink: Components, inCorridor: Int, maxThickness: Double,
+                          thickness: Double, dpi: Double) -> Bool {
+        let b = ink.boxes[id]
+        let along = Double(track.horizontal ? b.x1 - b.x0 : b.y1 - b.y0)
+        let acrossExtent = Double(track.horizontal ? b.y1 - b.y0 : b.x1 - b.x0)
+        guard acrossExtent <= maxThickness, along >= 2 * acrossExtent,
+              Double(inCorridor) >= 0.9 * Double(ink.counts[id]) else { return false }
+        let middle = Double(track.horizontal ? b.x0 + b.x1 : b.y0 + b.y1) / 2
+        let center = Double(track.horizontal ? b.y0 + b.y1 : b.x0 + b.x1) / 2
+        return abs(center - track.position(at: middle)) <= max(thickness, 0.03 * dpi)
+    }
+
+    /// Ink (not specks, not `allowed`) within `reach` past either end of the line, within `half`
+    /// of it: how many of each component's pixels lie there.
+    static func inkPastEnds(of seed: Track, from u0: Int, to u1: Int, reach: Int, half: Double, ink: Components,
+                            allowed: Set<Int>, speck: Int, width w: Int, height h: Int) -> [Int: Int] {
         let along = seed.horizontal ? w : h, across = seed.horizontal ? h : w
+        var found: [Int: Int] = [:]
         for u in Array(max(0, u0 - reach)..<u0) + Array(u1..<min(along, u1 + reach)) {
             let center = seed.position(at: Double(u))
             let vLow = max(0, Int((center - half).rounded(.down))), vHigh = min(across - 1, Int((center + half).rounded(.up)))
@@ -295,14 +406,14 @@ public enum EdgeArtifacts {
             for v in vLow...vHigh {
                 let (x, y) = seed.horizontal ? (u, v) : (v, u)
                 let label = ink.labels[y * w + x]
-                if label >= 0, !allowed.contains(Int(label)), ink.counts[Int(label)] >= speck { return true }
+                if label >= 0, !allowed.contains(Int(label)), ink.counts[Int(label)] >= speck { found[Int(label), default: 0] += 1 }
             }
         }
-        return false
+        return found
     }
 
     /// Whether ink (not specks, not `members`) lies between the line and its edge, across its span.
-    static func hasInk(beyond seed: Segment, side: EdgeArtifact.Side, from u0: Int, to u1: Int, thickness: Double,
+    static func hasInk(beyond seed: Track, side: EdgeArtifact.Side, from u0: Int, to u1: Int, thickness: Double,
                        ink: Components, members: Set<Int>, speck: Int, width w: Int, height h: Int) -> Bool {
         for u in u0..<u1 {
             let center = seed.position(at: Double(u))

@@ -4,7 +4,7 @@ score-prep prepares scanned choir music (PDFs from a document scanner) for distr
 `plan.md` first: it is the living plan. Keep it updated as tasks are completed: tick boxes,
 add results, and log decisions in its "Decisions log" table.
 
-## Current state (2026-12-17)
+## Current state (2026-12-21)
 
 - **M1 (core straightening algorithm) is done** and merged into `main`. Ask the user before
   merging, pushing or opening PRs.
@@ -19,8 +19,8 @@ add results, and log decisions in its "Decisions log" table.
   in.pdf`); the app's review screen (Review toolbar button, ⌘R; called Page Numbers until Feature E) shows proposals per song, edits and
   approval; B2 draws approved numbers on export (the "after" side marks each change; hold Space to see
   the page as it was). Page numbers never change without Steve's approval. See plan.md.
-- **Feature E (copy edges and scanner shadows) is built** on branch `feature-e-edge-artifacts`, not yet
-  merged; Steve has tried it in the app (2026-12-18). See plan.md Feature E.
+- **Feature E (copy edges and scanner shadows) is done** and merged into `main` (after code review):
+  automatic, with a per-page switch; misses are left to Feature I. See plan.md Feature E.
 - Features C, F, G, H and I (manual edits on the page, split out of B) are **Preliminary** (M5+). The user will supply requirements, so don't
   build them until they have.
 

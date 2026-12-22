@@ -455,7 +455,7 @@ Initial idea for score-prep:
 - [ ] Swipe mode: the scroll bar is invisible (Steve, 2026-12-17; not started, don't start until Steve says). The swipe view's scroll view runs under the inspector (the page shows through the translucent inspector), so its vertical scroll bar is drawn under the inspector where it can't be seen. Same cause as the side-by-side fix above, but swipe extends under the floating sidebar on purpose, so the fix has to keep that.
 - Later, only if Steve asks: onion skin and difference modes (not part of M4)
 
-### Feature E — Remove copy edges and scanner shadows (**built; Steve has tried it; not merged**)
+### Feature E — Remove copy edges and scanner shadows (**done**, merged into `main` 2026-12-21)
 
 Remove copy edges and scanner shadows along the page edges: thin lines and gray or dark bands left by the edge of the sheet that was copied or scanned, without removing wanted annotations.
 

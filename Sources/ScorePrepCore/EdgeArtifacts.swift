@@ -97,7 +97,12 @@ public enum EdgeArtifacts {
         let paper = medianGray(gray)
         let inkThreshold = UInt8(min(max(Int(Binarizer.otsuThreshold(gray)), paper - 55), 215))
         let speck = max(8, Int(Double(p.speck) * (dpi / 200) * (dpi / 200)))
-        let music = musicBlock(analysis, parameters: p)
+        // Pages without staves (title pages, text) are left exactly as they are: with no music
+        // to keep clear of, a rule or a gray box near an edge could be taken for a copy edge.
+        guard let music = musicBlock(analysis, parameters: p) else {
+            trace?("no staves: edge marks are only removed on pages with music")
+            return []
+        }
         var ink = Components(gray: gray) { $0 <= inkThreshold }
         ink.splitFrames(around: music, dpi: dpi)
 

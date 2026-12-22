@@ -81,4 +81,28 @@ func scan(_ name: String) -> URL? {
     else { return nil }
     return url
 }
+
+/// Edge marks make room for a new page number only on pages whose marks are whited out on export.
+@Suite struct PageNumberScanEdgeTests {
+    @Test func edgeMarksMakeRoomOnlyWhenRemoved() async throws {
+        let w = 1700, h = 2200
+        let staves = SyntheticPage(width: 1300, height: 1700).render(.init()).grayscale()
+        var page = Raster(width: w, height: h, channels: 1, fill: 245)
+        for y in 0..<staves.height {
+            for x in 0..<staves.width { page.data[(y + 350) * w + x + 200] = min(245, staves.data[y * staves.width + x]) }
+        }
+        // A copy edge a quarter inch below the top edge, across the page.
+        for y in 48..<52 { for x in 100..<1600 { page.data[y * w + x] = 30 } }
+        let scan = try await PDFPageNumbers.scanPage(1, page, dpi: 200)
+        let cleaned = try #require(scan.topInkWithoutEdges, "the copy edge is found")
+        func inkAtLine(_ grid: InkGrid?) -> Bool {
+            guard let grid else { return false }
+            return grid.cells[(50 / grid.cell) * grid.columns + 800 / grid.cell] != 0
+        }
+        #expect(inkAtLine(scan.topInk))
+        #expect(!inkAtLine(cleaned))
+        #expect(inkAtLine(PDFPageNumbers.layoutInputs([scan], removeEdges: { _ in false })[0].topInk))
+        #expect(!inkAtLine(PDFPageNumbers.layoutInputs([scan], removeEdges: { _ in true })[0].topInk))
+    }
+}
 #endif

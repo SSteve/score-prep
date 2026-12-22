@@ -20,7 +20,7 @@ add results, and log decisions in its "Decisions log" table.
   approval; B2 draws approved numbers on export (the "after" side marks each change; hold Space to see
   the page as it was). Page numbers never change without Steve's approval. See plan.md.
 - **Feature E (copy edges and scanner shadows) is built** on branch `feature-e-edge-artifacts`, not yet
-  merged; Steve still has to try it in the app. See plan.md Feature E.
+  merged; Steve has tried it in the app (2026-12-18). See plan.md Feature E.
 - Features C, F, G, H and I (manual edits on the page, split out of B) are **Preliminary** (M5+). The user will supply requirements, so don't
   build them until they have.
 
@@ -58,7 +58,8 @@ add results, and log decisions in its "Decisions log" table.
 - Edge marks (Feature E): `EdgeArtifacts` (core) finds copy edges (thin lines along an edge, maybe dashed),
   bands (dark streaks near an edge) and shadows touching the edge, only outside the music block and only
   when nothing else is beside them, past their ends or between them and the edge (false positives matter
-  most; misses are left to Feature I). Found on the original with its analysis, whited out before
+  most; misses are left to Feature I). Pages without staves are never touched. A new page number may go over
+  them only on pages whose switch is on (`PDFPageNumbers.layoutInputs(_:removeEdges:)`). Found on the original with its analysis, whited out before
   straightening (`PageNumberRenderer.corrections/renderStages(…artifacts:)`, `PacketPage.removeEdges`).
   The app's switch is `PacketPageEntry.removeEdges` (on by default); while reviewing page numbers they are
   marked like an old number (`PageNumberMarks(drawing:artifacts:…)`) and the hold keys work on them.

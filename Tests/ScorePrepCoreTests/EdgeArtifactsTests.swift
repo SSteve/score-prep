@@ -56,6 +56,17 @@ import Testing
         #expect(Self.find(Raster(width: Self.width, height: Self.height, channels: 1, fill: 250)).isEmpty)
     }
 
+    /// A page without staves is left alone, even with a copy edge that a music page would lose.
+    @Test func pageWithoutStavesIsLeftAlone() {
+        var page = Raster(width: Self.width, height: Self.height, channels: 1, fill: 245)
+        Self.fill(&page, x: 600, y: 900, w: 500, h: 40)   // some "text"
+        Self.line(&page, from: (100, 2150), to: (1600, 2150))
+        #expect(Self.find(page).isEmpty)
+        var music = Self.music
+        Self.line(&music, from: (100, 2150), to: (1600, 2150))
+        #expect(!Self.find(music).isEmpty)
+    }
+
     @Test func findsAndRemovesCopyEdgeAlongTheBottom() throws {
         var page = Self.music
         // A copy edge half an inch above the bottom, slightly slanted, 3 in long.

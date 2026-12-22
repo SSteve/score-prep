@@ -39,6 +39,10 @@ struct Edges: AsyncParsableCommand {
         var dpi: Double
         var reasons: [String]?
         var artifacts: [Found]
+        /// Why the page couldn't be looked at (not a single image, or unreadable), if so.
+        var skipped: String?
+        /// Why the overlay couldn't be saved, if so.
+        var overlayError: String?
     }
 
     struct Found: Encodable {
@@ -59,7 +63,7 @@ struct Edges: AsyncParsableCommand {
             let numbers = (1...max(1, pdf.pageCount)).filter { selection?.contains($0) ?? true }
             let name = url.deletingPathExtension().lastPathComponent
             var results: [PageResult] = []
-            await withTaskGroup(of: PageResult?.self) { group in
+            await withTaskGroup(of: PageResult.self) { group in
                 var next = 0
                 func addNext() {
                     guard next < numbers.count else { return }
@@ -69,44 +73,67 @@ struct Edges: AsyncParsableCommand {
                 }
                 for _ in 0..<(jobs ?? ProcessInfo.processInfo.activeProcessorCount) { addNext() }
                 for await r in group {
-                    if let r { results.append(r) }
+                    results.append(r)
                     addNext()
                 }
             }
             results.sort { $0.page < $1.page }
             all += results
             if !json {
-                for r in results where !r.artifacts.isEmpty || !(r.reasons ?? []).isEmpty {
+                for r in results where r.skipped != nil {
+                    print("\(name) p\(r.page): skipped: \(r.skipped!)")
+                }
+                for r in results where r.skipped == nil && (!r.artifacts.isEmpty || !(r.reasons ?? []).isEmpty) {
                     let list = r.artifacts.map {
                         String(format: "%@ %@ (%.2f, %.2f) %.2f × %.2f in", $0.kind.rawValue, $0.side.rawValue,
                                $0.x, $0.y, $0.width, $0.height)
                     }
                     print("\(name) p\(r.page): " + (list.isEmpty ? "nothing" : list.joined(separator: "; ")))
                     for why in r.reasons ?? [] { print("    left alone: \(why)") }
+                    if let e = r.overlayError { print("    overlay not saved: \(e)") }
                 }
                 let pagesWith = results.filter { !$0.artifacts.isEmpty }.count
-                print("\(name): \(pagesWith) of \(results.count) pages with edge artifacts")
+                let skipped = results.filter { $0.skipped != nil }.count
+                let looked = results.count - skipped
+                print("\(name): \(pagesWith) of \(looked) pages with edge artifacts"
+                      + (skipped > 0 ? " (\(skipped) page\(skipped == 1 ? "" : "s") skipped)" : ""))
             }
         }
         if json { try printJSON(all) }
     }
 
-    static func process(url: URL, name: String, page: Int, overlayDir: URL?, explain: Bool) -> PageResult? {
-        guard let pdf = try? ScanPDF(url: url), case .image(let image) = pdf.content(ofPage: page),
-              let raster = try? PageImageCodec.decode(image) else { return nil }
+    static func process(url: URL, name: String, page: Int, overlayDir: URL?, explain: Bool) -> PageResult {
+        func skipped(_ why: String) -> PageResult {
+            PageResult(file: name, page: page, dpi: 0, artifacts: [], skipped: why)
+        }
+        let image: PageImage, raster: Raster
+        do {
+            switch try ScanPDF(url: url).content(ofPage: page) {
+            case .unsupported(let reason): return skipped(reason)
+            case .image(let i): image = i
+            }
+            raster = try PageImageCodec.decode(image)
+        } catch {
+            return skipped("\(error)")
+        }
         let analysis = PageAnalyzer.analyze(raster)
         let dpi = image.dpi > 0 ? image.dpi : EdgeArtifacts.assumedDPI(width: raster.width, height: raster.height)
         var reasons: [String] = []
         let found = EdgeArtifacts.find(raster, analysis: analysis, dpi: dpi, trace: explain ? { reasons.append($0) } : nil)
+        var overlayError: String?
         if let overlayDir, !found.isEmpty {
             let overlay = render(raster, found: found, music: EdgeArtifacts.musicBlock(analysis, parameters: .init()))
-            try? ImageFileIO.save(overlay, to: overlayDir.appendingPathComponent(String(format: "%@-p%03d.jpg", name, page)),
-                                  jpegQuality: 0.7)
+            do {
+                try ImageFileIO.save(overlay, to: overlayDir.appendingPathComponent(String(format: "%@-p%03d.jpg", name, page)),
+                                     jpegQuality: 0.7)
+            } catch {
+                overlayError = "\(error)"
+            }
         }
         return PageResult(file: name, page: page, dpi: dpi, reasons: explain ? reasons : nil, artifacts: found.map {
             Found(kind: $0.kind, side: $0.side, x: $0.box.x / dpi, y: $0.box.y / dpi,
                   width: $0.box.width / dpi, height: $0.box.height / dpi)
-        })
+        }, overlayError: overlayError)
     }
 
     /// The page at half size, artifacts in red, the music block outlined in blue.

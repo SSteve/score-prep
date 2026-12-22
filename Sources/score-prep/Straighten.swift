@@ -88,7 +88,7 @@ struct Straighten: AsyncParsableCommand {
             let scans = try await PDFPageNumbers.scan(inputURL, jobs: settings.jobs)
             let plan = PageNumberSequencer.plan(PDFPageNumbers.inputs(scans))
             let reviewed = PageNumberReview.review(plan)
-            let layout = PageNumberLayout.plan(reviewed, inputs: PDFPageNumbers.layoutInputs(scans))
+            let layout = PageNumberLayout.plan(reviewed, inputs: PDFPageNumbers.layoutInputs(scans, removeEdges: { packet[$0.page - 1].removeEdges }))
             drawings = layout.map(\.drawing)
             blocked = layout.map(\.blockedDrawing)
             for (i, r) in layout.enumerated() where r.problem != nil {

@@ -115,11 +115,11 @@ final class PageNumbersModel {
             scan.page = i + 1
             return PDFPageNumbers.inputs([scan])[0]
         }
-        let layoutInputs = states.map { state -> PageLayoutInput in
+        let layoutInputs = zip(project.pages, states).map { entry, state -> PageLayoutInput in
             guard let scan = state?.numbers else {
                 return PageLayoutInput(geometry: PageGeometry(width: 0, height: 0), marks: [])
             }
-            return PDFPageNumbers.layoutInputs([scan])[0]
+            return PDFPageNumbers.layoutInputs([scan], removeEdges: { _ in entry.removeEdges })[0]
         }
         let plan = PageNumberSequencer.plan(inputs)
         var edits: [Int: PageNumberEdit] = [:]

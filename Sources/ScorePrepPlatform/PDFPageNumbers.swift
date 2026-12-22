@@ -14,6 +14,9 @@ public struct PDFPageNumberScan: Sendable, Codable {
     public var geometry: PageGeometry?
     /// Ink near the top of the page, so added numbers never cover anything.
     public var topInk: InkGrid?
+    /// The same with the page's edge marks (Feature E) left out, for when they are whited out on
+    /// export; nil if the page has none.
+    public var topInkWithoutEdges: InkGrid?
     /// Set if the page wasn't scanned (not a single supported image, or decoding failed).
     public var skipped: String?
     /// Crowded marks in the outer top corners (`MarginMarks.findCrowded`), read; only for checking
@@ -47,7 +50,8 @@ public enum PDFPageNumbers {
                 next += 1
                 group.addTask {
                     do {
-                        return try await scanPage(number, try PageImageCodec.decode(image))
+                        return try await scanPage(number, try PageImageCodec.decode(image),
+                                                  dpi: image.dpi > 0 ? image.dpi : nil)
                     } catch {
                         return PDFPageNumberScan(page: number, staffCount: 0, readings: [], skipped: "\(error)")
                     }
@@ -62,13 +66,15 @@ public enum PDFPageNumbers {
         return results.sorted { $0.page < $1.page }
     }
 
-    public static func scanPage(_ number: Int, _ raster: Raster) async throws -> PDFPageNumberScan {
-        try await scanPage(number, raster, analysis: PageAnalyzer.analyze(raster))
+    public static func scanPage(_ number: Int, _ raster: Raster, dpi: Double?) async throws -> PDFPageNumberScan {
+        try await scanPage(number, raster, analysis: PageAnalyzer.analyze(raster), dpi: dpi)
     }
 
     /// Scans a page already analyzed (e.g. by the straightener, which analyses the original first).
-    public static func scanPage(_ number: Int, _ raster: Raster, analysis: PageAnalysis) async throws
-        -> PDFPageNumberScan {
+    /// `dpi` is the image's resolution (nil if unknown); `artifacts`, the page's edge marks if
+    /// already found with that analysis and resolution.
+    public static func scanPage(_ number: Int, _ raster: Raster, analysis: PageAnalysis, dpi: Double?,
+                                artifacts: [EdgeArtifact]? = nil) async throws -> PDFPageNumberScan {
         let ink = Binarizer.inkMask(raster)
         let marks = MarginMarks.find(ink: ink, analysis: analysis)
         var readings = try await PageNumberReader.read(marks, in: raster)
@@ -81,28 +87,37 @@ public enum PDFPageNumbers {
         // In a request of their own, so the marks above are read exactly as before.
         let crowdedMarks = MarginMarks.findCrowded(ink: ink, analysis: analysis, excluding: marks)
         let crowded = try await PageNumberReader.read(crowdedMarks, in: raster)
-        // Copy edges and shadows (Feature E) are whited out on export, so they don't stand in a
-        // new number's way.
-        var topInk = ink
-        for artifact in EdgeArtifacts.find(raster, analysis: analysis) {
-            for run in artifact.runs where run.y >= 0 && run.y < topInk.height {
-                for x in max(0, run.x0)..<min(topInk.width, max(run.x0, run.x1)) { topInk.bits[run.y * topInk.width + x] = 0 }
+        // Copy edges and shadows (Feature E) don't stand in a new number's way on pages where
+        // they are whited out on export (`layoutInputs` picks the grid by the page's switch).
+        let artifacts = artifacts ?? EdgeArtifacts.find(raster, analysis: analysis, dpi: dpi)
+        var withoutEdges: InkGrid?
+        if !artifacts.isEmpty {
+            var cleaned = ink
+            for artifact in artifacts {
+                for run in artifact.runs where run.y >= 0 && run.y < cleaned.height {
+                    for x in max(0, run.x0)..<min(cleaned.width, max(run.x0, run.x1)) { cleaned.bits[run.y * cleaned.width + x] = 0 }
+                }
             }
+            withoutEdges = InkGrid(ink: cleaned)
         }
         return PDFPageNumberScan(page: number, staffCount: analysis.fits.count, width: raster.width,
                                  height: raster.height, readings: readings, geometry: PageGeometry(analysis),
-                                 topInk: InkGrid(ink: topInk), skipped: nil, crowded: crowded)
+                                 topInk: InkGrid(ink: ink), topInkWithoutEdges: withoutEdges, skipped: nil,
+                                 crowded: crowded)
     }
 
     /// The layout's input for scanned pages (B2): where the music is, and the marks.
-    public static func layoutInputs(_ scans: [PDFPageNumberScan]) -> [PageLayoutInput] {
+    /// `removeEdges` says whether a scan's page has its edge marks whited out on export, so a new
+    /// number may go where they are.
+    public static func layoutInputs(_ scans: [PDFPageNumberScan],
+                                    removeEdges: (PDFPageNumberScan) -> Bool) -> [PageLayoutInput] {
         scans.map { s in
             PageLayoutInput(
                 geometry: s.geometry ?? PageGeometry(width: s.width, height: s.height),
                 marks: s.readings.map { r in
                     LayoutMark(mark: r.mark, value: PageNumberReader.parse(r.text).0, text: r.text, style: r.style)
                 },
-                topInk: s.topInk,
+                topInk: removeEdges(s) ? s.topInkWithoutEdges ?? s.topInk : s.topInk,
                 crowded: (s.crowded ?? []).map { r in
                     LayoutMark(mark: r.mark, value: PageNumberReader.parse(r.text).0, text: r.text)
                 })

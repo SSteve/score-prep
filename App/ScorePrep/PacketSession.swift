@@ -29,13 +29,11 @@ nonisolated struct PageState: Sendable {
     var edgeMarks = 0
 
     /// Reads the page numbers of `raster`, keeping the error if reading fails.
-    mutating func readNumbers(_ page: Int, _ raster: Raster, analysis: PageAnalysis? = nil) async {
+    /// `artifacts` are the page's edge marks, found with `analysis` at `dpi`.
+    mutating func readNumbers(_ page: Int, _ raster: Raster, analysis: PageAnalysis, dpi: Double?,
+                              artifacts: [EdgeArtifact]) async {
         do {
-            if let analysis {
-                numbers = try await PDFPageNumbers.scanPage(page, raster, analysis: analysis)
-            } else {
-                numbers = try await PDFPageNumbers.scanPage(page, raster)
-            }
+            numbers = try await PDFPageNumbers.scanPage(page, raster, analysis: analysis, dpi: dpi, artifacts: artifacts)
         } catch {
             numbers = nil
             numbersError = error.localizedDescription
@@ -176,8 +174,9 @@ final class PacketSession {
                 if job.key.mode == .off {
                     state.status = .done(.skipped)
                     let analysis = PageAnalyzer.analyze(raster)
-                    state.edgeMarks = EdgeArtifacts.find(raster, analysis: analysis, dpi: dpi).count
-                    await state.readNumbers(job.key.page, raster, analysis: analysis)
+                    let artifacts = EdgeArtifacts.find(raster, analysis: analysis, dpi: dpi)
+                    state.edgeMarks = artifacts.count
+                    await state.readNumbers(job.key.page, raster, analysis: analysis, dpi: dpi, artifacts: artifacts)
                     return state
                 }
                 var options = StraightenOptions()
@@ -185,8 +184,9 @@ final class PacketSession {
                 let result = Straightener.straighten(raster, options: options)
                 // Numbers and edge marks are found on the original page, using the straightener's
                 // analysis of it.
-                state.edgeMarks = EdgeArtifacts.find(raster, analysis: result.analysis, dpi: dpi).count
-                await state.readNumbers(job.key.page, raster, analysis: result.analysis)
+                let artifacts = EdgeArtifacts.find(raster, analysis: result.analysis, dpi: dpi)
+                state.edgeMarks = artifacts.count
+                await state.readNumbers(job.key.page, raster, analysis: result.analysis, dpi: dpi, artifacts: artifacts)
                 state.report = result.report
                 state.before = PageMeasurement(result.analysis)
                 state.reason = result.report.reason

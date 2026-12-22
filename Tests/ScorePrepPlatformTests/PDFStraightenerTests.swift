@@ -161,11 +161,19 @@ import UniformTypeIdentifiers
         #expect(second.data == original.data, "a page with straightening off is copied unchanged")
     }
 
-    /// A one-page PDF at 150 dpi: a blank page with a copy edge (a dark line) half an inch above
-    /// the bottom edge, as a JPEG.
-    static func makeEdgeFixture(at url: URL) throws {
+    /// A one-page PDF at 150 dpi: a page with a copy edge (a dark line) half an inch above the
+    /// bottom edge, as a JPEG; with `music`, staves in the middle, else nothing else.
+    static func makeEdgeFixture(at url: URL, music: Bool = true) throws {
         let w = 1275, h = 1650
         var page = Raster(width: w, height: h, channels: 1, fill: 245)
+        if music {
+            let staves = SyntheticPage(width: 900, height: 1000).render(.init()).grayscale()
+            for y in 0..<staves.height {
+                for x in 0..<staves.width {
+                    page.data[(y + 220) * w + x + 190] = min(245, staves.data[y * staves.width + x])
+                }
+            }
+        }
         for y in 1574..<1578 { for x in 300..<1000 { page.data[y * w + x] = 30 } }
         var media = CGRect(x: 0, y: 0, width: Double(w) * 72 / 150, height: Double(h) * 72 / 150)
         let ctx = try #require(CGContext(url as CFURL, mediaBox: &media, nil))
@@ -185,8 +193,8 @@ import UniformTypeIdentifiers
         ctx.closePDF()
     }
 
-    /// Feature E: with `removeEdges` the copy edge is whited out, even on a page without staves
-    /// and with straightening off; without it the page is copied unchanged.
+    /// Feature E: with `removeEdges` the copy edge is whited out, even with straightening off;
+    /// without it the line stays.
     @Test(arguments: [StraightenMode.automatic, .off])
     func removesEdgesOnlyWhenAsked(_ mode: StraightenMode) async throws {
         let dir = try Self.temporaryDirectory()
@@ -204,9 +212,27 @@ import UniformTypeIdentifiers
               case .image(let a) = try ScanPDF(url: kept).content(ofPage: 1),
               case .image(let b) = try ScanPDF(url: cleaned).content(ofPage: 1)
         else { Issue.record("pages are not images"); return }
-        #expect(a.data == original.data, "without edge removal the page is copied unchanged")
+        if mode == .off { #expect(a.data == original.data, "without edge removal the page is copied unchanged") }
+        let before = try PageImageCodec.decode(a).grayscale()
+        #expect(before.data[1576 * before.width + 650] < 100, "without edge removal the line stays")
         let after = try PageImageCodec.decode(b).grayscale()
         #expect(after.data[1576 * after.width + 650] > 200, "the line is whited out")
+    }
+
+    /// A page without staves is copied unchanged even with `removeEdges` on: with no music to
+    /// keep clear of, nothing on it is taken for an edge mark.
+    @Test func pageWithoutStavesKeepsItsEdges() async throws {
+        let dir = try Self.temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let input = dir.appendingPathComponent("in.pdf"), output = dir.appendingPathComponent("out.pdf")
+        try Self.makeEdgeFixture(at: input, music: false)
+        let result = try await PDFStraightener.runPacket(
+            sources: [input], pages: [PacketPage(source: 0, page: 1, mode: .automatic, removeEdges: true)], output: output)
+        #expect(result.pages[0].edgesRemoved == nil)
+        guard case .image(let original) = try ScanPDF(url: input).content(ofPage: 1),
+              case .image(let out) = try ScanPDF(url: output).content(ofPage: 1)
+        else { Issue.record("pages are not images"); return }
+        #expect(out.data == original.data)
     }
 
     @Test func refusesToOverwriteInput() async throws {

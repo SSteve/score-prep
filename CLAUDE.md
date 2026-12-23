@@ -16,7 +16,7 @@ add results, and log decisions in its "Decisions log" table.
   mode, outcome labels on the "after" side, Go to Page / Go to Scan Page. See plan.md Feature D.
   Onion skin and difference modes are ideas only; build them only if Steve asks.
 - **Feature B (page numbers) is done** and merged into `main` (after code review): B1 finds the printed numbers, songs and missing numbers (`score-prep page-numbers
-  in.pdf`); the app's review screen (Review toolbar button, ⌘R; called Page Numbers until Feature E) shows proposals per song, edits and
+  in.pdf`); the app's review screen (Review toolbar button, ⌘R) shows proposals per song, edits and
   approval; B2 draws approved numbers on export (the "after" side marks each change; hold Space to see
   the page as it was). Page numbers never change without Steve's approval. See plan.md.
 - **Feature E (copy edges and scanner shadows) is done** and merged into `main` (after code review):
@@ -88,12 +88,13 @@ add results, and log decisions in its "Decisions log" table.
 - `Scripts/validate_scans.py` — runs `straighten` on every PDF in `TestData/`, measures the output
   PDFs with `analyze`, and writes `Validation/results.csv` and `Validation/summary.md`.
 - `Tests/ScorePrepCoreTests` — Swift Testing (`import Testing`), on synthetic pages.
-- `Tests/ScorePrepPlatformTests` — macOS only: PDF in/out on a PDF built in the test, plus Pavane
-  pp. 1 and 10 when the LFS files are present (skipped otherwise).
+- `Tests/ScorePrepPlatformTests` — macOS only: PDF in/out on a PDF built in the test, plus, when the
+  LFS files are present (skipped otherwise), Pavane pp. 1 and 10 and page-number regression tests on
+  fa25, fa26-2, sp25-1 and sp25-2.
 - `TestData/` — real licensed scans (the choir has licenses to copy them for annotation),
   stored in **Git LFS** (`TestData/**` in `.gitattributes`). Run `git lfs install` once before
   cloning; if the PDFs are ~130-byte text pointers, run `git lfs pull`. CI doesn't fetch them
-  (the tests are synthetic), which keeps LFS bandwidth at zero; keep it that way unless tests need
+  (the tests it runs are synthetic), which keeps LFS bandwidth at zero; keep it that way unless tests need
   the scans (GitHub Free includes 10 GiB/month).
 
 ## Building and testing
@@ -133,7 +134,7 @@ to refer to files, we'll abbreviate their names.
 and excursion < 1 px on every music page.** Below that, results are within measurement noise
 (fit RMS is 0.3–0.7 px on real scans).
 
-Run the whole set (macOS; no poppler needed any more):
+Run the whole set (macOS):
 
 ```sh
 swift build -c release
@@ -152,13 +153,13 @@ To look at one page: `score-prep straighten file.pdf -o /tmp/out.pdf --pages N -
 
 ## Lessons from M1 (don't undo these without re-validating)
 
-- Tilt goes in either direction (Fall file negative, Pavane positive). Never assume a sign.
+- Tilt goes in either direction (fa26-1 negative, Pavane positive). Never assume a sign.
 - The line-isolation opening must follow the rough page angle; plain horizontal runs fail
   above ~3° of tilt.
 - Staves often extend beyond what can be traced. The warp continues along the end tangent
   (`extendedShape`, capped at ±½ staff space) rather than holding constant, which left visible
-  bends at line ends (Fall p.8).
-- The warp plausibility limit is 3 staff spaces, measured over traced parts only. Fall p.16 is
+  bends at line ends (fa26-1 p. 8).
+- The warp plausibility limit is 3 staff spaces, measured over traced parts only. fa26-1 p. 16 is
   strongly splayed (2.2° at the top, 0.2° at the bottom) and needs ~1.5 staff spaces. A tighter
   limit silently fell back to rotation only.
 - Pages without staves must stay byte-identical (tests check this on synthetic

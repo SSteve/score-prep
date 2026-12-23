@@ -49,7 +49,7 @@ native macOS 27 app in `App/`. Do not edit files — report findings only.
    disjoint rows. Vision calls run on a dispatch queue on purpose (blocking
    inside a task group deadlocked) — flag new Vision calls inside a task group.
 3. **Memory and lifetime** — retain cycles in closures, `NSEvent` monitors
-   (`PointerInput`, `HoldSpace`) and observers not removed, AppKit objects
+   (`PointerInput`, `HoldKeys`) and observers not removed, AppKit objects
    that outlive their window. Large page buffers kept alive longer than
    needed (a scan packet can be hundreds of pages).
 4. **UI state (SwiftUI + AppKit)** — wrong ownership (`@State` vs `@Binding`

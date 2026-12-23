@@ -21,8 +21,8 @@ add results, and log decisions in its "Decisions log" table.
   the page as it was). Page numbers never change without Steve's approval. See plan.md.
 - **Feature E (copy edges and scanner shadows) is done** and merged into `main` (after code review):
   automatic, with a per-page switch; misses are left to Feature J. See plan.md Feature E.
-- **Feature I (placing page numbers by hand)** has a first pass on branch `feature-i-manual-page-numbers`;
-  Steve tried it and it works. Not yet code-reviewed or merged. See plan.md Feature I.
+- **Feature I (placing page numbers by hand) is done** and merged into `main` (after
+  code review). See plan.md Feature I.
 - Features C, F, G, H and J (erasing by hand) are **Preliminary** (M5+). The user will supply requirements, so don't
   build them until they have.
 

@@ -550,7 +550,7 @@ Where a stanza (verse) of the lyrics has been crossed off by hand on the scan, b
 - [ ] Gather requirements
 - [ ] Design
 
-### Feature I — Place page numbers by hand (first pass built 2026-12-23, on branch `feature-i-manual-page-numbers`; works, per Steve; code review next)
+### Feature I — Place page numbers by hand (**done**, merged into `main` 2026-12-23)
 
 A page that needs a number added, but where the program can't add one (something is in the way, or there is no room), gets its number by hand. Split out of Feature B (Steve, 2026-12-17); erasing by hand is now Feature J.
 
@@ -576,7 +576,7 @@ A page that needs a number added, but where the program can't add one (something
 - [x] Design
 - [x] Core, renderer and app, with tests; overlay and export compared on sp25-1 pp. 17, 22, 29 and sp26 p. 69
 - [x] Steve tries it in the app: manual placement works (2026-12-23)
-- [ ] Code review, then merge into `main` (ask Steve first)
+- [x] Code review, then merge into `main` (2026-12-23)
 
 ### Feature J — Erase by hand (**Preliminary**)
 

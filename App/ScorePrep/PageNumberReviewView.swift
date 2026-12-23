@@ -11,6 +11,8 @@ nonisolated enum PageNumberAction: Sendable {
     case continueSong
     /// true: never change the page itself; it keeps its number for the song.
     case leaveAsIs(Bool)
+    /// Puts the added number here (Feature I); nil: back to where the program puts it.
+    case place(PageNumberPlacement?)
     case automatic
 }
 
@@ -236,7 +238,8 @@ private struct ReviewRow: View {
                 .frame(minWidth: 30, alignment: .trailing)
             Image(systemName: row.changeSystemImage)
                 .foregroundStyle(row.hasProblem ? AnyShapeStyle(.orange)
-                                 : row.change == .none ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.blue))
+                                 : row.change == .none ? AnyShapeStyle(.tertiary)
+                                 : row.isPlacedByHand ? AnyShapeStyle(ManualNumberView.green) : AnyShapeStyle(.blue))
                 .frame(width: 18)
                 .help(row.changeDescription)
         }

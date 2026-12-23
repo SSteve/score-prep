@@ -88,12 +88,14 @@ public enum PageNumberRenderer {
 
     /// The page's corrections, as `Straightener.corrections`, with the page moved (`inkOffset`)
     /// to keep on it the page as it will be: `artifacts` (Feature E) and `numbering`'s old number
-    /// whited out, which needn't stay on the page, and its new number, which must. `analysis` is
-    /// the page's analysis if already made.
+    /// whited out, which needn't stay on the page, and its new number, which must. A number placed
+    /// by hand doesn't count: the page would move under it. `analysis` is the page's analysis if
+    /// already made.
     public static func corrections(for image: Raster, options: StraightenOptions, numbering: PageNumberDrawing?,
                                    artifacts: [EdgeArtifact] = [], analysis: PageAnalysis? = nil)
         -> (corrections: [Correction], report: PageReport, analysis: PageAnalysis)
     {
+        let numbering = numbering?.manual == true ? nil : numbering
         guard numbering != nil || !artifacts.isEmpty else {
             return Straightener.corrections(for: image, options: options, analysis: analysis)
         }
@@ -226,6 +228,24 @@ public enum PageNumberRenderer {
             y = min(max(y, 1), Double(page.height) - 1 - height)
         }
         return (PixelRect(x: x, y: y, width: width, height: height), size)
+    }
+
+    /// The place on the original page for `drawing`'s number once its box, on the straightened
+    /// page, is moved by (dx, dy): dragged by hand in the app. The number is kept on the page.
+    public static func placement(moving drawing: PageNumberDrawing, dx: Double, dy: Double, corrections: [Correction],
+                                 page: (width: Int, height: Int)) -> PageNumberPlacement? {
+        guard let box = movedBox(drawing, dx: dx, dy: dy, corrections: corrections, page: page) else { return nil }
+        let p = Straightener.originalPoint(corrections, x: drawing.side == .right ? box.maxX : box.x, y: box.maxY)
+        return PageNumberPlacement(side: drawing.side, outerX: p.x, baselineY: p.y)
+    }
+
+    /// `drawing`'s box on the straightened page, moved by (dx, dy) but kept on the page.
+    public static func movedBox(_ drawing: PageNumberDrawing, dx: Double, dy: Double, corrections: [Correction],
+                                page: (width: Int, height: Int)) -> PixelRect? {
+        guard var box = placement(drawing, corrections: corrections, page: page)?.box else { return nil }
+        box.x = min(max(box.x + dx, 1), Double(page.width) - 1 - box.width)
+        box.y = min(max(box.y + dy, 1), Double(page.height) - 1 - box.height)
+        return box
     }
 
     /// Where `drawing`'s white-outs are after straightening, for showing them (padded as whited out).

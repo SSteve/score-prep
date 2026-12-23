@@ -12,6 +12,9 @@ struct PageNumberOverlayInfo: Equatable {
     var needsAttention: Bool
     /// Why the proposed change can't be made, if it can't.
     var problem: String?
+    /// The number is added where a person put it, or waits to be put somewhere (Feature I).
+    var isPlacedByHand: Bool
+    var canPlace: Bool
 
     init(row: PageNumberRow, songTitle: String) {
         song = songTitle
@@ -21,6 +24,8 @@ struct PageNumberOverlayInfo: Equatable {
         leftAsIs = row.reviewed.leftAsIs
         needsAttention = row.needsAttention
         problem = row.problemTitle
+        isPlacedByHand = row.isPlacedByHand
+        canPlace = row.layout.guess != nil
     }
 }
 
@@ -56,6 +61,15 @@ struct PageNumberOverlay: View {
                 Label(problem, systemImage: "exclamationmark.triangle.fill")
                     .font(.callout)
                     .foregroundStyle(Color(red: 0.75, green: 0.3, blue: 0))
+                if info.canPlace {
+                    Label("Drag the green number into place", systemImage: "hand.draw.fill")
+                        .font(.callout)
+                        .foregroundStyle(ManualNumberView.green)
+                }
+            } else if info.isPlacedByHand {
+                Label("Placed by you", systemImage: "hand.draw.fill")
+                    .font(.callout)
+                    .foregroundStyle(ManualNumberView.green)
             } else if info.change != .none {
                 Label(info.change.title, systemImage: info.change.systemImage)
                     .font(.callout)

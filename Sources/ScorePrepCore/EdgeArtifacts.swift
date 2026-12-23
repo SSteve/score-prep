@@ -39,7 +39,7 @@ public struct EdgeArtifact: Sendable, Codable, Equatable, Hashable {
 /// Finds copy edges and scanner shadows along a page's edges (Feature E).
 ///
 /// Only the easy cases are taken, and anything in doubt is left alone, since a missed artifact
-/// is erased by hand (Feature I) but a wrong removal loses music or a note. Everything found is
+/// is erased by hand (Feature J) but a wrong removal loses music or a note. Everything found is
 /// outside the music (the staves, with room for brackets and lyrics), and nothing that could be
 /// writing is touched:
 ///

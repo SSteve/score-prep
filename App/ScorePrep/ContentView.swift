@@ -53,7 +53,7 @@ struct ContentView: View {
                           preview: previews.preview, onSetMode: setMode, onSetRemoveEdges: setRemoveEdges,
                           onSetJPEGQuality: setJPEGQuality,
                           onGoToPage: { showGoTo(.packet) }, onGoToScanPage: { showGoTo(.scan($0)) },
-                          numbers: numbers, onNumberAction: numberAction)
+                          numbers: numbers, onNumberAction: numberAction, isReviewing: showPageNumbers)
                 .inspectorColumnWidth(min: 260, ideal: 300, max: 420)
         }
         .toolbar { toolbar }
@@ -153,6 +153,7 @@ struct ContentView: View {
             .background { HoldKeys(layer: $numberChangeLayer, isActive: showsNumberChange) }
         }
         .onChange(of: previewNumbering) { updatePreview() }
+        .onChange(of: manualNumber != nil) { updatePreview() }
         .sheet(isPresented: Binding(get: { goTo != nil }, set: { if !$0 { goTo = nil } }),
                onDismiss: showGoToProblem) {
             GoToPageSheet(title: goToTitle, message: goToMessage, text: $goToText,
@@ -186,8 +187,10 @@ struct ContentView: View {
     @ViewBuilder
     private func comparison(_ preview: PagePreview) -> some View {
         switch comparisonMode {
-        case .swipe: ComparisonView(preview: preview, zoom: $zoom, showLines: showLines, numberOverlay: numberOverlay)
-        case .sideBySide: SideBySideView(preview: preview, zoom: $zoom, showLines: showLines, numberOverlay: numberOverlay)
+        case .swipe: ComparisonView(preview: preview, zoom: $zoom, showLines: showLines, numberOverlay: numberOverlay,
+                                    manualNumber: manualNumber)
+        case .sideBySide: SideBySideView(preview: preview, zoom: $zoom, showLines: showLines, numberOverlay: numberOverlay,
+                                         manualNumber: manualNumber)
         }
     }
 
@@ -195,7 +198,7 @@ struct ContentView: View {
     /// reviewing page numbers), which holding Space, ← or → changes.
     private var showsNumberChange: Bool {
         guard let preview = previews.preview else { return false }
-        return preview.numberMarks != nil && preview.after != nil
+        return (preview.numberMarks != nil || manualNumber != nil) && preview.after != nil
     }
 
     /// The page-number panel for the selected page, while reviewing page numbers.
@@ -283,12 +286,30 @@ struct ContentView: View {
             return
         }
         previews.show(.init(url: url, page: entry.page, mode: entry.mode, jpegQuality: document.project.jpegQuality,
-                            numbering: previewNumbering, removeEdges: entry.removeEdges, markEdges: showPageNumbers))
+                            numbering: previewNumbering, removeEdges: entry.removeEdges, markEdges: showPageNumbers,
+                            hasManualNumber: manualNumber != nil))
+    }
+
+    /// The page-number change in the selected page's preview. A number placed by hand is shown over
+    /// the preview instead (`manualNumber`).
+    private var previewNumbering: PageNumberDrawing? {
+        shownNumbering.flatMap { $0.manual ? nil : $0 }
+    }
+
+    /// The number placed by hand on the selected page or, while reviewing, offered for placing.
+    private var manualNumber: ManualNumber? {
+        guard selection.count == 1, let id = selection.first else { return nil }
+        let onMove: ((PageNumberPlacement) -> Void)? = showPageNumbers ? { numberAction([id], .place($0)) } : nil
+        if let drawing = shownNumbering, drawing.manual {
+            return ManualNumber(drawing: drawing, isPlaced: true, onMove: onMove)
+        }
+        guard showPageNumbers, let guess = numbers.row(id)?.layout.guess else { return nil }
+        return ManualNumber(drawing: guess, isPlaced: false, onMove: onMove)
     }
 
     /// The page-number change shown on the selected page: while reviewing page numbers, the
     /// proposed one; otherwise the approved one, which is what the export will draw.
-    private var previewNumbering: PageNumberDrawing? {
+    private var shownNumbering: PageNumberDrawing? {
         guard selection.count == 1, let id = selection.first else { return nil }
         if showPageNumbers { return numbers.row(id)?.layout.drawing }
         return numbers.approvedDrawings(in: document.project)[id]
@@ -359,6 +380,7 @@ struct ContentView: View {
         case .continueSong: "Continue Song"
         case .leaveAsIs(let on): on ? "Leave Page As It Is" : "Allow Page Changes"
         case .automatic: "Use Automatic Number"
+        case .place(let place): place == nil ? "Undo Placement" : "Place Page Number"
         }
         document.change(name, undoManager: undoManager) { project in
             for i in project.pages.indices where ids.contains(project.pages[i].id) {
@@ -373,6 +395,7 @@ struct ContentView: View {
                 case .continueSong: edit.songStart = false
                 case .leaveAsIs(let on): edit.leaveAsIs = on
                 case .automatic: edit = PageNumberEdit()
+                case .place(let place): edit.placement = place
                 }
                 project.pages[i].numbering = edit.isEmpty ? nil : edit
             }

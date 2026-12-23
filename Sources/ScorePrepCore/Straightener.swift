@@ -344,19 +344,21 @@ public enum Straightener {
     /// resampling map, found by fixed-point iteration; the map is close to the identity).
     public static func outputPoint(_ corrections: [Correction], x: Double, y: Double) -> (x: Double, y: Double) {
         guard !corrections.isEmpty else { return (x, y) }
-        func source(_ p: (x: Double, y: Double)) -> (x: Double, y: Double) {
-            var q = p
-            for c in corrections.reversed() { q = c.sourcePoint(x: q.x, y: q.y) }
-            return q
-        }
         var p = (x: x, y: y)
         for _ in 0..<20 {
-            let s = source(p)
+            let s = originalPoint(corrections, x: p.x, y: p.y)
             let dx = x - s.x, dy = y - s.y
             p = (p.x + dx, p.y + dy)
             if abs(dx) < 0.01 && abs(dy) < 0.01 { break }
         }
         return p
+    }
+
+    /// The point of the original image that ends up at (x, y) after `corrections`.
+    public static func originalPoint(_ corrections: [Correction], x: Double, y: Double) -> (x: Double, y: Double) {
+        var q = (x: x, y: y)
+        for c in corrections.reversed() { q = c.sourcePoint(x: q.x, y: q.y) }
+        return q
     }
 
     /// Works out the correction for an analyzed page, or nil if the page should be left alone.

@@ -226,18 +226,21 @@ public struct PageNumberLayoutResult: Sendable, Equatable {
     public var drawing: PageNumberDrawing?
     /// Why a change the review proposes can't be made, if it can't.
     public var problem: Problem?
-    /// For `.blocked`: the number that would have been drawn, to show where.
+    /// For `.blocked` and `.noRoom`: the number that would have been drawn, to show where.
     public var blockedDrawing: PageNumberDrawing?
     /// A number was to be added, but a mark the size of a number is where it would go: the
     /// page's own number, printed but not read (B1 infers the number from its neighbors). The
     /// page is left as it is, and that's not a problem: in a check of 20 such pages, 19 had their
     /// number printed (Steve, 2026-12-17). The mark, in the original page's pixels.
     public var printedUnread: PixelRect?
+    /// For a number that can't be added by itself (`problem` is set): the best guess at its place,
+    /// for a person to drag from (Feature I). Never drawn on the page until it has been placed.
+    public var guess: PageNumberDrawing?
 
     public init(drawing: PageNumberDrawing? = nil, problem: Problem? = nil, blockedDrawing: PageNumberDrawing? = nil,
-                printedUnread: PixelRect? = nil) {
+                printedUnread: PixelRect? = nil, guess: PageNumberDrawing? = nil) {
         self.drawing = drawing; self.problem = problem; self.blockedDrawing = blockedDrawing
-        self.printedUnread = printedUnread
+        self.printedUnread = printedUnread; self.guess = guess
     }
 }
 
@@ -266,12 +269,48 @@ public struct PageNumberDrawing: Sendable, Codable, Equatable, Hashable {
     /// If set, small ink touching the top edge of the page inside this area is removed: the
     /// remains of a number cut off by the scanner.
     public var cutOffArea: PixelRect?
+    /// A person decides this number's place (Feature I). It may lie over ink, nothing is whited out
+    /// for it, and the page is straightened as if it weren't there, so it stays where it was put.
+    public var manual: Bool
 
     public init(text: String, font: String, digitHeight: Double, side: Side, outerX: Double, baselineY: Double,
-                ink: Double, whiteOuts: [PixelRect], cutOffArea: PixelRect? = nil) {
+                ink: Double, whiteOuts: [PixelRect], cutOffArea: PixelRect? = nil, manual: Bool = false) {
         self.text = text; self.font = font; self.digitHeight = digitHeight; self.side = side
         self.outerX = outerX; self.baselineY = baselineY; self.ink = ink
-        self.whiteOuts = whiteOuts; self.cutOffArea = cutOffArea
+        self.whiteOuts = whiteOuts; self.cutOffArea = cutOffArea; self.manual = manual
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case text, font, digitHeight, side, outerX, baselineY, ink, whiteOuts, cutOffArea, manual
+    }
+
+    // Approvals saved before `manual` existed have no such key.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        text = try c.decode(String.self, forKey: .text)
+        font = try c.decode(String.self, forKey: .font)
+        digitHeight = try c.decode(Double.self, forKey: .digitHeight)
+        side = try c.decode(Side.self, forKey: .side)
+        outerX = try c.decode(Double.self, forKey: .outerX)
+        baselineY = try c.decode(Double.self, forKey: .baselineY)
+        ink = try c.decode(Double.self, forKey: .ink)
+        whiteOuts = try c.decode([PixelRect].self, forKey: .whiteOuts)
+        cutOffArea = try c.decodeIfPresent(PixelRect.self, forKey: .cutOffArea)
+        manual = try c.decodeIfPresent(Bool.self, forKey: .manual) ?? false
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(text, forKey: .text)
+        try c.encode(font, forKey: .font)
+        try c.encode(digitHeight, forKey: .digitHeight)
+        try c.encode(side, forKey: .side)
+        try c.encode(outerX, forKey: .outerX)
+        try c.encode(baselineY, forKey: .baselineY)
+        try c.encode(ink, forKey: .ink)
+        try c.encode(whiteOuts, forKey: .whiteOuts)
+        try c.encodeIfPresent(cutOffArea, forKey: .cutOffArea)
+        if manual { try c.encode(true, forKey: .manual) }
     }
 
     /// The biggest piece of ink at the top edge taken as the remains of a cut-off number: no
@@ -343,13 +382,48 @@ public enum PageNumberLayout {
             let p = pages[i]
             guard p.change != .none, let number = p.number else { return PageNumberLayoutResult() }
             let summary = p.song.flatMap { songSummaries[$0] } ?? packet
-            switch drawing(for: p, number: number, input: inputs[i], summary: summary, fallbackFont: packet?.font) {
+            let decided = drawing(for: p, number: number, input: inputs[i], summary: summary, fallbackFont: packet?.font)
+            // A person's place for an added number overrides everything: they can see the page.
+            if p.change == .add, let place = p.placement {
+                let like: PageNumberDrawing? = switch decided {
+                case .success(let d): d
+                case .failure(let e): e.drawing
+                }
+                if let like { return PageNumberLayoutResult(drawing: manual(like, at: place)) }
+            }
+            switch decided {
             case .success(let d): return PageNumberLayoutResult(drawing: d)
             case .failure(let e) where e.problem == .probablyPrinted && p.change == .add:
                 return PageNumberLayoutResult(printedUnread: e.mark)
-            case .failure(let e): return PageNumberLayoutResult(problem: e.problem, blockedDrawing: e.drawing)
+            case .failure(let e):
+                let guess = p.change == .add ? e.drawing.flatMap { bestGuess($0, on: inputs[i].geometry) } : nil
+                return PageNumberLayoutResult(problem: e.problem, blockedDrawing: e.drawing, guess: guess)
             }
         }
+    }
+
+    /// `drawing`'s number, looking the same, where a person put it. Only the number: nothing is
+    /// whited out (Steve, 2026-12-23: erasing by hand is Feature J).
+    static func manual(_ drawing: PageNumberDrawing, at place: PageNumberPlacement) -> PageNumberDrawing {
+        var d = drawing
+        d.side = place.side
+        d.outerX = place.outerX
+        d.baselineY = place.baselineY
+        d.whiteOuts = []
+        d.cutOffArea = nil
+        d.manual = true
+        return d
+    }
+
+    /// Where a number that can't be added by itself is offered to a person: where it would have
+    /// gone, moved onto the page if need be.
+    static func bestGuess(_ drawing: PageNumberDrawing, on page: PageGeometry) -> PageNumberDrawing? {
+        guard let box = drawing.approximateBox, page.width > 0, page.height > 0 else { return nil }
+        var place = PageNumberPlacement(drawing)
+        let w = Double(page.width), h = Double(page.height), margin = 2.0
+        place.outerX += max(0, margin - box.x) - max(0, box.maxX - (w - margin))
+        place.baselineY = min(max(place.baselineY, drawing.digitHeight + margin), h - margin)
+        return manual(drawing, at: place)
     }
 
     struct Summary {
@@ -500,8 +574,6 @@ public enum PageNumberLayout {
         let topMargin = min(digitHeight, max(0.5 * digitHeight, summary?.topMargin ?? digitHeight))
         baseline = max(baseline, digitHeight + topMargin)
         if let t = staffTop { baseline = min(baseline, t - 0.5 * unit) }
-        if baseline - digitHeight < 0 { return .failure(Failure(problem: .noRoom)) }
-
         var cutOff: PixelRect? = nil
         if p.change == .add {
             // Remains of a number cut off at the top edge, around where the number goes.
@@ -515,6 +587,7 @@ public enum PageNumberLayout {
         let result = PageNumberDrawing(text: String(number), font: summary?.font ?? fallbackFont ?? defaultFont,
                                        digitHeight: digitHeight, side: side, outerX: outerX, baselineY: baseline,
                                        ink: summary?.ink ?? 40, whiteOuts: whiteOuts, cutOffArea: cutOff)
+        if baseline - digitHeight < 0 { return .failure(Failure(problem: .noRoom, drawing: result)) }
         // Never draw over ink (other than what is whited out), with room around the number, nor
         // beside a mark that looks like a number: unread printed numbers are common (faint,
         // unusual fonts, cut off, crowded by bar numbers), and a second number next to the
@@ -575,7 +648,7 @@ public enum PageNumberLayout {
             var redraw = result
             redraw.outerX = side == .right ? x1 : x0
             redraw.baselineY = margin + digitHeight
-            if let t = staffTop, redraw.baselineY > t - 0.5 * unit { return .failure(Failure(problem: .noRoom)) }
+            if let t = staffTop, redraw.baselineY > t - 0.5 * unit { return .failure(Failure(problem: .noRoom, drawing: redraw)) }
             guard let newBox = redraw.approximateBox else { return .failure(Failure(problem: .blocked, drawing: redraw)) }
             let pad = 0.2 * digitHeight
             let clear = PixelRect(x: newBox.x - pad, y: 0, width: newBox.width + 2 * pad, height: newBox.maxY + pad)

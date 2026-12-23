@@ -118,4 +118,15 @@ import Testing
         let data = try JSONEncoder().encode(edits)
         #expect(try JSONDecoder().decode([PageNumberEdit].self, from: data) == edits)
     }
+
+    @Test func placementIsSavedAndReachesThePage() throws {
+        let place = PageNumberPlacement(side: .left, outerX: 120, baselineY: 88)
+        let edit = PageNumberEdit(placement: place)
+        #expect(!edit.isEmpty)
+        #expect(try JSONDecoder().decode(PageNumberEdit.self, from: JSONEncoder().encode(edit)) == edit)
+        let plan = PageNumberSequencer.plan([Self.page(1, [1]), Self.page(2), Self.page(3, [3])])
+        let r = PageNumberReview.review(plan, edits: [1: edit])
+        #expect(r[1].placement == place && r[1].change == .add && r[1].number == 2)
+        #expect(r[0].placement == nil)
+    }
 }

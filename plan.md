@@ -461,12 +461,12 @@ Remove copy edges and scanner shadows along the page edges: thin lines and gray 
 
 Requirements (Steve, 2026-12-17):
 
-- Automate only the easy cases; anything missed is fixed by hand in Feature I. **Avoiding false positives matters most.**
+- Automate only the easy cases; anything missed is fixed by hand in Feature J. **Avoiding false positives matters most.**
 - Out of scope: specks and punch-hole ghosts (they don't affect legibility), gray or yellowed backgrounds, bleed-through.
 - Automatic, with an on/off switch for each page (like the straightening mode); no approval step.
 - What is removed is shown with the page-number hold keys: ← shows it with the other removals, Space shows the page as it was. The keys must then also work on pages with only a removal.
 
-Survey of all 733 pages (2026-12-17): punch holes show only on fa23-2 pp. 1 and 3 (thin faint arcs at the left edge, the hole's upper rim), so they are left to Feature I. Edge lines and shadows are common, e.g. fa25 (short lines along the bottom edge, pp. 1–30 and 82–100; slanted edge lines, pp. 108–178), sp25-1 pp. 1–15 (dark line near the right edge, heavy on p. 15) and p. 42 (black block, bottom right), sp25-2 pp. 1–21 (slanted lines), sp26 p. 26 (dark shadow, bottom left), fa26-1 p. 6 (dark smudge, bottom right) and pp. 33–38 (frame lines of a copied page).
+Survey of all 733 pages (2026-12-17): punch holes show only on fa23-2 pp. 1 and 3 (thin faint arcs at the left edge, the hole's upper rim), so they are left to Feature J. Edge lines and shadows are common, e.g. fa25 (short lines along the bottom edge, pp. 1–30 and 82–100; slanted edge lines, pp. 108–178), sp25-1 pp. 1–15 (dark line near the right edge, heavy on p. 15) and p. 42 (black block, bottom right), sp25-2 pp. 1–21 (slanted lines), sp26 p. 26 (dark shadow, bottom left), fa26-1 p. 6 (dark smudge, bottom right) and pp. 33–38 (frame lines of a copied page).
 
 **Design (built 2026-12-18).** `EdgeArtifacts` (core) finds them on the original page, using its staff analysis; the page is whited out before straightening, as B2 does with old numbers, so the result is straightened once. Three kinds, all outside the **music block** (the staves' extent, plus 3 staff spaces beside it for brackets and braces and 8 above and below for lyrics, dynamics, low ledger notes and pedal marks):
 
@@ -478,13 +478,13 @@ Finds that overlap on the same side are joined into one. Lines are filled with t
 
 **Where it shows.** Export: each page's switch (`PacketPageEntry.removeEdges`, on by default, also for older projects) is passed as `PacketPage.removeEdges`; the page report counts them (`edgesRemoved`). App: Inspector ▸ Edges ("Remove edge marks", and how many were found), also in the page list's context menu and for several selected pages. While reviewing page numbers, what is removed is marked like an old number (dashed red box, red onion skin) and the hold keys work on any page with something marked: Space shows the page as it was, ← only what is removed. Outside the review, edge marks are removed but not marked. The review list's Changes filter also lists pages with edge marks to remove ("N edge marks" in the row, and a count in the summary); the counts come from the background analysis (`PageState.edgeMarks`), so they don't wait for a preview. On pages whose switch is on, the page-number layout leaves them out of the ink a new number must avoid, so an edge line no longer blocks a number; with the switch off they still block it, since they stay on the page (the scan keeps both ink grids, `topInk` and `topInkWithoutEdges`, and `layoutInputs` picks one by the switch; the marks are found with the image's dpi, as on export). CLI: `score-prep edges in.pdf … [--overlays DIR] [--explain]` lists what would be removed (overlays: red pixels, orange boxes for lines, magenta for shadows, blue music block; `--explain` says why each long piece near an edge was left alone); `straighten --edges` removes them.
 
-**Results (2026-12-18).** On all 733 pages: 223 pages have something removed (fa23-1 1, fa23-2 21, fa25 65, fa26-2 36, sp26 26, sp25-1 16, sp25-2 41, fa26-1 17, Pavane 0). Every find was checked by eye on overlays; the false positives seen while tuning (pedal brackets under the music, a dashed "Ped." line, a system bracket) are now left alone, with tests for each. About 0.12 s per page; a full export with `--edges` takes as long as before (≈ 23 s for all 733 pages), and the straightening results are identical (same median, worst and 7 misses). Left for Feature I: corner wedges (fa26-1 p. 6), a shadow joined to the music (sp26 p. 26), light gray gradients (sp25-1 p. 42), and the punch-hole arcs.
+**Results (2026-12-18).** On all 733 pages: 223 pages have something removed (fa23-1 1, fa23-2 21, fa25 65, fa26-2 36, sp26 26, sp25-1 16, sp25-2 41, fa26-1 17, Pavane 0). Every find was checked by eye on overlays; the false positives seen while tuning (pedal brackets under the music, a dashed "Ped." line, a system bracket) are now left alone, with tests for each. About 0.12 s per page; a full export with `--edges` takes as long as before (≈ 23 s for all 733 pages), and the straightening results are identical (same median, worst and 7 misses). Left for Feature J: corner wedges (fa26-1 p. 6), a shadow joined to the music (sp26 p. 26), light gray gradients (sp25-1 p. 42), and the punch-hole arcs.
 
-**Steve's misses (2026-12-18).** Copy edges that were found only in part (sp25-1 pp. 2 and 10, sp26 p. 70) or not at all (sp26 p. 6) because the scanned line jogs sideways a little where the copy shifted, wanders in slope, or is broken into ragged bits too short to be dashes; those bits counted as "other ink along it". Now: pieces join when one carries on where the other leaves off (in line where they meet, within 0.04 in sideways; 1.5°, or 3° for pieces that touch); the corridor follows the pieces (`Track`); thin bits centered on the line, inside the corridor or just past its ends, are part of it (`liesAlong`), but a stroke beside the line is not. If a joined line fails as a whole (too sparse, other ink past its end), its parts are judged as before, so no earlier find is lost. Result: 226 pages (3 more), no find lost, 38 pages changed, all checked on overlays (mostly lines now found at full length). Still missed, left for Feature I: sp25-1 p. 4's faint dotted line on the right (too faint to be ink), sp25-1 p. 18's line beside the system brackets (inside the music block), and the faintest ends of some lines.
+**Steve's misses (2026-12-18).** Copy edges that were found only in part (sp25-1 pp. 2 and 10, sp26 p. 70) or not at all (sp26 p. 6) because the scanned line jogs sideways a little where the copy shifted, wanders in slope, or is broken into ragged bits too short to be dashes; those bits counted as "other ink along it". Now: pieces join when one carries on where the other leaves off (in line where they meet, within 0.04 in sideways; 1.5°, or 3° for pieces that touch); the corridor follows the pieces (`Track`); thin bits centered on the line, inside the corridor or just past its ends, are part of it (`liesAlong`), but a stroke beside the line is not. If a joined line fails as a whole (too sparse, other ink past its end), its parts are judged as before, so no earlier find is lost. Result: 226 pages (3 more), no find lost, 38 pages changed, all checked on overlays (mostly lines now found at full length). Still missed, left for Feature J: sp25-1 p. 4's faint dotted line on the right (too faint to be ink), sp25-1 p. 18's line beside the system brackets (inside the music block), and the faintest ends of some lines.
 
 **Corners and frames (Steve, 2026-12-18: fa26-1 p. 38).** Lines along two edges that meet are one piece of ink whose box covers the music, so it was rejected as "in the music" without being looked at. Now a piece at least 1 in each way whose box overlaps the music block but none of whose pixels are in it is split into its horizontal and vertical arms (by each pixel's longer run), and each arm is judged as a line on its own (`Components.splitFrames`). Found: fa26-1 p. 38 top and left, and p. 34's frame (top and left; its right and bottom sides are still left). No other page changed; 227 pages in all.
 
-**Pages without staves are left alone (Steve, 2026-12-18, after code review).** With no staves there is no music block to keep clear of, so a rule or gray box near an edge could be taken for a copy edge, and pages without staves must stay byte-identical. `EdgeArtifacts.find` now finds nothing on them. Two pages lose real copy edges, left for Feature I: fa25 p. 135 (pronunciation guide, line down the left edge and a short one at the bottom) and sp25-1 p. 1 (repertoire list, short line at the bottom right). 225 pages in all; no other page changed.
+**Pages without staves are left alone (Steve, 2026-12-18, after code review).** With no staves there is no music block to keep clear of, so a rule or gray box near an edge could be taken for a copy edge, and pages without staves must stay byte-identical. `EdgeArtifacts.find` now finds nothing on them. Two pages lose real copy edges, left for Feature J: fa25 p. 135 (pronunciation guide, line down the left edge and a short one at the bottom) and sp25-1 p. 1 (repertoire list, short line at the bottom right). 225 pages in all; no other page changed.
 
 - [x] Gather requirements
 - [x] Design
@@ -550,11 +550,39 @@ Where a stanza (verse) of the lyrics has been crossed off by hand on the scan, b
 - [ ] Gather requirements
 - [ ] Design
 
-### Feature I — Manual edits on the page (**Preliminary**)
+### Feature I — Place page numbers by hand (first pass built 2026-12-23, on branch `feature-i-manual-page-numbers`; works, per Steve; code review next)
 
-Edit a page by hand where the automatic features fall short. Split out of Feature B (Steve, 2026-12-17), since it may go beyond page numbers.
+A page that needs a number added, but where the program can't add one (something is in the way, or there is no room), gets its number by hand. Split out of Feature B (Steve, 2026-12-17); erasing by hand is now Feature J.
 
-First ideas (Steve, 2026-12-16): place a page number at a chosen spot, and erase an area, perhaps by clicking the corners of a polygon. Pages B2 leaves blocked (hand-writing where the number goes, a number almost wholly cut off) are the first uses.
+**Requirements (Steve, 2026-12-23):**
+
+- The app puts the number at a best-guess place and Steve drags it.
+- Overlap with handwriting or music is allowed: Steve judges by eye.
+- The number always matches the song's font and size. Resizing only if it turns out to be needed.
+- Only placing numbers, no erasing.
+- Numbers placed by hand are shown in green (blue and red are taken).
+
+**How it works:**
+
+- In Review, a blocked page shows the number in green in a dashed box, where the layout would have put it. Dragging it, or Keep Here in the inspector, places it (solid box). A guess that hasn't been placed is never exported, even after approving: 7 of the 17 blocked pages have their number printed but not read, and would get a second one.
+- A placed number is approved and exported like any other change. Undo Placement (inspector) goes back to the program's decision; every step can be undone.
+- The place is saved in `PageNumberEdit.placement`, in the scan page's own pixels, so it stays with the music if the straightening changes. If the page no longer needs a number added, it is ignored.
+- `PageNumberDrawing.manual` marks such a drawing: nothing is whited out for it (not even a cut-off number's remains), and the page isn't moved to keep it on the paper, so the page stays still while it is dragged.
+- The number floats over the preview (`ManualNumberView`) rather than being drawn into it, so moving it doesn't make a new preview. Space and ← hide it.
+
+**Blocked pages in the samples (2026-12-23, edge marks removed):** 17 to add. No number visible: sp25-1 pp. 17, 19, 22, 23, 25 (handwriting), 29. Cut off at the top edge: fa26-1 p. 6, sp26 pp. 69, 72, 88. Printed but not read: Pavane pp. 8, 9, sp25-1 pp. 5, 71, sp25-2 pp. 2, 4, 94. (sp26 pp. 72 and 73 are scanned in the wrong order, so 67 is proposed for p. 72, which is printed 68.) A blocked move (sp26 p. 5) can't be placed by hand yet.
+
+- [x] Gather requirements
+- [x] Design
+- [x] Core, renderer and app, with tests; overlay and export compared on sp25-1 pp. 17, 22, 29 and sp26 p. 69
+- [x] Steve tries it in the app: manual placement works (2026-12-23)
+- [ ] Code review, then merge into `main` (ask Steve first)
+
+### Feature J — Erase by hand (**Preliminary**)
+
+White out an area of a page by hand where the automatic features fall short. Split out of Feature I (Steve, 2026-12-23).
+
+First ideas: click the corners of a polygon (Steve, 2026-12-16). First uses: the remains of cut-off page numbers beside one placed by hand (sp26 p. 69), and copy edges and shadows Feature E misses.
 
 *Details to come from Steve.*
 
@@ -719,3 +747,6 @@ For now the app runs only on Steve's Mac (signed to run locally, no sandbox). Be
 | 2026-12-18 | The review mode is now "Review" (toolbar button and list heading; View > Review Changes), since its Changes list also shows edge marks; the approve button is "Approve Page Numbers…", as only page numbers need approving (Steve). |
 | 2026-12-18 | Edge marks are on by default for every page (also in older projects); they are marked on the page, with the hold keys, only while reviewing page numbers, as Steve asked. |
 | 2026-12-18 | Edge marks are never removed from pages without staves, so those pages stay byte-identical (Steve, after code review). Lost: real copy edges on fa25 p. 135 and sp25-1 p. 1, left for Feature I. |
+| 2026-12-23 | Feature I is placing page numbers by hand only; erasing by hand is split off as Feature J (Steve). What Feature E leaves for manual fixing now goes to J. |
+| 2026-12-23 | Numbers placed by hand: green on screen, dragged from a best guess, overlap allowed, always the song's font and size (Steve). |
+| 2026-12-23 | A best guess isn't exported until it is dragged or kept with Keep Here, even if page numbers are approved: 7 of the 17 blocked pages already have their number printed. |

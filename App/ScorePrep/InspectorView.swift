@@ -18,6 +18,8 @@ struct InspectorView: View {
     /// The page-number review (Feature B), and edits to it.
     let numbers: PageNumbersModel
     var onNumberAction: (Set<UUID>, PageNumberAction) -> Void
+    /// Whether the changes are being reviewed, so a number waiting to be placed is on the page.
+    var isReviewing = false
 
     /// The slider's value while it's being dragged; committed (one undo step) when released.
     @State private var draftQuality: Double?
@@ -122,6 +124,7 @@ struct InspectorView: View {
                 }
                 .disabled(r.neededChange == .none && !r.leftAsIs)
                 .help("Turn off to leave this page as it is: it keeps its number, but nothing is added, whited out or moved.")
+                placementRow(row)
                 LabeledContent("Decided by", value: r.statusTitle)
                 Toggle("Starts a song", isOn: Binding(
                     get: { row.startsSong },
@@ -138,6 +141,29 @@ struct InspectorView: View {
                 Text("Reading page numbers…").foregroundStyle(.secondary)
             } else {
                 Text("Not read.").foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    /// For a number whose place a person decides (Feature I): keeping the guess, or undoing a place.
+    @ViewBuilder
+    private func placementRow(_ row: PageNumberRow) -> some View {
+        if let guess = row.layout.guess {
+            if isReviewing {
+                LabeledContent {
+                    Button("Keep Here") { onNumberAction([row.id], .place(PageNumberPlacement(guess))) }
+                        .help("Add the number where it is shown, without moving it.")
+                } label: {
+                    Text("Place")
+                    Text("Drag the green number into place. It isn't added until you do.")
+                }
+            } else {
+                LabeledContent("Place") { Text("Turn on Review (⌘R) to place it by hand.") }
+            }
+        } else if row.isPlacedByHand {
+            LabeledContent("Place") {
+                Button("Undo Placement") { onNumberAction([row.id], .place(nil)) }
+                    .help("Go back to where the program puts the number, if it can add it.")
             }
         }
     }

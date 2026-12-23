@@ -4,7 +4,7 @@ score-prep prepares scanned choir music (PDFs from a document scanner) for distr
 `plan.md` first: it is the living plan. Keep it updated as tasks are completed: tick boxes,
 add results, and log decisions in its "Decisions log" table.
 
-## Current state (2026-12-21)
+## Current state (2026-12-23)
 
 - **M1 (core straightening algorithm) is done** and merged into `main`. Ask the user before
   merging, pushing or opening PRs.
@@ -20,8 +20,10 @@ add results, and log decisions in its "Decisions log" table.
   approval; B2 draws approved numbers on export (the "after" side marks each change; hold Space to see
   the page as it was). Page numbers never change without Steve's approval. See plan.md.
 - **Feature E (copy edges and scanner shadows) is done** and merged into `main` (after code review):
-  automatic, with a per-page switch; misses are left to Feature I. See plan.md Feature E.
-- Features C, F, G, H and I (manual edits on the page, split out of B) are **Preliminary** (M5+). The user will supply requirements, so don't
+  automatic, with a per-page switch; misses are left to Feature J. See plan.md Feature E.
+- **Feature I (placing page numbers by hand)** has a first pass on branch `feature-i-manual-page-numbers`;
+  Steve tried it and it works. Not yet code-reviewed or merged. See plan.md Feature I.
+- Features C, F, G, H and J (erasing by hand) are **Preliminary** (M5+). The user will supply requirements, so don't
   build them until they have.
 
 ## Layout
@@ -55,10 +57,15 @@ add results, and log decisions in its "Decisions log" table.
   export draws only drawings exactly as approved. In the app, `PageNumberMarks` draws the boxes and
   onion skin on the "after" side; `HoldKeys` shows the page as it was while Space is held, only what is removed while ← is
   held and only what is added while → is held (only on a page with a change; elsewhere the keys work as usual). `SCOREPREP_READER_DEBUG=DIR` saves the images given to Vision.
+- Numbers placed by hand (Feature I): for an add that can't be made, `PageNumberLayoutResult.guess` offers a place;
+  dragging it saves a `PageNumberPlacement` (original page's pixels) in the page's `PageNumberEdit`, which overrides
+  the layout. Such a drawing has `manual` set: no white-outs, may lie over ink, and it doesn't count in `inkOffset`,
+  so the page stays still under it. A guess is never exported. In the app `ManualNumberView` shows it in green over
+  the preview, not in it (`PreviewModel.Key.hasManualNumber`).
 - Edge marks (Feature E): `EdgeArtifacts` (core) finds copy edges (thin lines along an edge, maybe dashed),
   bands (dark streaks near an edge) and shadows touching the edge, only outside the music block and only
   when nothing else is beside them, past their ends or between them and the edge (false positives matter
-  most; misses are left to Feature I). Pages without staves are never touched. A new page number may go over
+  most; misses are left to Feature J). Pages without staves are never touched. A new page number may go over
   them only on pages whose switch is on (`PDFPageNumbers.layoutInputs(_:removeEdges:)`). Found on the original with its analysis, whited out before
   straightening (`PageNumberRenderer.corrections/renderStages(…artifacts:)`, `PacketPage.removeEdges`).
   The app's switch is `PacketPageEntry.removeEdges` (on by default); while reviewing page numbers they are

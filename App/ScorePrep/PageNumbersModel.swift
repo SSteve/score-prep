@@ -23,6 +23,9 @@ nonisolated struct PageNumberRow: Identifiable, Sendable, Equatable {
         !hasProblem && layout.printedUnread == nil ? reviewed.change : .none
     }
 
+    /// The number is added where a person put it (Feature I).
+    var isPlacedByHand: Bool { layout.drawing?.manual == true }
+
     /// The page's numbers couldn't be read, or its change can't be made.
     var hasProblem: Bool { readError != nil || layout.problem != nil }
 
@@ -43,6 +46,7 @@ nonisolated struct PageNumberRow: Identifiable, Sendable, Equatable {
     @MainActor var changeDescription: String {
         if let readError { return "Couldn't read page numbers: \(readError)" }
         if layout.printedUnread != nil, !reviewed.leftAsIs { return "No change (number printed, not read)" }
+        if isPlacedByHand { return "Add number where you put it" }
         guard let problem = layout.problem else { return reviewed.changeDescription }
         return "\(problem.title): \(reviewed.change.title.lowercased()) not done"
     }

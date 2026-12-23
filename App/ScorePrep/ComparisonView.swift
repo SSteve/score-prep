@@ -11,6 +11,8 @@ struct ComparisonView: View {
     var showLines: Bool
     /// The page-number panel shown on the corrected page while reviewing page numbers.
     var numberOverlay: PageNumberOverlayInfo? = nil
+    /// The page number placed by hand, or offered for it, on the corrected page.
+    var manualNumber: ManualNumber? = nil
 
     /// Divider position as a fraction of the view's width.
     @State private var divider = 0.5
@@ -45,7 +47,7 @@ struct ComparisonView: View {
                         page(preview.before, fits: preview.beforeFits, lineColor: .red, size: content)
                         if let after = preview.after {
                             page(after, fits: preview.afterFits, lineColor: .green, size: content,
-                                 numberMarks: preview.numberMarks)
+                                 numberMarks: preview.numberMarks, manualNumber: manualNumber, hiddenBefore: split)
                                 .mask(alignment: .topLeading) {
                                     Rectangle()
                                         .frame(width: content.width - split, height: content.height)
@@ -105,9 +107,16 @@ struct ComparisonView: View {
     }
 
     private func page(_ image: CGImage, fits: [StaffFit], lineColor: Color, size: CGSize,
-                      numberMarks: PageNumberMarks? = nil) -> some View {
+                      numberMarks: PageNumberMarks? = nil, manualNumber: ManualNumber? = nil,
+                      hiddenBefore: CGFloat = 0) -> some View {
         PageImage(image: image, fits: showLines ? fits : nil, imageWidth: preview.pixelSize.width,
                   lineColor: lineColor, size: size, numberMarks: numberMarks)
+            .overlay(alignment: .topLeading) {
+                if let manualNumber {
+                    ManualNumberOverlay(number: manualNumber, corrections: preview.corrections,
+                                        pixelSize: preview.pixelSize, size: size, hiddenBefore: hiddenBefore)
+                }
+            }
     }
 
     private func dividerHandle(width: CGFloat, height: CGFloat) -> some View {

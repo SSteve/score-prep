@@ -296,4 +296,66 @@ import Testing
         // Below the grid nothing is known, so it counts as ink.
         #expect(g.hasInk(in: PixelRect(x: 0, y: 60, width: 10, height: 10)))
     }
+
+    // MARK: - Placed by hand (Feature I)
+
+    /// A song whose page 4 has handwriting where the number goes.
+    static func blocked(placement: PageNumberPlacement? = nil, change: PageNumberChange = .add) -> [PageNumberLayoutResult] {
+        var second = reviewed(2, number: 4, printed: nil, change: change)
+        second.placement = placement
+        let writing = PixelRect(x: 100, y: 105, width: 300, height: 40)
+        return PageNumberLayout.plan([reviewed(1, number: 3, printed: ref, value: 3, change: .none), second],
+                                     inputs: [input(printed: ref, value: 3, fonts: boldWins), input(printed: nil, ink: [writing])])
+    }
+
+    @Test func blockedNumberIsOfferedButNotDrawn() throws {
+        let r = Self.blocked()[1]
+        #expect(r.problem == .blocked && r.drawing == nil)
+        let guess = try #require(r.guess)
+        #expect(guess.manual && guess.text == "4")
+        #expect(abs(guess.outerX - 116) < 0.01 && abs(guess.baselineY - 140) < 0.01)
+    }
+
+    @Test func placedNumberIsDrawnWhereItWasPutEvenOverInk() throws {
+        // On the handwriting, and right-aligned though 4 is a left-hand page.
+        let place = PageNumberPlacement(side: .right, outerX: 250, baselineY: 130)
+        let r = Self.blocked(placement: place)[1]
+        #expect(r.problem == nil && r.guess == nil)
+        let d = try #require(r.drawing)
+        #expect(d.manual && PageNumberPlacement(d) == place)
+        // The look of the song's numbers; nothing whited out.
+        #expect(d.text == "4" && d.digitHeight == 30 && d.font == "TimesNewRomanPS-BoldMT" && d.ink == 60)
+        #expect(d.whiteOuts.isEmpty && d.cutOffArea == nil)
+        // Not for a page that needs no number.
+        #expect(Self.blocked(placement: place, change: .none)[1].drawing == nil)
+    }
+
+    @Test func placedNumberIsDrawnBesideAnUnreadOne() throws {
+        let place = PageNumberPlacement(side: .left, outerX: 300, baselineY: 60)
+        var p = Self.reviewed(1, number: 4, printed: nil, change: .add)
+        let unread = Self.mark(PixelRect(x: 105, y: 100, width: 36, height: 38), value: nil)
+        #expect(PageNumberLayout.plan([p], inputs: [Self.input(printed: nil, marks: [unread])])[0].printedUnread != nil)
+        p.placement = place
+        let r = PageNumberLayout.plan([p], inputs: [Self.input(printed: nil, marks: [unread])])[0]
+        #expect(r.printedUnread == nil && r.drawing.map(PageNumberPlacement.init) == place)
+    }
+
+    @Test func guessIsKeptOnThePage() throws {
+        let off = PageNumberDrawing(text: "12", font: "Helvetica", digitHeight: 30, side: .left, outerX: -20, baselineY: 10,
+                                    ink: 40, whiteOuts: [])
+        let box = try #require(PageNumberLayout.bestGuess(off, on: Self.geometry)?.approximateBox)
+        #expect(box.x >= 0 && box.y >= 0)
+        #expect(PageNumberLayout.bestGuess(off, on: PageGeometry(width: 0, height: 0)) == nil)
+    }
+
+    @Test func drawingsApprovedBeforeManualPlacingStillLoad() throws {
+        let d = PageNumberDrawing(text: "4", font: "Helvetica", digitHeight: 30, side: .left, outerX: 9, baselineY: 40,
+                                  ink: 40, whiteOuts: [Self.ref], cutOffArea: Self.ref)
+        let data = try JSONEncoder().encode(d)
+        #expect(!String(decoding: data, as: UTF8.self).contains("manual"))
+        #expect(try JSONDecoder().decode(PageNumberDrawing.self, from: data) == d)
+        var m = d
+        m.manual = true
+        #expect(try JSONDecoder().decode(PageNumberDrawing.self, from: JSONEncoder().encode(m)) == m)
+    }
 }

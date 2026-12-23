@@ -144,5 +144,29 @@ import ScorePrepCore
         let report = PageNumberRenderer.corrections(for: image, options: .init(), numbering: d).report
         #expect(report.inkOffsetX == nil && report.inkOffsetY == nil)
     }
+
+    /// A number dragged on the straightened page lands where it was dropped, and doesn't move the page.
+    @Test func draggedNumberLandsWhereItWasDropped() throws {
+        let page = SyntheticPage().render(.init(rotationDegrees: 1.2))
+        let size = (width: page.width, height: page.height)
+        for side in [PageNumberDrawing.Side.left, .right] {
+            var d = PageNumberDrawing(text: "12", font: "TimesNewRomanPSMT", digitHeight: 24, side: side, outerX: 300,
+                                      baselineY: 60, ink: 40, whiteOuts: [], manual: true)
+            let plain = PageNumberRenderer.corrections(for: page, options: .init(), numbering: nil).corrections
+            #expect(!plain.isEmpty)
+            let from = try #require(PageNumberRenderer.placement(d, corrections: plain, page: size)?.box)
+            let place = try #require(PageNumberRenderer.placement(moving: d, dx: 210, dy: -9, corrections: plain, page: size))
+            d.outerX = place.outerX; d.baselineY = place.baselineY
+            let to = try #require(PageNumberRenderer.placement(d, corrections: plain, page: size)?.box)
+            #expect(abs(to.x - from.x - 210) < 0.1 && abs(to.y - from.y + 9) < 0.1)
+            // The page is straightened as if the number weren't there, even at its very edge.
+            d.baselineY = 25
+            let with = PageNumberRenderer.corrections(for: page, options: .init(), numbering: d).corrections
+            #expect(with == plain)
+            // Dragged far off the page, it stops at the edge.
+            let edge = try #require(PageNumberRenderer.movedBox(d, dx: -9999, dy: -9999, corrections: plain, page: size))
+            #expect(edge.x == 1 && edge.y == 1)
+        }
+    }
 }
 #endif

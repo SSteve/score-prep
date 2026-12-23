@@ -32,6 +32,8 @@ struct SideBySideView: View {
     var showLines: Bool
     /// The page-number panel shown on the corrected page while reviewing page numbers.
     var numberOverlay: PageNumberOverlayInfo? = nil
+    /// The page number placed by hand, or offered for it, on the corrected page.
+    var manualNumber: ManualNumber? = nil
 
     /// The magnification of a pinch in progress, shared so both panes scale together.
     @State private var pinch = 1.0
@@ -47,7 +49,9 @@ struct SideBySideView: View {
                            pixelSize: preview.pixelSize, lineColor: .green,
                            label: preview.afterLabel, isWarning: preview.straighteningFailed,
                            zoom: $zoom, pinch: $pinch, sync: sync, numberOverlay: numberOverlay,
-                           numberMarks: preview.after == nil ? nil : preview.numberMarks)
+                           numberMarks: preview.after == nil ? nil : preview.numberMarks,
+                           manualNumber: preview.after == nil ? nil : manualNumber,
+                           corrections: preview.corrections)
         }
         // Kept a point away from the sidebar, inspector and toolbar: a scroll view that touches
         // them extends underneath (the pane only clips it), so legacy scroll bars were placed
@@ -71,6 +75,8 @@ private struct ComparisonPane: View {
     let sync: ScrollSync
     var numberOverlay: PageNumberOverlayInfo? = nil
     var numberMarks: PageNumberMarks? = nil
+    var manualNumber: ManualNumber? = nil
+    var corrections: [Correction] = []
 
     /// The image's top-left corner in the pane, measured (see `ComparisonView.imageOrigin`).
     @State private var imageOrigin = CGPoint.zero
@@ -88,6 +94,12 @@ private struct ComparisonPane: View {
                 ScrollView([.horizontal, .vertical]) {
                     PageImage(image: image, fits: fits, imageWidth: pixelSize.width, lineColor: lineColor, size: content,
                               numberMarks: numberMarks)
+                        .overlay(alignment: .topLeading) {
+                            if let manualNumber {
+                                ManualNumberOverlay(number: manualNumber, corrections: corrections,
+                                                    pixelSize: pixelSize, size: content)
+                            }
+                        }
                         .onGeometryChange(for: CGPoint.self) { $0.frame(in: .named("pane")).origin } action: {
                             imageOrigin = $0
                         }

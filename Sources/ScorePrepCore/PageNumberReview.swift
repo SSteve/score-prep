@@ -20,23 +20,29 @@ public struct PageNumberEdit: Sendable, Codable, Equatable, Hashable {
     /// true: the page itself is never changed (nothing added, whited out or moved), though it keeps
     /// its number for the song, e.g. when the number is printed but wasn't found.
     public var leaveAsIs: Bool
+    /// Where a person put the page's added number (Feature I); nil: where the layout puts it.
+    /// Only used while the page needs a number added.
+    public var placement: PageNumberPlacement?
 
-    public init(number: Number = .automatic, songStart: Bool? = nil, leaveAsIs: Bool = false) {
+    public init(number: Number = .automatic, songStart: Bool? = nil, leaveAsIs: Bool = false,
+                placement: PageNumberPlacement? = nil) {
         self.number = number
         self.songStart = songStart
         self.leaveAsIs = leaveAsIs
+        self.placement = placement
     }
 
-    public var isEmpty: Bool { number == .automatic && songStart == nil && !leaveAsIs }
+    public var isEmpty: Bool { number == .automatic && songStart == nil && !leaveAsIs && placement == nil }
 
-    private enum CodingKeys: String, CodingKey { case number, songStart, leaveAsIs }
+    private enum CodingKeys: String, CodingKey { case number, songStart, leaveAsIs, placement }
 
-    // Projects saved before `leaveAsIs` existed have no such key.
+    // Projects saved before `leaveAsIs` or `placement` existed have no such keys.
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         number = try c.decode(Number.self, forKey: .number)
         songStart = try c.decodeIfPresent(Bool.self, forKey: .songStart)
         leaveAsIs = try c.decodeIfPresent(Bool.self, forKey: .leaveAsIs) ?? false
+        placement = try c.decodeIfPresent(PageNumberPlacement.self, forKey: .placement)
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -44,6 +50,25 @@ public struct PageNumberEdit: Sendable, Codable, Equatable, Hashable {
         try c.encode(number, forKey: .number)
         try c.encodeIfPresent(songStart, forKey: .songStart)
         if leaveAsIs { try c.encode(true, forKey: .leaveAsIs) }
+        try c.encodeIfPresent(placement, forKey: .placement)
+    }
+}
+
+/// Where a person put a page number, in the original page's pixels (before straightening), so it
+/// stays with the music whatever the page's straightening. Anchored as in `PageNumberDrawing`.
+public struct PageNumberPlacement: Sendable, Codable, Equatable, Hashable {
+    /// Which end of the number `outerX` is: its left end for `.left`, its right end for `.right`.
+    public var side: PageNumberDrawing.Side
+    public var outerX: Double
+    public var baselineY: Double
+
+    public init(side: PageNumberDrawing.Side, outerX: Double, baselineY: Double) {
+        self.side = side; self.outerX = outerX; self.baselineY = baselineY
+    }
+
+    /// Where `drawing` puts its number.
+    public init(_ drawing: PageNumberDrawing) {
+        self.init(side: drawing.side, outerX: drawing.outerX, baselineY: drawing.baselineY)
     }
 }
 
@@ -88,6 +113,8 @@ public struct ReviewedPage: Sendable, Equatable {
     public var neededChange: PageNumberChange = .none
     /// A person chose to leave the page as it is (`PageNumberEdit.leaveAsIs`).
     public var leftAsIs = false
+    /// Where a person put the number to add (`PageNumberEdit.placement`).
+    public var placement: PageNumberPlacement?
 
     /// True when nobody, neither the sequencer nor a person, has decided the page's number.
     public var needsAttention: Bool {
@@ -173,6 +200,7 @@ public enum PageNumberReview {
             result[i].neededChange = change(printed: result[i].printed, number: result[i].number)
             result[i].leftAsIs = edits[i]?.leaveAsIs ?? false
             result[i].change = result[i].leftAsIs ? .none : result[i].neededChange
+            result[i].placement = edits[i]?.placement
         }
         return result
     }

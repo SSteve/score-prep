@@ -27,6 +27,8 @@ nonisolated struct PagePreview: Sendable {
     var numberMarks: PageNumberMarks?
     /// How many copy edges and shadows are whited out (Feature E); nil if not looked for.
     var edgeMarks: Int?
+    /// What the page was straightened with, for placing a number on it by hand (`ManualNumber`).
+    var corrections: [Correction] = []
 }
 
 /// Loads previews for the selected page in the background and keeps a few recent ones.
@@ -43,6 +45,9 @@ final class PreviewModel {
         /// on the page (while reviewing page numbers) or only removed.
         var removeEdges = false
         var markEdges = false
+        /// Show an "after" side even if nothing changes on the page: a number placed by hand is
+        /// shown over it (and isn't part of the preview, so moving it doesn't make a new one).
+        var hasManualNumber = false
     }
 
     private(set) var preview: PagePreview?
@@ -130,7 +135,7 @@ final class PreviewModel {
         let artifacts = key.removeEdges
             ? EdgeArtifacts.find(raster, analysis: original, dpi: image.dpi > 0 ? image.dpi : nil) : []
         if key.removeEdges { preview.edgeMarks = artifacts.count }
-        guard key.mode != .off || key.numbering != nil || !artifacts.isEmpty else {
+        guard key.mode != .off || key.numbering != nil || !artifacts.isEmpty || key.hasManualNumber else {
             preview.beforeFits = original.fits
             return preview
         }
@@ -148,6 +153,7 @@ final class PreviewModel {
             analysis = planned.analysis
             preview.report = planned.report
         }
+        preview.corrections = corrections
         preview.beforeFits = analysis.fits
         preview.hasStaves = !analysis.staves.isEmpty
         let plain = corrections.isEmpty ? raster : Straightener.apply(corrections, to: raster)

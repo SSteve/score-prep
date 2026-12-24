@@ -21,6 +21,7 @@ struct ScorePrepApp: App {
         .commands {
             InspectorCommands()
             ViewCommands()
+            ExportCommands()
         }
     }
 }

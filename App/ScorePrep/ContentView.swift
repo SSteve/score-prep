@@ -64,6 +64,7 @@ struct ContentView: View {
         .focusedSceneValue(\.showReviewList, $showReviewList)
         .focusedSceneValue(\.goToPage, goToPageAction)
         .focusedSceneValue(\.goToScanPage, goToScanPageAction)
+        .focusedSceneValue(\.exportPDF, exportAction)
         .fileImporter(isPresented: $isAddingScans, allowedContentTypes: [.pdf],
                       allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { addScans(urls) }
@@ -256,9 +257,8 @@ struct ContentView: View {
                 Button("Zoom In", systemImage: "plus.magnifyingglass") { zoom = ComparisonView.zoomedIn(zoom) }
             }
             Button("Export PDF…", systemImage: "square.and.arrow.up") { exportPDF() }
-                .keyboardShortcut("e")
-                .disabled(document.project.pages.isEmpty || exporter.isRunning)
-                .help("Export the packet as one straightened PDF")
+                .disabled(exportAction == nil)
+                .help("Export the packet as one straightened PDF (⌘E)")
             Button("Inspector", systemImage: "sidebar.trailing") { showInspector.toggle() }
                 .help("Show or hide the inspector")
         }
@@ -545,6 +545,16 @@ struct ContentView: View {
         guard let problem = goToProblem else { return }
         goToProblem = nil
         message = problem
+    }
+
+    /// The File menu's Export PDF action; nil while the packet is empty or an export (or its warning
+    /// or result) is showing. The id names the document, so that switching between project windows
+    /// changes the action and the menu never exports the other window's packet.
+    private var exportAction: MenuAction? {
+        guard !document.project.pages.isEmpty, !exporter.isRunning, exportWarning == nil,
+              !exportSheetBinding.wrappedValue
+        else { return nil }
+        return MenuAction(id: ObjectIdentifier(document)) { exportPDF() }
     }
 
     /// Exports, first warning if page-number changes would be left out (not approved, or pages

@@ -15,6 +15,8 @@ extension FocusedValues {
     @Entry var goToPage: MenuAction?
     /// Opens Go to Scan Page for the selected page's scan (nil unless one page is selected).
     @Entry var goToScanPage: MenuAction?
+    /// Exports the front project window's packet (nil when it is empty or already exporting).
+    @Entry var exportPDF: MenuAction?
 }
 
 /// A menu action published as a focused value. A bare closure can't be compared, so SwiftUI would
@@ -77,6 +79,19 @@ struct ViewCommands: Commands {
                     Button("Go to Scan Page…") { goToScanPage?() }
                         .disabled(goToScanPage == nil)
                 }
+        }
+    }
+}
+
+/// File ▸ Export PDF…, for the front project window.
+struct ExportCommands: Commands {
+    @FocusedValue(\.exportPDF) private var exportPDF
+
+    var body: some Commands {
+        CommandGroup(after: .importExport) {
+            Button("Export PDF…", systemImage: "square.and.arrow.up") { exportPDF?() }
+                .keyboardShortcut("e")
+                .disabled(exportPDF == nil)
         }
     }
 }

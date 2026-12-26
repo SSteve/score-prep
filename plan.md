@@ -592,7 +592,7 @@ Not planned: Béziers (slow to use, and the area around a mark is usually blank)
 
 **J1, the brush:**
 
-- Erase mode: toolbar button, View ▸ Erase by Hand (⇧⌘E); Esc or Done leaves it. Dragging on the "after" side erases; Shift-drag draws a straight line, and Shift-click a straight line from where the last stroke ended. `[` and `]` or the slider change the brush's size. Each stroke is one undo step; Restore Page brings back everything erased on the page.
+- Erase mode: toolbar button, View ▸ Erase by Hand (⇧⌘E); Esc or Done leaves it. Dragging on the "after" side erases; Shift-drag draws a straight line, and Shift-click a straight line from where the last stroke ended. `[` and `]` or the slider change the brush's size. While the slider is dragged, the brush is shown at its real size in the middle of the corrected page. Each stroke is one undo step; Restore Page brings back everything erased on the page.
 - Strokes (`EraserStroke`) are saved in `PacketPageEntry.erasures` in the scan page's own pixels, so they stay on what they erased if the straightening changes.
 - Everything under the brush is filled, not just dark pixels, which would leave a pale ghost. The color is the paper's around the stroke, or the page's if the surroundings are shadow or ink (`Eraser`, core).
 - Erased on the original before straightening, after edge marks and old numbers; new page numbers are drawn on top. Erasures don't count in the page's move (`inkOffset`), so the page never moves under the eraser.

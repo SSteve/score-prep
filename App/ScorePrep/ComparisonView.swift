@@ -83,6 +83,9 @@ struct ComparisonView: View {
                 if preview.after != nil {
                     dividerHandle(width: view.width, height: view.height)
                     labels
+                    BrushSizePreview(eraser: eraser, scale: scale,
+                                     area: CGRect(x: divider * view.width, y: 0, width: (1 - divider) * view.width,
+                                                  height: view.height))
                 }
             }
             .background {

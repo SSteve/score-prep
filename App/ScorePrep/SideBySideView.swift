@@ -134,6 +134,7 @@ private struct ComparisonPane: View {
                 ComparisonLabel(label, isWarning: isWarning)
                     .padding(10)
                     .allowsHitTesting(false)
+                BrushSizePreview(eraser: eraser, scale: scale, area: CGRect(origin: .zero, size: view))
             }
             .background {
                 PointerInput { steps, location in

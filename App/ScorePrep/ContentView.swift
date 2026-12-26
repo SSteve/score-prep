@@ -33,6 +33,7 @@ struct ContentView: View {
     @AppStorage("comparisonMode") private var comparisonMode = ComparisonMode.swipe
     /// Erase mode (Feature J), and the brush's width in page pixels.
     @State private var isErasing = false
+    @State private var isSizingBrush = false
     @AppStorage("eraserWidth") private var eraserWidth = 24.0
     @State private var isAddingScans = false
     @State private var locating: SourceFile?
@@ -158,7 +159,7 @@ struct ContentView: View {
                 MissingSourceBanner(source: source) { locating = source }
             }
             if isErasing {
-                EraserBar(width: $eraserWidth, strokes: selectedEntry?.erasures.count ?? 0,
+                EraserBar(width: $eraserWidth, isSizing: $isSizingBrush, strokes: selectedEntry?.erasures.count ?? 0,
                           onRestore: restoreErased, onDone: { isErasing = false })
             }
             ZStack {
@@ -251,7 +252,7 @@ struct ContentView: View {
         let pending = entry.erasures.filter { !preview.erasures.contains($0) }
         guard isErasing || !pending.isEmpty else { return nil }
         return PageEraser(pending: pending, last: entry.erasures.last?.points.last, width: eraserWidth,
-                          paper: preview.paper, onErase: isErasing ? { erase($0, on: entry.id) } : nil)
+                          paper: preview.paper, isSizing: isSizingBrush, onErase: isErasing ? { erase($0, on: entry.id) } : nil)
     }
 
     /// Whether the page shown has a change marked on it (a page number, or edge marks removed while

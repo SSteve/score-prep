@@ -13,6 +13,8 @@ struct PageEraser {
     var width: Double
     /// The page's paper color (gray or RGB).
     var paper: [UInt8]
+    /// Whether the size slider is being dragged: the brush is then shown on the page (`BrushSizePreview`).
+    var isSizing = false
     /// Called with a finished stroke; nil when not in erase mode.
     var onErase: ((EraserStroke) -> Void)?
 
@@ -60,10 +62,7 @@ struct EraserOverlay: View {
             }
             if eraser.onErase != nil, let pointer {
                 let d = eraser.width * s
-                Circle()
-                    .stroke(.white, lineWidth: 3)
-                    .overlay { Circle().stroke(.black, lineWidth: 1) }
-                    .frame(width: d, height: d)
+                BrushOutline(diameter: d)
                     .offset(x: pointer.x - d / 2, y: pointer.y - d / 2)
             }
         }
@@ -137,9 +136,42 @@ struct EraserOverlay: View {
     }
 }
 
+/// The brush's edge at its size on screen, visible on both paper and ink.
+private struct BrushOutline: View {
+    var diameter: CGFloat
+
+    var body: some View {
+        Circle()
+            .stroke(.white, lineWidth: 3)
+            .overlay { Circle().stroke(.black, lineWidth: 1) }
+            .frame(width: diameter, height: diameter)
+    }
+}
+
+/// The brush in the middle of the visible corrected page while the size slider is dragged, when the
+/// pointer is on the slider and can't show it. `scale` is the page's scale on screen.
+struct BrushSizePreview: View {
+    let eraser: PageEraser?
+    var scale: CGFloat
+    /// The part of the view that shows the corrected page.
+    var area: CGRect
+
+    var body: some View {
+        if let eraser, eraser.isSizing {
+            BrushOutline(diameter: eraser.width * scale)
+                .background(.red.opacity(0.25), in: Circle())
+                .position(x: area.midX, y: area.midY)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+}
+
 /// Erase mode's controls, above the page: the brush's width, restoring the page, and leaving.
 struct EraserBar: View {
     @Binding var width: Double
+    /// Set while the slider is being dragged.
+    @Binding var isSizing: Bool
     /// How many strokes the page has.
     var strokes: Int
     var onRestore: () -> Void
@@ -151,7 +183,9 @@ struct EraserBar: View {
             Button("Smaller", systemImage: "minus") { width = PageEraser.narrower(width) }
                 .keyboardShortcut("[", modifiers: [])
                 .help("Smaller brush ([)")
-            Slider(value: $width, in: PageEraser.widthRange) { Text("Brush size") }
+            Slider(value: $width, in: PageEraser.widthRange) {
+                Text("Brush size")
+            } onEditingChanged: { isSizing = $0 }
                 .labelsHidden()
                 .frame(width: 140)
             Button("Larger", systemImage: "plus") { width = PageEraser.wider(width) }
@@ -173,5 +207,7 @@ struct EraserBar: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .background(.bar)
+        // Leaving erase mode mid-drag (Esc) mustn't leave the brush showing next time.
+        .onDisappear { isSizing = false }
     }
 }

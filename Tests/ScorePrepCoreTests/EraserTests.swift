@@ -49,6 +49,24 @@ import Testing
         #expect(r.data[51 * 200] == 240)
     }
 
+    @Test func clicksSelectFromTheTopDown() {
+        func across(_ y: Double) -> EraserStroke {
+            EraserStroke(points: [PagePoint(x: 10, y: y), PagePoint(x: 90, y: y)], radius: 10)
+        }
+        // 0, 2 and 3 cover (50, 50); 1 is elsewhere.
+        let strokes = [across(50), across(200), across(55), EraserStroke(points: [PagePoint(x: 50, y: 50)], radius: 5)]
+        let p = PagePoint(x: 50, y: 50)
+        #expect(Eraser.stroke(at: p, in: strokes) == 3)
+        #expect(Eraser.stroke(at: p, in: strokes, selected: 3) == 2)
+        #expect(Eraser.stroke(at: p, in: strokes, selected: 2) == 0)
+        #expect(Eraser.stroke(at: p, in: strokes, selected: 0) == 3, "back to the top")
+        #expect(Eraser.stroke(at: p, in: strokes, selected: 1) == 3, "the selected one isn't here")
+        #expect(Eraser.stroke(at: PagePoint(x: 50, y: 200), in: strokes, selected: 1) == 1)
+        #expect(Eraser.stroke(at: PagePoint(x: 50, y: 100), in: strokes) == nil)
+        #expect(Eraser.stroke(at: PagePoint(x: 50, y: 187), in: strokes) == nil)
+        #expect(Eraser.stroke(at: PagePoint(x: 50, y: 187), in: strokes, tolerance: 4) == 1)
+    }
+
     @Test func savesAndLoads() throws {
         let stroke = EraserStroke(points: [PagePoint(x: 1.5, y: 2), PagePoint(x: 3, y: 4)], radius: 12)
         let data = try JSONEncoder().encode([stroke])

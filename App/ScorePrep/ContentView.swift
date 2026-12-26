@@ -34,6 +34,8 @@ struct ContentView: View {
     /// Erase mode (Feature J), and the brush's width in page pixels.
     @State private var isErasing = false
     @State private var isSizingBrush = false
+    /// The eraser stroke selected, as an index into its page's strokes.
+    @State private var selectedStroke: (page: UUID, index: Int)?
     @AppStorage("eraserWidth") private var eraserWidth = 24.0
     @State private var isAddingScans = false
     @State private var locating: SourceFile?
@@ -194,10 +196,17 @@ struct ContentView: View {
             .environment(overlayPlacement)
             .environment(\.numberChangeLayer, numberChangeLayer)
             .background { HoldKeys(layer: $numberChangeLayer, isActive: showsNumberChange) }
+            .background { DeleteKey(isActive: isErasing, onDelete: deleteSelectedStroke) }
         }
         .onChange(of: previewNumbering) { updatePreview() }
         .onChange(of: manualNumber != nil) { updatePreview() }
-        .onChange(of: isErasing) { updatePreview() }
+        .onChange(of: isErasing) {
+            selectedStroke = nil
+            updatePreview()
+        }
+        // The index is only good for the strokes it was chosen from (undo, a new stroke, another page).
+        .onChange(of: selectedEntry?.erasures) { selectedStroke = nil }
+        .onChange(of: selection) { selectedStroke = nil }
         .focusedSceneValue(\.eraseMode, $isErasing)
         .sheet(isPresented: Binding(get: { goTo != nil }, set: { if !$0 { goTo = nil } }),
                onDismiss: showGoToProblem) {
@@ -251,8 +260,26 @@ struct ContentView: View {
         // An undone stroke is still in the preview until the new one is ready.
         let pending = entry.erasures.filter { !preview.erasures.contains($0) }
         guard isErasing || !pending.isEmpty else { return nil }
-        return PageEraser(pending: pending, last: entry.erasures.last?.points.last, width: eraserWidth,
-                          paper: preview.paper, isSizing: isSizingBrush, onErase: isErasing ? { erase($0, on: entry.id) } : nil)
+        return PageEraser(pending: pending, strokes: entry.erasures, selected: selectedStrokeIndex(in: entry),
+                          width: eraserWidth,
+                          paper: preview.paper, isSizing: isSizingBrush, onErase: isErasing ? { erase($0, on: entry.id) } : nil,
+                          onSelect: { index in selectedStroke = index.map { (entry.id, $0) } })
+    }
+
+    private func selectedStrokeIndex(in entry: PacketPageEntry) -> Int? {
+        guard isErasing, let selectedStroke, selectedStroke.page == entry.id,
+              entry.erasures.indices.contains(selectedStroke.index) else { return nil }
+        return selectedStroke.index
+    }
+
+    /// Deletes the selected eraser stroke, bringing back what only it erased.
+    private func deleteSelectedStroke() {
+        guard let entry = selectedEntry, let index = selectedStrokeIndex(in: entry) else { return }
+        selectedStroke = nil
+        document.change("Delete Eraser Stroke", undoManager: undoManager) { project in
+            guard let i = project.pages.firstIndex(where: { $0.id == entry.id }) else { return }
+            project.pages[i].erasures.remove(at: index)
+        }
     }
 
     /// Whether the page shown has a change marked on it (a page number, or edge marks removed while

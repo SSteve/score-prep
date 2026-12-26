@@ -31,6 +31,19 @@ public struct EraserStroke: Sendable, Codable, Equatable, Hashable {
         }
         return PixelRect(x: x0 - radius, y: y0 - radius, width: x1 - x0 + 2 * radius, height: y1 - y0 + 2 * radius)
     }
+
+    /// Whether `p` is under the stroke, or within `tolerance` pixels of it.
+    public func contains(_ p: PagePoint, tolerance: Double = 0) -> Bool {
+        let reach = radius + tolerance
+        return points.indices.contains { i in
+            guard i > 0 || points.count == 1 else { return false }
+            let a = points[max(0, i - 1)], b = points[i]
+            let dx = b.x - a.x, dy = b.y - a.y, length2 = dx * dx + dy * dy
+            let t = length2 > 0 ? min(max(((p.x - a.x) * dx + (p.y - a.y) * dy) / length2, 0), 1) : 0
+            let ex = p.x - a.x - t * dx, ey = p.y - a.y - t * dy
+            return ex * ex + ey * ey <= reach * reach
+        }
+    }
 }
 
 /// Erases by hand: everything under a stroke becomes paper.
@@ -40,6 +53,16 @@ public enum Eraser {
     /// A stroke's surroundings darker than the page's paper by more than this are a shadow or
     /// ink, not paper; the page's paper is used instead.
     static let maxPaperContrast = 40
+
+    /// The stroke a click at `point` selects, as an index into `strokes` (later ones lie on top): the
+    /// topmost there or, if `selected` is also there, the next one below it, starting again from the
+    /// top after the lowest. Nil if there is none.
+    public static func stroke(at point: PagePoint, in strokes: [EraserStroke], tolerance: Double = 0,
+                              selected: Int? = nil) -> Int? {
+        let hits = strokes.indices.reversed().filter { strokes[$0].contains(point, tolerance: tolerance) }
+        guard let selected, let i = hits.firstIndex(of: selected) else { return hits.first }
+        return hits[(i + 1) % hits.count]
+    }
 
     /// Fills `strokes`, in order, on `image` (the original page) with the paper color around each.
     /// Returns whether any pixel changed.

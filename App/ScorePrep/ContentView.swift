@@ -26,6 +26,8 @@ struct ContentView: View {
     /// Which part of a page-number change is shown, by the key held (Space, ←, →).
     @State private var numberChangeLayer = NumberChangeLayer.marked
     @State private var zoom = 1.0
+    /// The swipe divider's position as a fraction of the page area's width, kept between pages.
+    @State private var swipeDivider = 0.5
     @AppStorage("comparisonMode") private var comparisonMode = ComparisonMode.swipe
     @State private var isAddingScans = false
     @State private var locating: SourceFile?
@@ -189,7 +191,7 @@ struct ContentView: View {
     private func comparison(_ preview: PagePreview) -> some View {
         switch comparisonMode {
         case .swipe: ComparisonView(preview: preview, zoom: $zoom, showLines: showLines, numberOverlay: numberOverlay,
-                                    manualNumber: manualNumber)
+                                    manualNumber: manualNumber, divider: $swipeDivider)
         case .sideBySide: SideBySideView(preview: preview, zoom: $zoom, showLines: showLines, numberOverlay: numberOverlay,
                                          manualNumber: manualNumber)
         }

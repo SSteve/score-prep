@@ -13,9 +13,9 @@ struct ComparisonView: View {
     var numberOverlay: PageNumberOverlayInfo? = nil
     /// The page number placed by hand, or offered for it, on the corrected page.
     var manualNumber: ManualNumber? = nil
-
-    /// Divider position as a fraction of the view's width.
-    @State private var divider = 0.5
+    /// Divider position as a fraction of the view's width. Kept by the caller so it stays put
+    /// between pages (this view is replaced while the next page loads).
+    @Binding var divider: Double
     /// The image's top-left corner in the comparison view, measured rather than computed from the
     /// scroll offset: the scroll view extends under the floating sidebar, so its offset includes
     /// insets that aren't visible here.

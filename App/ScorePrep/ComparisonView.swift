@@ -82,7 +82,8 @@ struct ComparisonView: View {
                 }
                 if preview.after != nil {
                     dividerHandle(width: view.width, height: view.height)
-                    labels
+                    // They would cover what is to be erased in the corners.
+                    if eraser?.isErasing != true { labels }
                     BrushSizePreview(eraser: eraser, scale: scale,
                                      area: CGRect(x: divider * view.width, y: 0, width: (1 - divider) * view.width,
                                                   height: view.height))

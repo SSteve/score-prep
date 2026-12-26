@@ -20,6 +20,8 @@ struct PageEraser {
     var isSizing = false
     /// Called with a finished stroke; nil when not in erase mode.
     var onErase: ((EraserStroke) -> Void)?
+    /// Whether erase mode is on, rather than only showing the last strokes.
+    var isErasing: Bool { onErase != nil }
     /// Called with the stroke clicked, or nil to select none.
     var onSelect: (Int?) -> Void
 

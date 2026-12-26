@@ -44,12 +44,13 @@ struct SideBySideView: View {
     var body: some View {
         HStack(spacing: 1) {
             ComparisonPane(image: preview.before, fits: showLines ? preview.beforeFits : nil,
-                           pixelSize: preview.pixelSize, lineColor: .red, label: "Original", isWarning: false,
+                           pixelSize: preview.pixelSize, lineColor: .red, label: "Original", isWarning: false, showsLabel: eraser?.isErasing != true,
                            zoom: $zoom, pinch: $pinch, sync: sync)
             ComparisonPane(image: preview.after ?? preview.before,
                            fits: showLines ? (preview.after == nil ? preview.beforeFits : preview.afterFits) : nil,
                            pixelSize: preview.pixelSize, lineColor: .green,
                            label: preview.afterLabel, isWarning: preview.straighteningFailed,
+                           showsLabel: eraser?.isErasing != true,
                            zoom: $zoom, pinch: $pinch, sync: sync, numberOverlay: numberOverlay,
                            numberMarks: preview.after == nil ? nil : preview.numberMarks,
                            manualNumber: preview.after == nil ? nil : manualNumber,
@@ -72,6 +73,8 @@ private struct ComparisonPane: View {
     let lineColor: Color
     let label: LocalizedStringKey
     let isWarning: Bool
+    /// Hidden while erasing: it would cover what is to be erased in the corner.
+    let showsLabel: Bool
     @Binding var zoom: Double
     @Binding var pinch: Double
     let sync: ScrollSync
@@ -131,9 +134,11 @@ private struct ComparisonPane: View {
                     PageNumberOverlay(info: numberOverlay)
                         .position(PageNumberOverlay.center(origin: imageOrigin, content: content, view: view))
                 }
-                ComparisonLabel(label, isWarning: isWarning)
-                    .padding(10)
-                    .allowsHitTesting(false)
+                if showsLabel {
+                    ComparisonLabel(label, isWarning: isWarning)
+                        .padding(10)
+                        .allowsHitTesting(false)
+                }
                 BrushSizePreview(eraser: eraser, scale: scale, area: CGRect(origin: .zero, size: view))
             }
             .background {

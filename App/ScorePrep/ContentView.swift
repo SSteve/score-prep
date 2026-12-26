@@ -20,6 +20,8 @@ struct ContentView: View {
     /// Whether the review list is shown while reviewing page numbers (the overlay shows either way).
     /// Remembered between runs and across windows, as it was when last changed.
     @AppStorage("showReviewList") private var showReviewList = true
+    /// The review list's filter (set in the list), for stepping through the pages it shows.
+    @AppStorage(PageNumberReviewView.Filter.storageKey) private var reviewFilter = PageNumberReviewView.Filter.all
     @State private var selection: Set<UUID> = []
     @State private var showInspector = true
     @State private var showLines = false
@@ -77,6 +79,7 @@ struct ContentView: View {
             return !pdfs.isEmpty
         }
         .background { WindowAccessor { window = $0 } }
+        .background { PageStepKeys(onStep: stepPage) }
         .onChange(of: window) { _, window in
             if let window { ProjectWindows.shared.opened(document, in: window, addScans: addScans) }
         }
@@ -105,6 +108,35 @@ struct ContentView: View {
         } else {
             pageDetail
         }
+    }
+
+    /// Selects the next page (`step` +1) or the previous one (−1): in the review list's order and
+    /// filter while it is shown, otherwise in packet order. From several selected pages, steps
+    /// from the last one down or the first one up. Stops at the ends.
+    private func stepPage(_ step: Int) {
+        let packet = document.project.pages.map(\.id)
+        let order = showPageNumbers && showReviewList
+            ? PageNumberReviewView.shownPages(numbers, filter: reviewFilter, edgeMarks: edgeMarksToRemove)
+            : packet
+        guard !order.isEmpty else { return }
+        // Where the selection is in packet order; the shown pages may not include it (filtered out).
+        let packetIndex = Dictionary(uniqueKeysWithValues: packet.enumerated().map { ($1, $0) })
+        let selected = selection.compactMap { packetIndex[$0] }
+        let target: UUID?
+        if step > 0 {
+            if let from = selected.max() {
+                target = order.first { (packetIndex[$0] ?? -1) > from }
+            } else {
+                target = order.first
+            }
+        } else {
+            if let from = selected.min() {
+                target = order.last { (packetIndex[$0] ?? Int.max) < from }
+            } else {
+                target = order.last
+            }
+        }
+        if let target { selection = [target] }
     }
 
     /// Edge marks to be removed, by page: pages whose switch is on and where some were found.

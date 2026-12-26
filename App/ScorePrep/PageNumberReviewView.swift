@@ -27,16 +27,26 @@ struct PageNumberReviewView: View {
     var onAction: (Set<UUID>, PageNumberAction) -> Void
     var onApprove: () -> Void
 
-    @AppStorage("pageNumberFilter") private var filter = Filter.all
+    @AppStorage(Filter.storageKey) private var filter = Filter.all
     @State private var confirmingApproval = false
 
     enum Filter: String, CaseIterable {
         case all, changes, check
+        static let storageKey = "pageNumberFilter"
         var title: String {
             switch self {
             case .all: "All Pages"
             case .changes: "Changes"
             case .check: "To Check"
+            }
+        }
+
+        /// Whether the list shows `row` with this filter.
+        func includes(_ row: PageNumberRow, edgeMarks: [UUID: Int]) -> Bool {
+            switch self {
+            case .all: true
+            case .changes: row.change != .none || row.hasProblem || edgeMarks[row.id] != nil
+            case .check: row.needsAttention
             }
         }
     }
@@ -184,11 +194,13 @@ struct PageNumberReviewView: View {
     }
 
     private func include(_ row: PageNumberRow) -> Bool {
-        switch filter {
-        case .all: true
-        case .changes: row.change != .none || row.hasProblem || edgeMarks[row.id] != nil
-        case .check: row.needsAttention
-        }
+        filter.includes(row, edgeMarks: edgeMarks)
+    }
+
+    /// The pages the list shows, in its order.
+    static func shownPages(_ model: PageNumbersModel, filter: Filter, edgeMarks: [UUID: Int]) -> [UUID] {
+        guard model.pending == 0 else { return [] }
+        return model.groups.flatMap { $0.rows.filter { filter.includes($0, edgeMarks: edgeMarks) }.map(\.id) }
     }
 
     @ViewBuilder

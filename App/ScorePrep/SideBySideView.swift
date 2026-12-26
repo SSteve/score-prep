@@ -34,6 +34,8 @@ struct SideBySideView: View {
     var numberOverlay: PageNumberOverlayInfo? = nil
     /// The page number placed by hand, or offered for it, on the corrected page.
     var manualNumber: ManualNumber? = nil
+    /// Erasing by hand on the corrected page.
+    var eraser: PageEraser? = nil
 
     /// The magnification of a pinch in progress, shared so both panes scale together.
     @State private var pinch = 1.0
@@ -51,7 +53,7 @@ struct SideBySideView: View {
                            zoom: $zoom, pinch: $pinch, sync: sync, numberOverlay: numberOverlay,
                            numberMarks: preview.after == nil ? nil : preview.numberMarks,
                            manualNumber: preview.after == nil ? nil : manualNumber,
-                           corrections: preview.corrections)
+                           eraser: preview.after == nil ? nil : eraser, corrections: preview.corrections)
         }
         // Kept a point away from the sidebar, inspector and toolbar: a scroll view that touches
         // them extends underneath (the pane only clips it), so legacy scroll bars were placed
@@ -76,6 +78,7 @@ private struct ComparisonPane: View {
     var numberOverlay: PageNumberOverlayInfo? = nil
     var numberMarks: PageNumberMarks? = nil
     var manualNumber: ManualNumber? = nil
+    var eraser: PageEraser? = nil
     var corrections: [Correction] = []
 
     /// The image's top-left corner in the pane, measured (see `ComparisonView.imageOrigin`).
@@ -98,6 +101,11 @@ private struct ComparisonPane: View {
                             if let manualNumber {
                                 ManualNumberOverlay(number: manualNumber, corrections: corrections,
                                                     pixelSize: pixelSize, size: content)
+                            }
+                        }
+                        .overlay(alignment: .topLeading) {
+                            if let eraser {
+                                EraserOverlay(eraser: eraser, corrections: corrections, pixelSize: pixelSize, size: content)
                             }
                         }
                         .onGeometryChange(for: CGPoint.self) { $0.frame(in: .named("pane")).origin } action: {

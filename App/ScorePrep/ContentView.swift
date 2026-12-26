@@ -31,6 +31,9 @@ struct ContentView: View {
     /// The swipe divider's position as a fraction of the page area's width, kept between pages.
     @State private var swipeDivider = 0.5
     @AppStorage("comparisonMode") private var comparisonMode = ComparisonMode.swipe
+    /// Erase mode (Feature J), and the brush's width in page pixels.
+    @State private var isErasing = false
+    @AppStorage("eraserWidth") private var eraserWidth = 24.0
     @State private var isAddingScans = false
     @State private var locating: SourceFile?
     @State private var message: String?
@@ -154,6 +157,10 @@ struct ContentView: View {
             ForEach(session.missingSources) { source in
                 MissingSourceBanner(source: source) { locating = source }
             }
+            if isErasing {
+                EraserBar(width: $eraserWidth, strokes: selectedEntry?.erasures.count ?? 0,
+                          onRestore: restoreErased, onDone: { isErasing = false })
+            }
             ZStack {
                 if document.project.pages.isEmpty {
                     ContentUnavailableView {
@@ -189,6 +196,8 @@ struct ContentView: View {
         }
         .onChange(of: previewNumbering) { updatePreview() }
         .onChange(of: manualNumber != nil) { updatePreview() }
+        .onChange(of: isErasing) { updatePreview() }
+        .focusedSceneValue(\.eraseMode, $isErasing)
         .sheet(isPresented: Binding(get: { goTo != nil }, set: { if !$0 { goTo = nil } }),
                onDismiss: showGoToProblem) {
             GoToPageSheet(title: goToTitle, message: goToMessage, text: $goToText,
@@ -223,10 +232,26 @@ struct ContentView: View {
     private func comparison(_ preview: PagePreview) -> some View {
         switch comparisonMode {
         case .swipe: ComparisonView(preview: preview, zoom: $zoom, showLines: showLines, numberOverlay: numberOverlay,
-                                    manualNumber: manualNumber, divider: $swipeDivider)
+                                    manualNumber: manualNumber, eraser: eraser(for: preview), divider: $swipeDivider)
         case .sideBySide: SideBySideView(preview: preview, zoom: $zoom, showLines: showLines, numberOverlay: numberOverlay,
-                                         manualNumber: manualNumber)
+                                         manualNumber: manualNumber, eraser: eraser(for: preview))
         }
+    }
+
+    /// The selected page, when exactly one is selected.
+    private var selectedEntry: PacketPageEntry? {
+        guard selection.count == 1, let id = selection.first else { return nil }
+        return document.project.pages.first { $0.id == id }
+    }
+
+    /// The eraser for the page shown: in erase mode, or while `preview` lacks the last strokes.
+    private func eraser(for preview: PagePreview) -> PageEraser? {
+        guard let entry = selectedEntry else { return nil }
+        // An undone stroke is still in the preview until the new one is ready.
+        let pending = entry.erasures.filter { !preview.erasures.contains($0) }
+        guard isErasing || !pending.isEmpty else { return nil }
+        return PageEraser(pending: pending, last: entry.erasures.last?.points.last, width: eraserWidth,
+                          paper: preview.paper, onErase: isErasing ? { erase($0, on: entry.id) } : nil)
     }
 
     /// Whether the page shown has a change marked on it (a page number, or edge marks removed while
@@ -282,6 +307,8 @@ struct ContentView: View {
                 Toggle("Review List", systemImage: "list.bullet.rectangle", isOn: $showReviewList)
                     .help("Show or hide the list of changes (⇧⌘R)")
             }
+            Toggle("Erase", systemImage: "eraser", isOn: $isErasing)
+                .help("Erase by hand on the corrected page (⇧⌘E)")
             Toggle("Staff Lines", systemImage: "lines.measurement.horizontal", isOn: $showLines)
                 .help("Show the detected staff lines (⌘L)")
             // The keyboard shortcuts for these are on the View menu items (ViewCommands).
@@ -321,7 +348,9 @@ struct ContentView: View {
         }
         previews.show(.init(url: url, page: entry.page, mode: entry.mode, jpegQuality: document.project.jpegQuality,
                             numbering: previewNumbering, removeEdges: entry.removeEdges, markEdges: showPageNumbers,
-                            hasManualNumber: manualNumber != nil))
+                            needsAfter: manualNumber != nil || (isErasing && entry.mode == .off),
+                            erasures: entry.erasures,
+                            markErasures: showPageNumbers && !isErasing && !entry.erasures.isEmpty))
     }
 
     /// The page-number change in the selected page's preview. A number placed by hand is shown over
@@ -401,6 +430,22 @@ struct ContentView: View {
             for i in project.pages.indices where ids.contains(project.pages[i].id) {
                 project.pages[i].removeEdges = on
             }
+        }
+    }
+
+    private func erase(_ stroke: EraserStroke, on id: UUID) {
+        document.change("Erase", undoManager: undoManager) { project in
+            guard let i = project.pages.firstIndex(where: { $0.id == id }) else { return }
+            project.pages[i].erasures.append(stroke)
+        }
+    }
+
+    /// Brings back everything erased by hand on the selected page.
+    private func restoreErased() {
+        guard let id = selectedEntry?.id else { return }
+        document.change("Restore Erased", undoManager: undoManager) { project in
+            guard let i = project.pages.firstIndex(where: { $0.id == id }) else { return }
+            project.pages[i].erasures = []
         }
     }
 

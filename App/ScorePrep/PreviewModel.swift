@@ -29,6 +29,11 @@ nonisolated struct PagePreview: Sendable {
     var edgeMarks: Int?
     /// What the page was straightened with, for placing a number on it by hand (`ManualNumber`).
     var corrections: [Correction] = []
+    /// The strokes erased by hand that are part of the "after" image (Feature J); later ones are
+    /// drawn over it until the next preview is ready.
+    var erasures: [EraserStroke] = []
+    /// The page's paper color (gray or RGB), for drawing those.
+    var paper: [UInt8] = [255]
 }
 
 /// Loads previews for the selected page in the background and keeps a few recent ones.
@@ -46,8 +51,21 @@ final class PreviewModel {
         var removeEdges = false
         var markEdges = false
         /// Show an "after" side even if nothing changes on the page: a number placed by hand is
-        /// shown over it (and isn't part of the preview, so moving it doesn't make a new one).
-        var hasManualNumber = false
+        /// shown over it (and isn't part of the preview, so moving it doesn't make a new one), and
+        /// the eraser works on it.
+        var needsAfter = false
+        /// What was erased by hand (Feature J), and whether it's marked on the page (in review).
+        var erasures: [EraserStroke] = []
+        var markErasures = false
+
+        /// Whether `other` is the same page with the same changes but for the eraser's.
+        func differsOnlyInErasing(from other: Key) -> Bool {
+            var a = self, b = other
+            a.erasures = []; b.erasures = []
+            a.markErasures = false; b.markErasures = false
+            a.needsAfter = false; b.needsAfter = false
+            return a == b
+        }
     }
 
     private(set) var preview: PagePreview?
@@ -63,6 +81,7 @@ final class PreviewModel {
     /// Shows the preview for `key`, or nothing if nil.
     func show(_ key: Key?) {
         guard key != self.key else { return }
+        let previous = self.key
         self.key = key
         task?.cancel()
         error = nil
@@ -77,8 +96,9 @@ final class PreviewModel {
             touch(key)
             return
         }
-        // Don't keep showing the previous page while this one loads.
-        preview = nil
+        // Don't keep showing the previous page while this one loads. The same page stays after an
+        // eraser stroke, so the view keeps its place and erasing can go on.
+        if previous.map({ key.differsOnlyInErasing(from: $0) }) != true { preview = nil }
         isLoading = true
         task = Task {
             do {
@@ -129,13 +149,16 @@ final class PreviewModel {
                                   beforeFits: [], afterFits: [], afterMeasurement: nil, report: nil,
                                   beforeBytes: image.data.count, afterBytes: nil, isJPEG: image.encoding == .jpeg,
                                   mode: key.mode)
+        preview.erasures = key.erasures
+        preview.paper = EdgeArtifacts.paperColor(of: raster)
         // As the export does it (PDFStraightener.processPage): edge marks found on the original,
         // the corrections, then the changes made with them.
         let original = PageAnalyzer.analyze(raster)
         let artifacts = key.removeEdges
             ? EdgeArtifacts.find(raster, analysis: original, dpi: image.dpi > 0 ? image.dpi : nil) : []
         if key.removeEdges { preview.edgeMarks = artifacts.count }
-        guard key.mode != .off || key.numbering != nil || !artifacts.isEmpty || key.hasManualNumber else {
+        guard key.mode != .off || key.numbering != nil || !artifacts.isEmpty || !key.erasures.isEmpty
+                || key.needsAfter else {
             preview.beforeFits = original.fits
             return preview
         }
@@ -158,15 +181,16 @@ final class PreviewModel {
         preview.hasStaves = !analysis.staves.isEmpty
         let plain = corrections.isEmpty ? raster : Straightener.apply(corrections, to: raster)
         var output = plain
-        if key.numbering != nil || !artifacts.isEmpty {
+        if key.numbering != nil || !artifacts.isEmpty || !key.erasures.isEmpty {
             try Task.checkCancellation()
             let stages = PageNumberRenderer.renderStages(raster, corrections: corrections, numbering: key.numbering,
-                                                         artifacts: artifacts)
+                                                         artifacts: artifacts, erasures: key.erasures)
             output = stages.page
             let marked = key.markEdges ? artifacts : []
-            if key.numbering != nil || !marked.isEmpty {
-                preview.numberMarks = PageNumberMarks(drawing: key.numbering, artifacts: marked, corrections: corrections,
-                                                      original: raster, plain: plain, cleaned: stages.cleaned,
+            let erased = key.markErasures ? key.erasures : []
+            if key.numbering != nil || !marked.isEmpty || !erased.isEmpty {
+                preview.numberMarks = PageNumberMarks(drawing: key.numbering, artifacts: marked, erasures: erased,
+                                                      corrections: corrections, original: raster, plain: plain, cleaned: stages.cleaned,
                                                       numbered: output)
             }
         }

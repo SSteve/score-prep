@@ -578,16 +578,34 @@ A page that needs a number added, but where the program can't add one (something
 - [x] Steve tries it in the app: manual placement works (2026-12-23)
 - [x] Code review, then merge into `main` (2026-12-23)
 
-### Feature J — Erase by hand (**Preliminary**)
+### Feature J — Erase by hand (**in progress**, branch `feature-j-eraser`)
 
-White out an area of a page by hand where the automatic features fall short. Split out of Feature I (Steve, 2026-12-23).
+White out an area of a page by hand where the automatic features fall short. Split out of Feature I (Steve, 2026-12-23). First uses: the remains of cut-off page numbers beside one placed by hand (sp26 p. 69), copy edges and shadows Feature E misses, and unwanted lines of lyrics.
 
-First ideas: click the corners of a polygon (Steve, 2026-12-16). First uses: the remains of cut-off page numbers beside one placed by hand (sp26 p. 69), and copy edges and shadows Feature E misses.
+**Requirements (Steve, 2026-12-25):**
 
-*Details to come from Steve.*
+- A paintbrush of variable size first, then a tool that erases the whole mark it touches.
+- Erasing is a separate mode, so a stray drag can't erase anything.
+- Not needed over a staff (staff lines are never redrawn), but between staves, e.g. an unwanted line of lyrics.
 
-- [ ] Gather requirements
-- [ ] Design
+Not planned: Béziers (slow to use, and the area around a mark is usually blank). Polygons only if large areas prove tedious with a big brush.
+
+**J1, the brush:**
+
+- Erase mode: toolbar button, View ▸ Erase by Hand (⇧⌘E); Esc or Done leaves it. Dragging on the "after" side erases; Shift-drag draws a straight line, and Shift-click a straight line from where the last stroke ended. `[` and `]` or the slider change the brush's size. Each stroke is one undo step; Restore Page brings back everything erased on the page.
+- Strokes (`EraserStroke`) are saved in `PacketPageEntry.erasures` in the scan page's own pixels, so they stay on what they erased if the straightening changes.
+- Everything under the brush is filled, not just dark pixels, which would leave a pale ghost. The color is the paper's around the stroke, or the page's if the surroundings are shadow or ink (`Eraser`, core).
+- Erased on the original before straightening, after edge marks and old numbers; new page numbers are drawn on top. Erasures don't count in the page's move (`inkOffset`), so the page never moves under the eraser.
+- New strokes are drawn over the preview in the paper's color until the new preview is ready; the old preview stays up meanwhile, so the view keeps its place.
+- In Review (when not erasing) what was erased is marked like an edge mark, with the hold keys.
+- Known limits: the page-number layout doesn't know about erasures (erasing what blocks a number doesn't unblock it), and the review list's Changes filter doesn't list pages that only have erasures.
+
+- [x] Gather requirements
+- [x] Design
+- [x] J1: brush in core, renderer, export and app, with tests
+- [ ] Steve tries the brush in the app
+- [ ] J2: erase the whole mark touched, highlighted before the mouse is released, stopping at the music
+- [ ] Code review, then merge into `main`
 
 ---
 
@@ -751,3 +769,5 @@ For now the app runs only on Steve's Mac (signed to run locally, no sandbox). Be
 | 2026-12-23 | Feature I is placing page numbers by hand only; erasing by hand is split off as Feature J (Steve). What Feature E leaves for manual fixing now goes to J. |
 | 2026-12-23 | Numbers placed by hand: green on screen, dragged from a best guess, overlap allowed, always the song's font and size (Steve). |
 | 2026-12-23 | A best guess isn't exported until it is dragged or kept with Keep Here, even if page numbers are approved: 7 of the 17 blocked pages already have their number printed. |
+| 2026-12-25 | Feature J: a variable-size brush first, then a tool that erases the mark it touches; in a separate erase mode; not over staves, but between them (Steve). No Béziers; polygons only if big areas prove tedious. |
+| 2026-12-25 | The brush fills everything under it with the paper color, and erasing never moves the page. |

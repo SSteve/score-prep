@@ -219,6 +219,26 @@ import UniformTypeIdentifiers
         #expect(after.data[1576 * after.width + 650] > 200, "the line is whited out")
     }
 
+    /// Feature J: what was erased by hand is gone from the exported page, in every mode and on
+    /// pages without staves, and erasing doesn't move the page.
+    @Test(arguments: [StraightenMode.automatic, .off], [true, false])
+    func erasesByHand(_ mode: StraightenMode, music: Bool) async throws {
+        let dir = try Self.temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let input = dir.appendingPathComponent("in.pdf"), output = dir.appendingPathComponent("out.pdf")
+        try Self.makeEdgeFixture(at: input, music: music)
+        let stroke = EraserStroke(points: [PagePoint(x: 600, y: 1576), PagePoint(x: 700, y: 1576)], radius: 10)
+        let result = try await PDFStraightener.runPacket(
+            sources: [input], pages: [PacketPage(source: 0, page: 1, mode: mode, erasures: [stroke])], output: output)
+        #expect(result.pages[0].outputBytes != nil)
+        guard case .image(let image) = try ScanPDF(url: output).content(ofPage: 1) else {
+            Issue.record("the page is not an image"); return
+        }
+        let after = try PageImageCodec.decode(image).grayscale()
+        #expect(after.data[1576 * after.width + 650] > 200, "erased")
+        #expect(after.data[1576 * after.width + 500] < 100, "beside the stroke the line stays")
+    }
+
     /// A page without staves is copied unchanged even with `removeEdges` on: with no music to
     /// keep clear of, nothing on it is taken for an edge mark.
     @Test func pageWithoutStavesKeepsItsEdges() async throws {

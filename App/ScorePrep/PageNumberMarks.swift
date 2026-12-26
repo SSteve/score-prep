@@ -34,13 +34,15 @@ nonisolated struct PageNumberMarks: Sendable {
     /// The marks for `numbered`, the page with the changes made, against `plain`, the same page
     /// without them, and `cleaned`, the page whited out but without the new number (all three
     /// straightened with `corrections`). `drawing` is the page-number change, if any, and
-    /// `artifacts` the edge marks removed (Feature E) to show.
-    init(drawing: PageNumberDrawing?, artifacts: [EdgeArtifact] = [], corrections: [Correction], original: Raster,
-         plain: Raster, cleaned: Raster, numbered: Raster) {
+    /// `artifacts` the edge marks removed (Feature E) and `erasures` the strokes erased by hand
+    /// (Feature J) to show.
+    init(drawing: PageNumberDrawing?, artifacts: [EdgeArtifact] = [], erasures: [EraserStroke] = [], corrections: [Correction],
+         original: Raster, plain: Raster, cleaned: Raster, numbered: Raster) {
         let numberWhiteOuts = drawing.map {
             PageNumberRenderer.whiteOutAreas($0, corrections: corrections, original: original).map(CGRect.init)
         } ?? []
-        whiteOuts = numberWhiteOuts + artifacts.map { Self.area($0.box, corrections: corrections) }
+        whiteOuts = numberWhiteOuts + (artifacts.map(\.box) + erasures.compactMap(\.box))
+            .map { Self.area($0, corrections: corrections) }
         newNumber = drawing.flatMap {
             PageNumberRenderer.placement($0, corrections: corrections, page: (plain.width, plain.height)).map { CGRect($0.box) }
         }

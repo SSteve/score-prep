@@ -11,6 +11,8 @@ extension FocusedValues {
     @Entry var reviewPageNumbers: Binding<Bool>?
     /// Whether the page-number review list is shown while reviewing.
     @Entry var showReviewList: Binding<Bool>?
+    /// Whether the front project window is in erase mode (Feature J).
+    @Entry var eraseMode: Binding<Bool>?
     /// Opens the front project window's Go to Page dialog (nil when the packet is empty).
     @Entry var goToPage: MenuAction?
     /// Opens Go to Scan Page for the selected page's scan (nil unless one page is selected).
@@ -39,6 +41,7 @@ struct ViewCommands: Commands {
     @FocusedBinding(\.comparisonMode) private var mode
     @FocusedBinding(\.reviewPageNumbers) private var reviewNumbers
     @FocusedBinding(\.showReviewList) private var showReviewList
+    @FocusedBinding(\.eraseMode) private var isErasing
     @FocusedValue(\.goToPage) private var goToPage
     @FocusedValue(\.goToScanPage) private var goToScanPage
 
@@ -60,6 +63,9 @@ struct ViewCommands: Commands {
             Toggle("Show Review List", isOn: Binding(get: { showReviewList ?? false }, set: { showReviewList = $0 }))
                 .keyboardShortcut("r", modifiers: [.command, .shift])
                 .disabled(showReviewList == nil || reviewNumbers != true)
+            Toggle("Erase by Hand", isOn: Binding(get: { isErasing ?? false }, set: { isErasing = $0 }))
+                .keyboardShortcut("e", modifiers: [.command, .shift])
+                .disabled(isErasing == nil)
             Divider()
             Button("Zoom In") { zoom.map { zoom = ComparisonView.zoomedIn($0) } }
                 .keyboardShortcut("+")

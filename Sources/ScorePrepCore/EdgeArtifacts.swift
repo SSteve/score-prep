@@ -838,7 +838,7 @@ public enum EdgeArtifacts {
 
     /// The page's paper color: per channel, the median of the pixels at least as light as the
     /// page's median gray.
-    static func paperColor(of image: Raster) -> [UInt8] {
+    public static func paperColor(of image: Raster) -> [UInt8] {
         let ch = image.channels
         var hists = [[Int]](repeating: [Int](repeating: 0, count: 256), count: ch)
         let gray = image.grayscale()

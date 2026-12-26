@@ -111,32 +111,36 @@ public enum PageNumberRenderer {
         return Straightener.corrections(for: image, options: options, edgeInk: ink, analysis: analysis)
     }
 
-    /// The page as exported: `artifacts` (Feature E) and `numbering`'s old number whited out on
-    /// the original, then straightened with `corrections`, then the number drawn. With none of
-    /// them, `image` itself.
+    /// The page as exported: `artifacts` (Feature E), `numbering`'s old number and what `erasures`
+    /// cover (Feature J) whited out on the original, then straightened with `corrections`, then the
+    /// number drawn. With none of them, `image` itself. Erasures have no say in `corrections`: the
+    /// page must not move under the eraser.
     public static func render(_ image: Raster, corrections: [Correction], numbering: PageNumberDrawing?,
-                              artifacts: [EdgeArtifact] = []) -> Raster {
-        renderReportingChange(image, corrections: corrections, numbering: numbering, artifacts: artifacts).page
+                              artifacts: [EdgeArtifact] = [], erasures: [EraserStroke] = []) -> Raster {
+        renderReportingChange(image, corrections: corrections, numbering: numbering, artifacts: artifacts,
+                              erasures: erasures).page
     }
 
     /// As `render`, and whether `numbering` changed any pixel (false if, say, its font couldn't
     /// draw and there was nothing to white out), and whether `artifacts` did.
     public static func renderReportingChange(_ image: Raster, corrections: [Correction], numbering: PageNumberDrawing?,
-                                             artifacts: [EdgeArtifact] = [])
+                                             artifacts: [EdgeArtifact] = [], erasures: [EraserStroke] = [])
         -> (page: Raster, numberingChanged: Bool, artifactsChanged: Bool) {
-        let stages = renderStages(image, corrections: corrections, numbering: numbering, artifacts: artifacts)
+        let stages = renderStages(image, corrections: corrections, numbering: numbering, artifacts: artifacts,
+                                  erasures: erasures)
         return (stages.page, stages.numberingChanged, stages.artifactsChanged)
     }
 
     /// As `renderReportingChange`, and also `cleaned`: the page whited out and straightened, before
     /// the number is drawn (the app shows what is removed and what is added on their own).
     public static func renderStages(_ image: Raster, corrections: [Correction], numbering: PageNumberDrawing?,
-                                    artifacts: [EdgeArtifact] = [])
+                                    artifacts: [EdgeArtifact] = [], erasures: [EraserStroke] = [])
         -> (cleaned: Raster, page: Raster, numberingChanged: Bool, artifactsChanged: Bool) {
         var cleaned = image
         var changed = false
         let artifactsChanged = EdgeArtifacts.whiteOut(artifacts, in: &cleaned)
         if let numbering { changed = whiteOut(numbering, in: &cleaned) }
+        Eraser.whiteOut(erasures, in: &cleaned)
         if !corrections.isEmpty { cleaned = Straightener.apply(corrections, to: cleaned) }
         var page = cleaned
         if let numbering, drawNumber(numbering, corrections: corrections, on: &page) { changed = true }

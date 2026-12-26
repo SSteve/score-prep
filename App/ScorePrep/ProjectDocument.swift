@@ -71,6 +71,8 @@ nonisolated struct PacketPageEntry: Codable, Sendable, Hashable, Identifiable {
     /// Whether copy edges and scanner shadows along the page's edges are whited out (Feature E).
     /// On by default, also for pages of projects saved before there was a choice.
     var removeEdges = true
+    /// What was erased by hand (Feature J), in the scan page's own pixels.
+    var erasures: [EraserStroke] = []
 }
 
 nonisolated extension PacketPageEntry {
@@ -82,6 +84,7 @@ nonisolated extension PacketPageEntry {
         mode = try c.decodeIfPresent(StraightenMode.self, forKey: .mode) ?? .automatic
         numbering = try c.decodeIfPresent(PageNumberEdit.self, forKey: .numbering)
         removeEdges = try c.decodeIfPresent(Bool.self, forKey: .removeEdges) ?? true
+        erasures = try c.decodeIfPresent([EraserStroke].self, forKey: .erasures) ?? []
     }
 }
 

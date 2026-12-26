@@ -23,14 +23,17 @@ public struct PacketPage: Sendable, Equatable {
     public var numbering: PageNumberDrawing?
     /// Whether to white out copy edges and scanner shadows along the page's edges (Feature E).
     public var removeEdges: Bool
+    /// What was erased by hand (Feature J).
+    public var erasures: [EraserStroke]
 
     public init(source: Int, page: Int, mode: StraightenMode = .automatic, numbering: PageNumberDrawing? = nil,
-                removeEdges: Bool = false) {
+                removeEdges: Bool = false, erasures: [EraserStroke] = []) {
         self.source = source
         self.page = page
         self.mode = mode
         self.numbering = numbering
         self.removeEdges = removeEdges
+        self.erasures = erasures
     }
 }
 
@@ -192,7 +195,8 @@ public enum PDFStraightener {
                 result.reason = reason
                 results[number] = result
             case .image(let image):
-                if packetPage.mode == .off && packetPage.numbering == nil && !packetPage.removeEdges {
+                if packetPage.mode == .off && packetPage.numbering == nil && !packetPage.removeEdges
+                    && packetPage.erasures.isEmpty {
                     result.image = PageImageInfo(image)
                     results[number] = result
                 } else {
@@ -217,7 +221,7 @@ public enum PDFStraightener {
                 next += 1
                 group.addTask {
                     processPage(number, image, mode: packetPage.mode, numbering: packetPage.numbering,
-                                removeEdges: packetPage.removeEdges, settings: settings)
+                                removeEdges: packetPage.removeEdges, erasures: packetPage.erasures, settings: settings)
                 }
             }
             for _ in 0..<jobs { addNext() }
@@ -253,7 +257,7 @@ public enum PDFStraightener {
     /// to be copied unchanged.
     static func processPage(_ number: Int, _ image: PageImage, mode: StraightenMode = .automatic,
                             numbering: PageNumberDrawing? = nil, removeEdges: Bool = false,
-                            settings: PDFStraightenSettings) -> (PDFPageResult, EncodedPageImage?)
+                            erasures: [EraserStroke] = [], settings: PDFStraightenSettings) -> (PDFPageResult, EncodedPageImage?)
     {
         let start = Date()
         var result = PDFPageResult(page: number, status: .failed, image: PageImageInfo(image),
@@ -286,11 +290,12 @@ public enum PDFStraightener {
                 case .rotatedOnly: result.status = .rotatedOnly
                 }
                 (output, numberingChanged, artifactsChanged) = PageNumberRenderer.renderReportingChange(
-                    raster, corrections: planned.corrections, numbering: numbering, artifacts: artifacts)
+                    raster, corrections: planned.corrections, numbering: numbering, artifacts: artifacts,
+                    erasures: erasures)
             }
             if mode == .off {
                 (output, numberingChanged, artifactsChanged) = PageNumberRenderer.renderReportingChange(
-                    raster, corrections: [], numbering: numbering, artifacts: artifacts)
+                    raster, corrections: [], numbering: numbering, artifacts: artifacts, erasures: erasures)
             }
             if artifactsChanged { result.edgesRemoved = artifacts.count }
             // Only pages the change actually reached count as numbered.

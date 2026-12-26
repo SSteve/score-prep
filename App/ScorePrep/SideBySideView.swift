@@ -101,15 +101,8 @@ private struct ComparisonPane: View {
                     PageImage(image: image, fits: fits, imageWidth: pixelSize.width, lineColor: lineColor, size: content,
                               numberMarks: numberMarks)
                         .overlay(alignment: .topLeading) {
-                            if let manualNumber {
-                                ManualNumberOverlay(number: manualNumber, corrections: corrections,
-                                                    pixelSize: pixelSize, size: content)
-                            }
-                        }
-                        .overlay(alignment: .topLeading) {
-                            if let eraser {
-                                EraserOverlay(eraser: eraser, corrections: corrections, pixelSize: pixelSize, size: content)
-                            }
+                            PageEditingOverlay(manualNumber: manualNumber, eraser: eraser, corrections: corrections,
+                                               pixelSize: pixelSize, size: content)
                         }
                         .onGeometryChange(for: CGPoint.self) { $0.frame(in: .named("pane")).origin } action: {
                             imageOrigin = $0

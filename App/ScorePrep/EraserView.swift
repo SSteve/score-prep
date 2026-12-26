@@ -2,6 +2,11 @@ import AppKit
 import ScorePrepCore
 import SwiftUI
 
+extension EnvironmentValues {
+    /// The eraser stroke selected on the page shown, whose box in review is then solid.
+    @Entry var selectedErasure: EraserStroke?
+}
+
 /// Erasing by hand on the "after" side (Feature J). Strokes are saved on the original page; the
 /// ones the preview doesn't have yet are drawn over it in the paper's color, so erasing shows at once.
 struct PageEraser {
@@ -22,8 +27,9 @@ struct PageEraser {
     var onErase: ((EraserStroke) -> Void)?
     /// Whether erase mode is on, rather than only showing the last strokes.
     var isErasing: Bool { onErase != nil }
-    /// Called with the stroke clicked, or nil to select none.
-    var onSelect: (Int?) -> Void
+    /// Called with the stroke clicked, or nil to select none; nil itself when strokes can't be
+    /// selected (neither erasing nor reviewing).
+    var onSelect: ((Int?) -> Void)?
 
     static let widthRange = 4.0...200.0
 
@@ -35,6 +41,7 @@ struct PageEraser {
 /// The eraser over the corrected page: its brush, the stroke being drawn and the pending ones.
 /// Dragging erases freehand, Shift-dragging in a straight line, and Shift-clicking in a straight
 /// line from where the last stroke ended. Clicking a stroke selects it (again: the next one below).
+/// In review strokes can only be selected, and the rest of the page is left to what is under this.
 struct EraserOverlay: View {
     let eraser: PageEraser
     /// The corrections the page shown was straightened with, and its size in pixels.
@@ -63,7 +70,7 @@ struct EraserOverlay: View {
                 }
                 line(drawing, width: eraser.width, color: paperColor, scale: s)
             }
-            if eraser.onErase != nil, drawing.isEmpty {
+            if eraser.onSelect != nil, drawing.isEmpty, layer != .asItWas {
                 // Erased areas look like paper, so the stroke a click would select shows faintly.
                 if let pointer, let i = hit(pointer, scale: s), i != eraser.selected {
                     line(eraser.strokes[i], color: .accentColor.opacity(0.2), scale: s)
@@ -79,8 +86,8 @@ struct EraserOverlay: View {
             }
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
-        .contentShape(Rectangle())
-        .pointerStyle(.rectSelection)
+        .contentShape(hitShape(scale: s))
+        .pointerStyle(eraser.isErasing ? .rectSelection : .default)
         .onContinuousHover { phase in
             switch phase {
             case .active(let location): pointer = location.x >= hiddenBefore ? location : nil
@@ -88,7 +95,7 @@ struct EraserOverlay: View {
             }
         }
         .gesture(stroke(scale: s))
-        .allowsHitTesting(eraser.onErase != nil)
+        .allowsHitTesting(eraser.onSelect != nil)
         .accessibilityHidden(true)
     }
 
@@ -100,6 +107,18 @@ struct EraserOverlay: View {
                              selected: eraser.selected)
     }
 
+    /// Where the overlay takes the mouse: everywhere while erasing or, to deselect, while a stroke is
+    /// selected; otherwise only on the strokes.
+    private func hitShape(scale s: CGFloat) -> Path {
+        if eraser.isErasing || eraser.selected != nil { return Path(CGRect(origin: .zero, size: size)) }
+        var shape = Path()
+        for stroke in eraser.strokes {
+            let style = StrokeStyle(lineWidth: 2 * stroke.radius * s + 4, lineCap: .round, lineJoin: .round)
+            shape.addPath(path(onPage(stroke), scale: s).strokedPath(style))
+        }
+        return shape
+    }
+
     /// Whether a press selects a stroke, or none, rather than erasing: a click without Shift on a
     /// stroke, or anywhere while one is selected.
     private func selects(_ value: DragGesture.Value, scale s: CGFloat) -> Bool {
@@ -109,13 +128,23 @@ struct EraserOverlay: View {
     }
 
     private func line(_ stroke: EraserStroke, color: Color, scale s: CGFloat) -> some View {
-        line(stroke.points.map { p in
+        line(onPage(stroke), width: 2 * stroke.radius, color: color, scale: s)
+    }
+
+    /// `stroke`'s points on the straightened page.
+    private func onPage(_ stroke: EraserStroke) -> [CGPoint] {
+        stroke.points.map { p in
             let q = Straightener.outputPoint(corrections, x: p.x, y: p.y)
             return CGPoint(x: q.x, y: q.y)
-        }, width: 2 * stroke.radius, color: color, scale: s)
+        }
     }
 
     private func line(_ points: [CGPoint], width: Double, color: Color, scale s: CGFloat) -> some View {
+        path(points, scale: s)
+            .stroke(color, style: StrokeStyle(lineWidth: width * s, lineCap: .round, lineJoin: .round))
+    }
+
+    private func path(_ points: [CGPoint], scale s: CGFloat) -> Path {
         Path { path in
             guard let first = points.first else { return }
             path.move(to: CGPoint(x: first.x * s, y: first.y * s))
@@ -123,7 +152,6 @@ struct EraserOverlay: View {
             if points.count == 1 { path.addLine(to: CGPoint(x: first.x * s + 0.01, y: first.y * s)) }
             for p in points.dropFirst() { path.addLine(to: CGPoint(x: p.x * s, y: p.y * s)) }
         }
-        .stroke(color, style: StrokeStyle(lineWidth: width * s, lineCap: .round, lineJoin: .round))
     }
 
     private var paperColor: Color {
@@ -136,15 +164,16 @@ struct EraserOverlay: View {
             .onChanged { value in
                 guard value.startLocation.x >= hiddenBefore else { return }
                 pointer = value.location
-                if selects(value, scale: s) { return }
+                if !eraser.isErasing || selects(value, scale: s) { return }
                 extend(to: value, scale: s)
             }
             .onEnded { value in
                 guard value.startLocation.x >= hiddenBefore else { return }
                 if selects(value, scale: s) {
-                    eraser.onSelect(hit(value.startLocation, scale: s))
+                    eraser.onSelect?(hit(value.startLocation, scale: s))
                     return
                 }
+                guard eraser.isErasing else { return }
                 extend(to: value, scale: s)
                 let points = drawing.map { p in
                     let q = Straightener.originalPoint(corrections, x: p.x, y: p.y)
@@ -175,6 +204,33 @@ struct EraserOverlay: View {
         if drawing.isEmpty { drawing = [start] }
         guard let last = drawing.last else { return }
         if hypot(point.x - last.x, point.y - last.y) >= spacing { drawing.append(point) }
+    }
+}
+
+/// What can be worked on by hand on the corrected page: the page number and the erasures. While
+/// erasing the eraser is on top; otherwise the number is, so it can be dragged off an erased area.
+struct PageEditingOverlay: View {
+    var manualNumber: ManualNumber?
+    var eraser: PageEraser?
+    let corrections: [Correction]
+    let pixelSize: CGSize
+    let size: CGSize
+    var hiddenBefore: CGFloat = 0
+
+    var body: some View {
+        let isErasing = eraser?.isErasing == true
+        ZStack(alignment: .topLeading) {
+            if let manualNumber {
+                ManualNumberOverlay(number: manualNumber, corrections: corrections, pixelSize: pixelSize, size: size,
+                                    hiddenBefore: hiddenBefore)
+                    .zIndex(isErasing ? 0 : 1)
+            }
+            if let eraser {
+                EraserOverlay(eraser: eraser, corrections: corrections, pixelSize: pixelSize, size: size,
+                              hiddenBefore: hiddenBefore)
+                    .zIndex(isErasing ? 1 : 0)
+            }
+        }
     }
 }
 

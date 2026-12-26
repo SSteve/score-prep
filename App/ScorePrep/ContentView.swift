@@ -36,6 +36,9 @@ struct ContentView: View {
     @State private var isSizingBrush = false
     /// The eraser stroke selected, as an index into its page's strokes.
     @State private var selectedStroke: (page: UUID, index: Int)?
+    /// Set once a stroke has been selected in review, until another page is: Delete then acts only on
+    /// strokes, so pressing it again (or holding it) can't remove the page from the packet.
+    @State private var keepsDeleteForStrokes = false
     @AppStorage("eraserWidth") private var eraserWidth = 24.0
     @State private var isAddingScans = false
     @State private var locating: SourceFile?
@@ -195,18 +198,20 @@ struct ContentView: View {
             .coordinateSpace(.named(PageNumberOverlay.space))
             .environment(overlayPlacement)
             .environment(\.numberChangeLayer, numberChangeLayer)
+            .environment(\.selectedErasure, selectedErasure)
             .background { HoldKeys(layer: $numberChangeLayer, isActive: showsNumberChange) }
-            .background { DeleteKey(isActive: isErasing, onDelete: deleteSelectedStroke) }
+            .background { DeleteKey(isActive: isErasing || keepsDeleteForStrokes, onDelete: deleteSelectedStroke) }
         }
         .onChange(of: previewNumbering) { updatePreview() }
         .onChange(of: manualNumber != nil) { updatePreview() }
         .onChange(of: isErasing) {
-            selectedStroke = nil
+            selectNoStroke()
             updatePreview()
         }
+        .onChange(of: showPageNumbers) { selectNoStroke() }
         // The index is only good for the strokes it was chosen from (undo, a new stroke, another page).
         .onChange(of: selectedEntry?.erasures) { selectedStroke = nil }
-        .onChange(of: selection) { selectedStroke = nil }
+        .onChange(of: selection) { selectNoStroke() }
         .focusedSceneValue(\.eraseMode, $isErasing)
         .sheet(isPresented: Binding(get: { goTo != nil }, set: { if !$0 { goTo = nil } }),
                onDismiss: showGoToProblem) {
@@ -254,22 +259,39 @@ struct ContentView: View {
         return document.project.pages.first { $0.id == id }
     }
 
-    /// The eraser for the page shown: in erase mode, or while `preview` lacks the last strokes.
+    /// The eraser for the page shown: in erase mode, in review (to select strokes), or while
+    /// `preview` lacks the last strokes.
     private func eraser(for preview: PagePreview) -> PageEraser? {
         guard let entry = selectedEntry else { return nil }
         // An undone stroke is still in the preview until the new one is ready.
         let pending = entry.erasures.filter { !preview.erasures.contains($0) }
-        guard isErasing || !pending.isEmpty else { return nil }
+        let canSelect = isErasing || (showPageNumbers && !entry.erasures.isEmpty)
+        guard canSelect || !pending.isEmpty else { return nil }
         return PageEraser(pending: pending, strokes: entry.erasures, selected: selectedStrokeIndex(in: entry),
                           width: eraserWidth,
                           paper: preview.paper, isSizing: isSizingBrush, onErase: isErasing ? { erase($0, on: entry.id) } : nil,
-                          onSelect: { index in selectedStroke = index.map { (entry.id, $0) } })
+                          onSelect: canSelect ? { selectStroke($0, on: entry.id) } : nil)
+    }
+
+    private func selectStroke(_ index: Int?, on page: UUID) {
+        selectedStroke = index.map { (page, $0) }
+        if index != nil { keepsDeleteForStrokes = true }
+    }
+
+    private func selectNoStroke() {
+        selectedStroke = nil
+        keepsDeleteForStrokes = false
     }
 
     private func selectedStrokeIndex(in entry: PacketPageEntry) -> Int? {
-        guard isErasing, let selectedStroke, selectedStroke.page == entry.id,
+        guard isErasing || showPageNumbers, let selectedStroke, selectedStroke.page == entry.id,
               entry.erasures.indices.contains(selectedStroke.index) else { return nil }
         return selectedStroke.index
+    }
+
+    private var selectedErasure: EraserStroke? {
+        guard let entry = selectedEntry else { return nil }
+        return selectedStrokeIndex(in: entry).map { entry.erasures[$0] }
     }
 
     /// Deletes the selected eraser stroke, bringing back what only it erased.

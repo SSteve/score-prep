@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// Reports Delete (or Forward Delete, no modifiers) in its window while `isActive`, wherever the
-/// focus is, except in a text field. In erase mode the key deletes the selected eraser stroke; it is
+/// focus is, except in a text field. While erasing, or once a stroke is selected in review, the key deletes the selected eraser stroke; it is
 /// used up even with none selected, because the page list would remove the selected page from the
 /// packet. Place it as a background of the view it serves.
 struct DeleteKey: NSViewRepresentable {

@@ -27,6 +27,8 @@ nonisolated struct PageNumberMarks: Sendable {
 
     var patches: [Patch]
     var whiteOuts: [CGRect]
+    /// Where each stroke erased by hand is; the selected one's box is solid.
+    var erased: [(stroke: EraserStroke, rect: CGRect)]
     var newNumber: CGRect?
     /// For a number moved elsewhere: from the old place to the new.
     var arrow: (from: CGPoint, to: CGPoint)?
@@ -41,8 +43,10 @@ nonisolated struct PageNumberMarks: Sendable {
         let numberWhiteOuts = drawing.map {
             PageNumberRenderer.whiteOutAreas($0, corrections: corrections, original: original).map(CGRect.init)
         } ?? []
-        whiteOuts = numberWhiteOuts + (artifacts.map(\.box) + erasures.compactMap(\.box))
-            .map { Self.area($0, corrections: corrections) }
+        whiteOuts = numberWhiteOuts + artifacts.map { Self.area($0.box, corrections: corrections) }
+        erased = erasures.compactMap { stroke in
+            stroke.box.map { (stroke, Self.area($0, corrections: corrections)) }
+        }
         newNumber = drawing.flatMap {
             PageNumberRenderer.placement($0, corrections: corrections, page: (plain.width, plain.height)).map { CGRect($0.box) }
         }
@@ -56,7 +60,7 @@ nonisolated struct PageNumberMarks: Sendable {
             }
         }
         // The patches: every changed area, a little padded, merged where they overlap.
-        var areas = whiteOuts
+        var areas = whiteOuts + erased.map(\.rect)
         if let new = newNumber {
             let pad = max(3, new.height * 0.2)
             areas.append(new.insetBy(dx: -pad, dy: -pad))
@@ -156,6 +160,7 @@ struct PageNumberMarksView: View {
     var size: CGSize
     /// What to show, by the key held.
     var layer: NumberChangeLayer
+    @Environment(\.selectedErasure) private var selectedErasure
 
     private static let red = Color(red: PageNumberMarks.red.r, green: PageNumberMarks.red.g, blue: PageNumberMarks.red.b)
     private static let blue = Color(red: PageNumberMarks.blue.r, green: PageNumberMarks.blue.g,
@@ -179,6 +184,10 @@ struct PageNumberMarksView: View {
                         for r in marks.whiteOuts {
                             context.stroke(Path(scaled(r, s).insetBy(dx: -pad, dy: -pad)), with: .color(Self.red),
                                            style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
+                        }
+                        for (stroke, r) in marks.erased {
+                            context.stroke(Path(scaled(r, s).insetBy(dx: -pad, dy: -pad)), with: .color(Self.red),
+                                           style: StrokeStyle(lineWidth: 2, dash: stroke == selectedErasure ? [] : [6, 4]))
                         }
                     }
                     if layer != .removed {

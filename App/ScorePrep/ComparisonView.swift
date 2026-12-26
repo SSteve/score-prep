@@ -118,16 +118,8 @@ struct ComparisonView: View {
         PageImage(image: image, fits: showLines ? fits : nil, imageWidth: preview.pixelSize.width,
                   lineColor: lineColor, size: size, numberMarks: numberMarks)
             .overlay(alignment: .topLeading) {
-                if let manualNumber {
-                    ManualNumberOverlay(number: manualNumber, corrections: preview.corrections,
-                                        pixelSize: preview.pixelSize, size: size, hiddenBefore: hiddenBefore)
-                }
-            }
-            .overlay(alignment: .topLeading) {
-                if let eraser {
-                    EraserOverlay(eraser: eraser, corrections: preview.corrections, pixelSize: preview.pixelSize,
-                                  size: size, hiddenBefore: hiddenBefore)
-                }
+                PageEditingOverlay(manualNumber: manualNumber, eraser: eraser, corrections: preview.corrections,
+                                   pixelSize: preview.pixelSize, size: size, hiddenBefore: hiddenBefore)
             }
     }
 

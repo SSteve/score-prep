@@ -64,7 +64,7 @@ struct ViewCommands: Commands {
                 .keyboardShortcut("r", modifiers: [.command, .shift])
                 .disabled(showReviewList == nil || reviewNumbers != true)
             Toggle("Erase by Hand", isOn: Binding(get: { isErasing ?? false }, set: { isErasing = $0 }))
-                .keyboardShortcut("e", modifiers: [.command, .shift])
+                .keyboardShortcut("b")
                 .disabled(isErasing == nil)
             Divider()
             Button("Zoom In") { zoom.map { zoom = ComparisonView.zoomedIn($0) } }

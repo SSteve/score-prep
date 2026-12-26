@@ -336,7 +336,7 @@ struct ContentView: View {
                     .help("Show or hide the list of changes (⇧⌘R)")
             }
             Toggle("Erase", systemImage: "eraser", isOn: $isErasing)
-                .help("Erase by hand on the corrected page (⇧⌘E)")
+                .help("Erase by hand on the corrected page (⌘B)")
             Toggle("Staff Lines", systemImage: "lines.measurement.horizontal", isOn: $showLines)
                 .help("Show the detected staff lines (⌘L)")
             // The keyboard shortcuts for these are on the View menu items (ViewCommands).

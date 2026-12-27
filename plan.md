@@ -525,30 +525,9 @@ Where lyrics on a scan are hard to read (faint, broken or blurred print), erase 
 - [ ] Gather requirements
 - [ ] Design
 
-### Feature H — White out crossed-off stanzas (**Preliminary**)
+### Feature H — White out crossed-off stanzas (**Dropped** 2026-12-27)
 
-Where a stanza (verse) of the lyrics has been crossed off by hand on the scan, because the choir won't sing it, white it out so the printed copy shows only what is sung.
-
-**Samples (Steve, 2026-12-14):** `SMC Fall 2025 marked music.pdf` pp. 1–9 and `SMC Fall 2026 marked music part 2.pdf` pp. 22–30.
-
-**What the samples show** (pp. 2 and 8 of Fall 2025, pp. 24 and 27 of Fall 2026 part 2 looked at):
-
-- Every vocal staff has two lyric lines, and the crossed-off one is always the second (lower) line: the English singing translation under the Latin in Fall 2025, the Hebrew transliteration under the English in Fall 2026. So in these pieces a "stanza" is a whole lyric line per system, repeated in every voice part.
-- The cross-out is one hand-drawn, roughly horizontal stroke through the middle of the words, often in pieces (broken between syllables) and sometimes running past the end of the text. It's dark in Fall 2025 and faint gray pencil in Fall 2026.
-- The marking isn't always complete: on Fall 2026 p. 27 the same Hebrew line is crossed in the bass but not in the second staff. A purely "find the strokes" approach would leave those uncrossed copies in place.
-- Other pencil marks sit right next to the crossed line and must stay: handwritten pronunciation (the struck-through "Ç" in "Chanukah" on the line above, "eh", "eet", "NB", "M"), dynamics, phrase arcs, and handwritten English above the staves in Fall 2025.
-- Removing the line leaves an empty band under each staff; the remaining layout is otherwise unchanged.
-
-*Details to come from Steve.* Open questions:
-
-- Should the whole lyric line be removed in every voice part once it's identified (e.g. "remove lyric line 2 on pages 1–9"), or only what is actually crossed? The first handles incomplete marking; the second needs no choice of line.
-- Remove the cross-out stroke together with the text (yes, presumably) — and what about pencil marks that touch the removed line (the "M" and extender pencil lines on Fall 2026 p. 24)?
-- Choose by hand in the app (per page range, which line), detect automatically, or detect and confirm?
-- Leave the gap, or close up the systems? Closing up moves engraved content and is much harder.
-- Run after straightening, so lyric lines are level? (Probably.)
-
-- [ ] Gather requirements
-- [ ] Design
+Where a stanza of the lyrics has been crossed off by hand on the scan, white it out. Not needed as a feature of its own: the erase tools (Feature J) cover it (Steve).
 
 ### Feature I — Place page numbers by hand (**done**, merged into `main` 2026-12-23)
 
@@ -722,7 +701,7 @@ For now the app runs only on Steve's Mac (signed to run locally, no sandbox). Be
 4. **M4 — Feature D (full before/after preview):** side-by-side mode, outcome labels, Go to Page / Go to Scan Page; builds on M3's swipe comparison (section 4, Feature D). **Done 2026-12-14.**
 5. **Feature B (page numbers):** finding numbers and songs (B1), the review screen, drawing approved numbers on export (B2). **Done 2026-12-17**, reviewed and merged into `main`.
 6. **Features E (edge marks), I (page numbers by hand) and J (erasing by hand).** **Done** 2026-12-21, 2026-12-23 and 2026-12-27, reviewed and merged into `main`.
-7. **Remaining preliminary features:** C, F, G, H, in an order chosen once their requirements are written up.
+7. **Remaining preliminary features:** C, F, G, in an order chosen once their requirements are written up.
 
 ---
 
@@ -790,3 +769,4 @@ For now the app runs only on Steve's Mac (signed to run locally, no sandbox). Be
 | 2026-12-26 | Eraser strokes can be selected and deleted, also in Review (Steve). |
 | 2026-12-26 | Mark tool: dragging collects every mark touched, Esc cancels, and ink that is left beats an erased area beside it; small marks nearby aren't picked up by themselves (Steve). B and M choose the tool. |
 | 2026-12-27 | Erasures belong to the page image they were made on. If the scan is replaced they are held back, not deleted, until Steve applies or discards them. |
+| 2026-12-27 | Feature H (white out crossed-off stanzas) dropped: the erase tools of Feature J cover that need (Steve). |

@@ -25,8 +25,8 @@ add results, and log decisions in its "Decisions log" table.
   code review). See plan.md Feature I.
 - **Feature J (erasing by hand) is done** and merged into `main` (after code review): a brush and a
   tool that erases whole marks. See plan.md Feature J.
-- Features C, F, G and H are **Preliminary** (M5+). The user will supply requirements, so don't
-  build them until they have.
+- Features C, F and G are **Preliminary** (M5+). The user will supply requirements, so don't
+  build them until they have. Feature H is dropped: Feature J's erase tools cover it.
 
 ## Layout
 

@@ -604,7 +604,7 @@ Not planned: Béziers (slow to use, and the area around a mark is usually blank)
 
 **J2, whole marks:**
 
-- Erase mode's bar has a Brush / Mark switch. With Mark, pressing on a mark highlights everything connected to it, dragging on adds every other mark touched, and releasing erases them all as one erasure; Esc cancels (Steve, 2026-12-26). AppKit drops key presses while the mouse is down, before event monitors see them, so `WindowKey` watches the Esc key's state during a sweep. A drag can start on blank paper. Clicking an erased area selects it, as with the brush.
+- Erase mode's bar has a Brush / Mark switch; B and M choose them too, except while typing in a text field (Steve, 2026-12-26). With Mark, pressing on a mark highlights everything connected to it, dragging on adds every other mark touched, and releasing erases them all as one erasure; Esc cancels (Steve, 2026-12-26). AppKit drops key presses while the mouse is down, before event monitors see them, so `WindowKey` watches the Esc key's state during a sweep. A drag can start on blank paper. Clicking an erased area selects it, as with the brush.
 - Ink that is left beats what was erased (Steve, 2026-12-26: a dot or comma beside an erased line was hard to click): with either tool, a click selects an erased area only if there is no ink under the brush, or within 3 points of the pointer with Mark. Staves don't count.
 - Around an erased mark, faint JPEG noise (up to 8 px away, at most 30 levels darker than the paper) is cleaned when it is filled, except within 2 px of other ink (`Eraser.cleanNoise`); it showed as traces of the erased line (fa26-2 p. 29).
 - Not done: picking up small marks nearby by itself, as it would take commas and dots that belong to the line above.

@@ -406,7 +406,7 @@ struct EraserBar: View {
             .pickerStyle(.segmented)
             .labelsHidden()
             .fixedSize()
-            .help("Erase with a brush, or a whole mark at a time")
+            .help("Erase with a brush (B), or a whole mark at a time (M)")
             if tool == .brush {
                 Button("Smaller", systemImage: "minus") { width = PageEraser.narrower(width) }
                     .keyboardShortcut("[", modifiers: [])
@@ -436,6 +436,8 @@ struct EraserBar: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .background(.bar)
+        .background { WindowKey(key: .letter("b"), isActive: true) { tool = .brush } }
+        .background { WindowKey(key: .letter("m"), isActive: true) { tool = .mark } }
         // Leaving erase mode mid-drag (Esc) mustn't leave the brush showing next time.
         .onDisappear { isSizing = false }
     }

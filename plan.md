@@ -412,22 +412,45 @@ Fixed after Steve tried sp26 p. 4 (a move, shown as "Something is in the way"): 
 - Manual edits on the page moved to Feature I (2026-12-17).
 - [x] Hold ← or → to see one side of a change (Steve, 2026-12-17; done 2026-12-17, Steve tried it in the app: "It works"). On the "after" side only, like Space: hold ← for only what is removed (the area whited out, the removed ink in full red, the dashed red boxes; no new number, no blue), hold → for only what is added (the area whited out, the new number in blue, the blue box and arrow; no red). For a number replaced in place, where the onion skin's red and blue overlap. Both are drawn against the page whited out but without the new number (`PageNumberRenderer.renderStages`), so ink where old and new strokes cross shows in each. Same rules as Space (`HoldKeys`): only on a page with a change, held not toggled, left alone in a text field or on a focused control; on such a page ← and → no longer scroll a zoomed page sideways.
 
-### Feature C — Folder and tablet layouts (**Preliminary**)
+### Feature C — Printing and tablet versions (**Designed**, not built)
 
-Make two versions from the same processed pages:
+Make two versions from the same processed pages. Singers with printed music put tabs between songs, so in print every song starts on a new sheet, with its odd pages on the right.
 
-- **Folder version:** insert blank pages so that odd-numbered pages fall on the right-hand side when printed double-sided and put in a folder.
-- **Tablet version:** the same pages with no inserted blanks.
+**Requirements (Steve, 2026-12-27)**
 
-*Details to come from Steve.* Open questions:
+- **For Tablets:** the pages as they are exported today; nothing is added.
+- **For Printing:** pages are added before a song, depending on where the previous song ends and the new one starts:
 
-- What decides where a blank goes? For example: each piece starts on a right-hand page; a piece's page turns stay where the publisher put them; or a manual marker per page.
-- How are piece boundaries known: detected automatically, taken from the program page, or marked in the app?
-- Should the blank pages carry text such as "This page intentionally left blank"?
-- How does this interact with page numbering (Feature B)?
+  | Previous song ends | New song starts | Add |
+  |---|---|---|
+  | even | odd | nothing |
+  | even | even | cover page |
+  | odd | odd | blank page |
+  | odd | even | blank page, then cover page |
 
-- [ ] Gather requirements
-- [ ] Design
+- **Cover page:** the song's title, on the otherwise blank odd page before a song that starts on an even page. One fixed position and size; no composer. Blank pages are empty.
+- **Front matter:** a program page directly before a song that starts even takes the place of its cover. Without one, a first song that starts even gets a cover.
+- **Scanned title pages** without a number count as the number before the next page: a title page followed by p. 3 is p. 2, so the song starts even and gets a cover; followed by p. 2 it is p. 1, so the song starts odd. (In `TestData/`, as found automatically: 10 songs start even this way, e.g. fa25 p. 31, and 20 start odd.) Nothing is ever added between a title page and the music.
+- **Export:** always writes both versions in one step.
+- **Never a blank in the middle of a song.** If a song's pages are reordered and renumbered, odd numbers still go on the right, even where that differs from the original printing. So the numbers after review (Feature B) decide, not the printed ones.
+- **Unapproved page numbers:** For Printing is allowed, with a warning.
+- Typing titles onto the music itself is not part of this; see Feature K.
+
+**Sample:** `SMC Fall 2026 for printing.pdf` (160 pages) and `SMC Fall 2026 for tablets.pdf` (148 pages), prepared by hand by Steve. All 12 added pages (7 blanks, 5 covers) follow the table; the program on p. 1 stands in for the first cover.
+
+**Design**
+
+- A pure planner in `ScorePrepCore` takes the reviewed pages (song, number, title page) and returns the output pages: packet page, blank, or cover with a title. It counts output pages to know which side comes next, so a gap in one song's numbering can't put the following songs on the wrong side; it warns about such songs.
+- Song titles: editable per song and saved in the project (songs are only "Song 3" today). Suggest one read from the first page, if reading it proves reliable; some songs have no title there.
+- The app shows the added pages before exporting.
+- One export, one file name to choose; it writes "NAME for printing.pdf" and "NAME for tablets.pdf", the way Steve names them, and asks before replacing either. Each scan page is processed only once and used in both files.
+- Added pages take the size of the song's first page.
+
+- [x] Gather requirements
+- [x] Design
+- [ ] Core: the planner, with tests, including Steve's Fall 2026 packet as a sample
+- [ ] Platform: write both PDFs from one run, with blank and cover pages
+- [ ] App: song titles, the added pages, exporting both, warnings
 
 ### Feature D — Before/after image diff preview (**Done**, milestone M4)
 
@@ -601,6 +624,13 @@ Not planned: Béziers (slow to use, and the area around a mark is usually blank)
 - [x] Code review (2026-12-27). Fixed: in swipe mode a drag past the divider erased under the original, and zooming during a drag could leave it unfinished; Esc held past the end of a canceled sweep left erase mode; erasures were applied to a new scan of the page (now held back, with a banner and an export warning). Measured and left alone: cleaning noise beside staves (2,386 marks on 74 real pages: 4 pixel columns of one page's staff lines changed). Left as is: memory for cached previews with very large erasures in Review.
 - [x] Merge into `main` (2026-12-27)
 
+### Feature K — Text tool (**Preliminary**)
+
+Type text onto a page by hand, for example a title at the top of a first page that has none ("Bach Magnificat" and "Joy to the World (sing-along)" in Steve's Fall 2026 files). Placed by hand, never automatic. Appears in both the printing and tablet versions. Split out of Feature C (Steve, 2026-12-27).
+
+- [ ] Gather requirements
+- [ ] Design
+
 ---
 
 ## 5. The app (scope grows with the features)
@@ -701,7 +731,7 @@ For now the app runs only on Steve's Mac (signed to run locally, no sandbox). Be
 4. **M4 — Feature D (full before/after preview):** side-by-side mode, outcome labels, Go to Page / Go to Scan Page; builds on M3's swipe comparison (section 4, Feature D). **Done 2026-12-14.**
 5. **Feature B (page numbers):** finding numbers and songs (B1), the review screen, drawing approved numbers on export (B2). **Done 2026-12-17**, reviewed and merged into `main`.
 6. **Features E (edge marks), I (page numbers by hand) and J (erasing by hand).** **Done** 2026-12-21, 2026-12-23 and 2026-12-27, reviewed and merged into `main`.
-7. **Remaining preliminary features:** C, F, G, in an order chosen once their requirements are written up.
+7. **Remaining preliminary features:** C (designed), F, G, K, in an order chosen once their requirements are written up.
 
 ---
 
@@ -770,3 +800,6 @@ For now the app runs only on Steve's Mac (signed to run locally, no sandbox). Be
 | 2026-12-26 | Mark tool: dragging collects every mark touched, Esc cancels, and ink that is left beats an erased area beside it; small marks nearby aren't picked up by themselves (Steve). B and M choose the tool. |
 | 2026-12-27 | Erasures belong to the page image they were made on. If the scan is replaced they are held back, not deleted, until Steve applies or discards them. |
 | 2026-12-27 | Feature H (white out crossed-off stanzas) dropped: the erase tools of Feature J cover that need (Steve). |
+| 2026-12-27 | Feature C: For Printing adds blank and cover pages so that every song starts on a new sheet with odd pages on the right; For Tablets adds nothing. Never a blank mid-song; the reviewed numbers decide the side. Covers show only the title, in one fixed style (Steve). |
+| 2026-12-27 | Feature K added (Preliminary): a text tool for typing onto pages, instead of automatic titles (Steve). |
+| 2026-12-27 | Feature C: a title page without a number has the number before the next page's, so if that page is odd the song starts even. Exporting always writes the printing and tablet versions together (Steve). |

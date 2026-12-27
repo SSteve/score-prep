@@ -412,7 +412,7 @@ Fixed after Steve tried sp26 p. 4 (a move, shown as "Something is in the way"): 
 - Manual edits on the page moved to Feature I (2026-12-17).
 - [x] Hold ← or → to see one side of a change (Steve, 2026-12-17; done 2026-12-17, Steve tried it in the app: "It works"). On the "after" side only, like Space: hold ← for only what is removed (the area whited out, the removed ink in full red, the dashed red boxes; no new number, no blue), hold → for only what is added (the area whited out, the new number in blue, the blue box and arrow; no red). For a number replaced in place, where the onion skin's red and blue overlap. Both are drawn against the page whited out but without the new number (`PageNumberRenderer.renderStages`), so ink where old and new strokes cross shows in each. Same rules as Space (`HoldKeys`): only on a page with a change, held not toggled, left alone in a text field or on a focused control; on such a page ← and → no longer scroll a zoomed page sideways.
 
-### Feature C — Printing and tablet versions (**Designed**, not built)
+### Feature C — Printing and tablet versions (built on a branch; Steve to try it)
 
 Make two versions from the same processed pages. Singers with printed music put tabs between songs, so in print every song starts on a new sheet, with its odd pages on the right.
 
@@ -436,7 +436,7 @@ Make two versions from the same processed pages. Singers with printed music put 
 - **Unapproved page numbers:** For Printing is allowed, with a warning.
 - Typing titles onto the music itself is not part of this; see Feature K.
 
-**Sample:** `SMC Fall 2026 for printing.pdf` (160 pages) and `SMC Fall 2026 for tablets.pdf` (148 pages), prepared by hand by Steve. All 12 added pages (7 blanks, 5 covers) follow the table; the program on p. 1 stands in for the first cover.
+**Sample:** `SMC Fall 2026 for printing.pdf` (160 pages) and `SMC Fall 2026 for tablets.pdf` (148 pages), prepared by hand by Steve. All 12 added pages (6 blanks, 6 covers) follow the table; the program on p. 1 stands in for the first cover.
 
 **Design**
 
@@ -448,9 +448,21 @@ Make two versions from the same processed pages. Singers with printed music put 
 
 - [x] Gather requirements
 - [x] Design
-- [ ] Core: the planner, with tests, including Steve's Fall 2026 packet as a sample
-- [ ] Platform: write both PDFs from one run, with blank and cover pages
-- [ ] App: song titles, the added pages, exporting both, warnings
+- [x] Core: the planner (`PrintLayout`), with tests. It gives the same 160 pages as Steve's Fall 2026 file, with all 12 added pages in the same places
+- [x] Platform: write both PDFs from one run, with blank and cover pages (`PacketOutput`, `CoverPage`)
+- [x] App: song titles, the added pages, exporting both, warnings (builds; not yet tried by hand)
+- [ ] Steve tries it in the app
+- [ ] Code review
+- [ ] Merge into `main`
+
+**As built (2026-12-27)**
+
+- Added pages are listed in the review list, before their song. They are not in the sidebar, whose rows are the packet's pages and can be dragged.
+- Covers: Helvetica Bold 32 pt, centered, starting 20% down the page (Steve's own were about 30–36 pt, at different heights). Long titles wrap.
+- Titles read from the first page (`SongTitleReader`, `SongTitle`): the largest clear line in the top 14% of the page, with capitals changed to title case. Mostly right on `TestData/`, but handwriting and lines such as "Sing Along" can win, so a title that isn't confirmed is named in a warning before exporting.
+- A song's title is saved on its first page (`PacketPageEntry.songTitle`).
+- Exporting waits until all page numbers have been read, because the printing version depends on them.
+- A page score-prep can't analyze (e.g. one with typed text on it) counts as being in no song, so it splits its song; "Continue the Previous Song" joins it again.
 
 ### Feature D — Before/after image diff preview (**Done**, milestone M4)
 

@@ -67,7 +67,7 @@ struct ContentView: View {
                           preview: previews.preview, onSetMode: setMode, onSetRemoveEdges: setRemoveEdges,
                           onSetJPEGQuality: setJPEGQuality,
                           onGoToPage: { showGoTo(.packet) }, onGoToScanPage: { showGoTo(.scan($0)) },
-                          numbers: numbers, onNumberAction: numberAction, isReviewing: showPageNumbers)
+                          numbers: numbers, onSetSongTitle: setSongTitle, onNumberAction: numberAction, isReviewing: showPageNumbers)
                 .inspectorColumnWidth(min: 260, ideal: 300, max: 420)
         }
         .toolbar { toolbar }
@@ -321,7 +321,7 @@ struct ContentView: View {
     /// The page-number panel for the selected page, while reviewing page numbers.
     private var numberOverlay: PageNumberOverlayInfo? {
         guard showPageNumbers, selection.count == 1, let id = selection.first, let row = numbers.row(id) else { return nil }
-        return PageNumberOverlayInfo(row: row, songTitle: numbers.songTitle(row))
+        return PageNumberOverlayInfo(row: row, songTitle: numbers.songName(row))
     }
 
     // MARK: Toolbar
@@ -376,7 +376,7 @@ struct ContentView: View {
             }
             Button("Export PDF…", systemImage: "square.and.arrow.up") { exportPDF() }
                 .disabled(exportAction == nil)
-                .help("Export the packet as one straightened PDF (⌘E)")
+                .help("Export the packet as two PDFs, for printing and for tablets (⌘E)")
             Button("Inspector", systemImage: "sidebar.trailing") { showInspector.toggle() }
                 .help("Show or hide the inspector")
         }
@@ -549,6 +549,18 @@ struct ContentView: View {
         }
     }
 
+    /// Sets a song's title, on its first page only, so it stays with the song when songs are split.
+    private func setSongTitle(_ song: Int, _ title: String?) {
+        let pages = numbers.pages(ofSong: song)
+        guard let first = pages.first else { return }
+        let ids = Set(pages)
+        document.change("Change Song Title", undoManager: undoManager) { project in
+            for i in project.pages.indices where ids.contains(project.pages[i].id) {
+                project.pages[i].songTitle = project.pages[i].id == first ? title : nil
+            }
+        }
+    }
+
     /// Saves the current proposal as approved. Pages are changed only as approved.
     private func approvePageNumbers() {
         let proposal = numbers.proposal
@@ -705,15 +717,19 @@ struct ContentView: View {
         return MenuAction(id: ObjectIdentifier(document)) { exportPDF() }
     }
 
-    /// Exports, first warning if page-number changes would be left out (not approved, or pages
-    /// still being read). Only approved changes are ever made.
+    /// Exports both versions, first warning if page-number changes would be left out (not approved)
+    /// or the printing version needs a check. Only approved changes are ever made.
     private func exportPDF() {
         let project = document.project
+        // The printing version depends on every page's number. Reading goes on if it was stopped.
+        guard numbers.pending == 0, numbers.rows.map(\.id) == project.pages.map(\.id) else {
+            session.sync(with: project)
+            message = "The page numbers are still being read, and the printing version depends on them. Export again when the progress bar at the top of the window is gone."
+            return
+        }
         var warnings: [String] = []
         let unapproved = numbers.unapprovedChangeCount(in: project)
-        if numbers.pending > 0 {
-            warnings.append("Page numbers are still being read, so no page numbers will be changed in this export.")
-        } else if unapproved > 0 {
+        if unapproved > 0 {
             warnings.append("\(unapproved) proposed page-number change\(unapproved == 1 ? " isn't" : "s aren't") approved and won't be made. Approve them first in Review to include them.")
         }
         let heldBack = project.pages.indices.filter {
@@ -722,6 +738,7 @@ struct ContentView: View {
         if !heldBack.isEmpty {
             warnings.append("The scan of packet page\(heldBack.count == 1 ? "" : "s") \(heldBack.joined(separator: ", ")) has changed since you erased there by hand, so nothing will be erased there. Select the page to apply or discard its erasures.")
         }
+        warnings += numbers.printWarnings()
         if !warnings.isEmpty {
             exportWarning = warnings.joined(separator: "\n\n")
             return
@@ -730,10 +747,11 @@ struct ContentView: View {
     }
 
     private func startExport() {
-        let base = document.project.sources.first.map { ($0.name as NSString).deletingPathExtension } ?? "Packet"
+        let base = document.configuration?.fileURL?.deletingPathExtension().lastPathComponent
+            ?? document.project.sources.first.map { ($0.name as NSString).deletingPathExtension } ?? "Packet"
         exporter.export(project: document.project, sourceURLs: session.sourceURLs,
                         numbering: numbers.approvedDrawings(in: document.project),
-                        suggestedName: "\(base) (straightened).pdf")
+                        printLayout: numbers.printLayout, coverTitles: numbers.coverTitles, suggestedName: base)
     }
 
     private var exportSheetBinding: Binding<Bool> {
@@ -817,7 +835,7 @@ private struct HeldBackErasuresBanner: View {
     }
 }
 
-/// The window's alerts: messages, and the warning before exporting without some changes.
+/// The window's alerts: messages, and what to check before exporting.
 private struct Alerts: ViewModifier {
     @Binding var message: String?
     @Binding var exportWarning: String?
@@ -830,7 +848,7 @@ private struct Alerts: ViewModifier {
             } message: {
                 Text(message ?? "")
             }
-            .alert("Export Without Some Page Numbers?",
+            .alert("Export Anyway?",
                    isPresented: Binding(get: { exportWarning != nil }, set: { if !$0 { exportWarning = nil } })) {
                 Button("Export") { exportWarning = nil; onExport() }
                 Button("Cancel", role: .cancel) { exportWarning = nil }
@@ -857,12 +875,13 @@ private struct ExportSheet: View {
                     Spacer()
                     Button("Cancel", role: .cancel) { exporter.cancel() }
                 }
-            case .finished(let url, let result):
+            case .finished(let urls, let result):
                 Text("Export Complete").font(.headline)
                 Text(summary(result))
+                ForEach(urls, id: \.self) { Label($0.lastPathComponent, systemImage: "doc.richtext") }
                 ForEach(result.warnings, id: \.self) { Text($0).foregroundStyle(.secondary) }
                 HStack {
-                    Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+                    Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(urls) }
                     Spacer()
                     Button("Done") { exporter.dismiss() }.keyboardShortcut(.defaultAction)
                 }

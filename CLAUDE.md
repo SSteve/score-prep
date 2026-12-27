@@ -25,8 +25,8 @@ add results, and log decisions in its "Decisions log" table.
   code review). See plan.md Feature I.
 - **Feature J (erasing by hand) is done** and merged into `main` (after code review): a brush and a
   tool that erases whole marks. See plan.md Feature J.
-- **Feature C (printing and tablet versions)** is designed (plan.md Feature C) but not
-  built yet.
+- **Feature C (printing and tablet versions)** is built on the branch `feature-c-printing-tablets`; Steve
+  still has to try it, then code review. See plan.md Feature C.
 - Features F, G and K (text tool) are **Preliminary** (M5+). The user will supply requirements, so don't
   build them until they have. Feature H is dropped: Feature J's erase tools cover it.
 
@@ -66,6 +66,10 @@ add results, and log decisions in its "Decisions log" table.
   the layout. Such a drawing has `manual` set: no white-outs, may lie over ink, and it doesn't count in `inkOffset`,
   so the page stays still under it. A guess is never exported. In the app `ManualNumberView` shows it in green over
   the preview, not in it (`PreviewModel.Key.needsAfter`).
+- Printing version (Feature C): `PrintLayout` (core) adds blank and cover pages between songs by the numbers after
+  review; never inside a song. `PDFStraightener.runPacket(…outputs:)` processes each page once and writes all outputs
+  (`PacketOutput`); `CoverPage` draws titles. `SongTitleReader` (Vision, on its own dispatch queue) and `SongTitle` suggest
+  titles; `SongTitlesModel` holds them in the app, and typed ones are in `PacketPageEntry.songTitle`.
 - Edge marks (Feature E): `EdgeArtifacts` (core) finds copy edges (thin lines along an edge, maybe dashed),
   bands (dark streaks near an edge) and shadows touching the edge, only outside the music block and only
   when nothing else is beside them, past their ends or between them and the edge (false positives matter
@@ -87,7 +91,7 @@ add results, and log decisions in its "Decisions log" table.
   [--rotate-only] [--jpeg-quality] [--debug DIR] [--json] [--jobs] [--edges]` (macOS),
   `edges in.pdf… [--overlays DIR] [--explain]` (what Feature E would remove, and why not),
   `--page-numbers` and `--page-number-review DIR` (B2 testing, automatic plan without review),
-  `page-numbers in.pdf [--pages] [--json] [--marks] [--scan-cache FILE]` (macOS; `--scan-cache` saves the
+  `page-numbers in.pdf [--pages] [--json] [--marks] [--scan-cache FILE] [--print-layout]` (macOS; `--print-layout` lists the pages Feature C adds and the titles read; `--scan-cache` saves the
   slow part so the sequencer can be re-tuned quickly), `straighten-image [--measure] [--json]`, `analyze [--staves] [--pages]` (images or PDFs), `synth`. Negative option values need `=`, e.g. `--rotation=-0.8`.
   PBM/PGM/PPM work everywhere; PNG/JPEG/TIFF on macOS only.
 - `App/` — the macOS app (SwiftUI, macOS 27, the new `Document` API). `App/ScorePrep.xcodeproj` is

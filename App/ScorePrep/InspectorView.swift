@@ -17,6 +17,8 @@ struct InspectorView: View {
     var onGoToScanPage: (UUID) -> Void
     /// The page-number review (Feature B), and edits to it.
     let numbers: PageNumbersModel
+    /// Sets the title of a song (by its index); nil: back to the one read from the scan.
+    var onSetSongTitle: (Int, String?) -> Void
     var onNumberAction: (Set<UUID>, PageNumberAction) -> Void
     /// Whether the changes are being reviewed, so a number waiting to be placed is on the page.
     var isReviewing = false
@@ -42,6 +44,10 @@ struct InspectorView: View {
             if selected.count == 1, let (index, entry) = selected.first {
                 pageSection(number: index + 1, entry: entry)
                 pageNumberSection(entry: entry)
+                if let song = numbers.row(entry.id)?.reviewed.song {
+                    SongSection(song: song, title: numbers.title(ofSong: song), onSetTitle: onSetSongTitle)
+                        .id(numbers.pages(ofSong: song).first)
+                }
                 straighteningSection(entry: entry, state: session.pageStates[entry.id])
                 edgesSection([entry])
             } else if selected.count > 1 {
@@ -316,6 +322,52 @@ struct InspectorView: View {
             ForEach(StraightenMode.allCases, id: \.self) { mode in
                 Text(mode.title).tag(Optional(mode))
             }
+        }
+    }
+}
+
+/// The title of the selected page's song, printed on its cover page (Feature C).
+private struct SongSection: View {
+    let song: Int
+    let title: (text: String, isSuggestion: Bool)?
+    var onSetTitle: (Int, String?) -> Void
+
+    @State private var text = ""
+    @FocusState private var isEditing: Bool
+
+    var body: some View {
+        Section {
+            // Typed text is applied on Return or when the field loses focus.
+            TextField("Title", text: Binding(
+                get: { isEditing ? text : title?.text ?? "" },
+                set: { text = $0 }
+            ), prompt: Text("None"))
+            .focused($isEditing)
+            // Return also confirms a title read from the scan as it is.
+            .onSubmit { commit(accept: true) }
+            .onChange(of: isEditing) { _, editing in
+                if editing { text = title?.text ?? "" } else { commit(accept: false) }
+            }
+            if let title, title.isSuggestion {
+                LabeledContent("Read from the scan") {
+                    Button("Confirm") { onSetTitle(song, title.text) }
+                }
+            }
+        } header: {
+            Text("Song \(song + 1)")
+        } footer: {
+            Text("Printed on the cover page, if the printing version needs one. Leave empty to use the title read from the scan.")
+        }
+        // Another song's page was selected while typing: this view goes away with its text.
+        .onDisappear { if isEditing { commit(accept: false) } }
+    }
+
+    private func commit(accept: Bool) {
+        let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if typed.isEmpty {
+            if let title, !title.isSuggestion { onSetTitle(song, nil) }
+        } else if typed != title?.text || (accept && title?.isSuggestion == true) {
+            onSetTitle(song, typed)
         }
     }
 }

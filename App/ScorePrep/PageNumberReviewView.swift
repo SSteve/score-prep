@@ -119,6 +119,8 @@ struct PageNumberReviewView: View {
         var parts = ["\(model.songCount) songs", "\(model.changeCount) pages to change"]
         if model.attentionCount > 0 { parts.append("\(model.attentionCount) to check") }
         if !edgeMarks.isEmpty { parts.append("\(edgeMarks.count) with edge marks") }
+        let added = model.printLayout.addedCount
+        if added > 0 { parts.append("\(added) added for printing") }
         return parts.joined(separator: " · ")
     }
 
@@ -163,7 +165,7 @@ struct PageNumberReviewView: View {
     private var list: some View {
         let groups = model.groups.compactMap { group -> SongGroup? in
             let rows = group.rows.filter(include)
-            guard !rows.isEmpty else { return nil }
+            guard !rows.isEmpty || (filter == .changes && !group.added.isEmpty) else { return nil }
             var shown = group
             shown.rows = rows
             return shown
@@ -171,7 +173,13 @@ struct PageNumberReviewView: View {
         return ScrollViewReader { proxy in
             List(selection: $selection) {
                 ForEach(groups) { group in
-                    Section(group.title) {
+                    let songTitle = group.song.flatMap { model.title(ofSong: $0)?.text }
+                    Section(group.title(songTitle)) {
+                        if filter != .check {
+                            ForEach(group.added, id: \.self) { page in
+                                AddedPageRow(page: page, title: songTitle).selectionDisabled()
+                            }
+                        }
                         ForEach(group.rows) { row in
                             ReviewRow(row: row, edgeMarks: edgeMarks[row.id] ?? 0).tag(row.id)
                         }
@@ -216,6 +224,33 @@ struct PageNumberReviewView: View {
         Divider()
         Button("Leave Page As It Is") { onAction(ids, .leaveAsIs(true)) }
         Button("Allow Page Changes") { onAction(ids, .leaveAsIs(false)) }
+    }
+}
+
+/// A page the printing version adds before a song (Feature C): blank, or a cover with its title.
+private struct AddedPageRow: View {
+    let page: PrintLayout.Page
+    let title: String?
+
+    private var isCover: Bool {
+        if case .cover = page { true } else { false }
+    }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: isCover ? "text.page" : "document")
+                .foregroundStyle(.blue)
+                .frame(width: 34, alignment: .trailing)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(isCover ? "Cover page: \(title ?? "no title yet")" : "Blank page")
+                    .foregroundStyle(isCover && title == nil ? AnyShapeStyle(.orange) : AnyShapeStyle(.primary))
+                Text("Added for printing")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 1)
+        .accessibilityElement(children: .combine)
     }
 }
 

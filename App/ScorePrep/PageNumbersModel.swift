@@ -65,20 +65,25 @@ nonisolated struct SongGroup: Identifiable, Sendable {
     /// Packet pages the whole group spans (also when only some of its rows are shown).
     var first: Int
     var last: Int
-    var id: UUID { rows[0].id }
+    /// The pages the printing version adds before the song (Feature C).
+    var added: [PrintLayout.Page] = []
+    let id: UUID
 
     init(song: Int?, rows: [PageNumberRow]) {
+        id = rows[0].id
         self.song = song
         self.rows = rows
         first = rows.first!.number
         last = rows.last!.number
     }
 
-    var title: String {
+    /// The section's title, with the song's own title if it is known.
+    func title(_ songTitle: String?) -> String {
         guard let song else {
             return first == last ? "Not in a Song · page \(first)" : "Not in a Song · pages \(first)–\(last)"
         }
-        return first == last ? "Song \(song + 1) · page \(first)" : "Song \(song + 1) · pages \(first)–\(last)"
+        let name = songTitle.map { "Song \(song + 1): \($0)" } ?? "Song \(song + 1)"
+        return first == last ? "\(name) · page \(first)" : "\(name) · pages \(first)–\(last)"
     }
 }
 
@@ -89,6 +94,12 @@ nonisolated struct SongGroup: Identifiable, Sendable {
 final class PageNumbersModel {
     private(set) var rows: [PageNumberRow] = []
     private(set) var groups: [SongGroup] = []
+    /// The pages of the printing version (Feature C).
+    private(set) var printLayout = PrintLayout()
+    /// Titles read from the scans, for songs without one.
+    let titles = SongTitlesModel()
+    /// The packet index and scan page of each song's first page, by song.
+    private var songStarts: [Int: (index: Int, page: SongTitlesModel.Page?)] = [:]
     /// Pages whose numbers haven't been read yet; the proposal waits for them.
     private(set) var pending = 0
     private var rowIndex: [UUID: Int] = [:]
@@ -98,9 +109,63 @@ final class PageNumbersModel {
 
     func row(_ id: UUID) -> PageNumberRow? { rowIndex[id].map { rows[$0] } }
 
-    /// The name of the row's song, e.g. "Song 3" (titles come later), or "Not in a song".
-    func songTitle(_ row: PageNumberRow) -> String {
-        row.reviewed.song.map { "Song \($0 + 1)" } ?? "Not in a song"
+    /// The name of the row's song: its title, or e.g. "Song 3", or "Not in a song".
+    func songName(_ row: PageNumberRow) -> String {
+        row.reviewed.song.map { title(ofSong: $0)?.text ?? "Song \($0 + 1)" } ?? "Not in a song"
+    }
+
+    /// A song's title: as typed or confirmed, otherwise as read from its first page.
+    func title(ofSong song: Int) -> (text: String, isSuggestion: Bool)? {
+        guard let start = songStarts[song] else { return nil }
+        if let typed = rows[start.index...].prefix(while: { $0.reviewed.song == song }).lazy.compactMap(\.entry.songTitle).first {
+            return (typed, false)
+        }
+        return start.page.flatMap(titles.suggestion).map { ($0, true) }
+    }
+
+    /// The pages of `song`, first page first.
+    func pages(ofSong song: Int) -> [UUID] { rows.filter { $0.reviewed.song == song }.map(\.id) }
+
+    /// The titles for the cover pages, by the packet index of the song's first page.
+    var coverTitles: [Int: String] {
+        var result: [Int: String] = [:]
+        for case .cover(let index) in printLayout.pages {
+            if let song = rows[index].reviewed.song { result[index] = title(ofSong: song)?.text }
+        }
+        return result
+    }
+
+    /// What to check before exporting the printing version, if anything.
+    func printWarnings() -> [String] {
+        var warnings: [String] = []
+        for problem in printLayout.problems {
+            switch problem {
+            case .noNumbers(let song):
+                warnings.append("Song \(song + 1) has no page numbers, so in the printing version it starts on the right.")
+            case .wrongSide(let song, let page):
+                warnings.append("The page numbers of song \(song + 1) skip or repeat, so in the printing version its odd pages are on the left from packet page \(page + 1) on.")
+            }
+        }
+        let unsure = Set(rows.filter { $0.reviewed.needsAttention }.compactMap(\.reviewed.song)).sorted()
+        if !unsure.isEmpty {
+            warnings.append("Some page numbers are uncertain, so pages may be added in the wrong places in the printing version: song\(unsure.count == 1 ? "" : "s") \(unsure.map { String($0 + 1) }.joined(separator: ", ")).")
+        }
+        var untitled: [String] = [], unconfirmed: [String] = []
+        for case .cover(let index) in printLayout.pages {
+            guard let song = rows[index].reviewed.song else { continue }
+            switch title(ofSong: song) {
+            case nil: untitled.append(String(song + 1))
+            case (let text, true)?: unconfirmed.append("“\(text)”")
+            case (_, false)?: break
+            }
+        }
+        if !untitled.isEmpty {
+            warnings.append("The cover page\(untitled.count == 1 ? "" : "s") of song\(untitled.count == 1 ? "" : "s") \(untitled.joined(separator: ", ")) will be empty. Type a title in the inspector.")
+        }
+        if !unconfirmed.isEmpty {
+            warnings.append("These cover titles were read from the scans and haven't been confirmed: \(unconfirmed.joined(separator: ", ")).")
+        }
+        return warnings
     }
 
     var changeCount: Int { rows.count(where: { $0.change != .none }) }
@@ -151,7 +216,16 @@ final class PageNumbersModel {
                 newGroups.append(SongGroup(song: row.reviewed.song, rows: [row]))
             }
         }
+        printLayout = PrintLayout.plan(reviewed)
+        songStarts = [:]
+        for (i, row) in rows.enumerated() where row.startsSong {
+            guard let song = row.reviewed.song else { continue }
+            let url = session.sourceURLs[row.entry.sourceID]
+            songStarts[song] = (i, url.map { SongTitlesModel.Page(url: $0, page: row.entry.page) })
+        }
+        for i in newGroups.indices { newGroups[i].added = printLayout.added(before: newGroups[i].first - 1) }
         groups = newGroups
+        titles.read(songStarts.keys.sorted().compactMap { songStarts[$0]?.page })
     }
 
     /// The current proposal, in the form saved when it is approved: with exactly what will be

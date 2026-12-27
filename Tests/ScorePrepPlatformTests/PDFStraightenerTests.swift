@@ -2,6 +2,7 @@
 import CoreGraphics
 import Foundation
 import ImageIO
+import PDFKit
 import Testing
 import UniformTypeIdentifiers
 @testable import ScorePrepCore
@@ -136,6 +137,48 @@ import UniformTypeIdentifiers
               case .image(let b) = try ScanPDF(url: output).content(ofPage: 1)
         else { Issue.record("page 1 missing"); return }
         #expect(a.data == b.data)
+    }
+
+    /// Feature C: one run writes the printing version, with pages added, and the tablet version.
+    @Test func writesPrintingAndTabletVersions() async throws {
+        let dir = try Self.temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let input = dir.appendingPathComponent("in.pdf")
+        let printing = dir.appendingPathComponent("p.pdf"), tablets = dir.appendingPathComponent("t.pdf")
+        try Self.makeFixture(at: input)
+        let pages = [PacketPage(source: 0, page: 1), PacketPage(source: 0, page: 2)]
+        let layout: [PrintLayout.Page] = [.packet(0), .blank(before: 1), .cover(before: 1), .packet(1)]
+        let title = "A Long Title That Has to Wrap onto a Second Line to Fit"
+        let result = try await PDFStraightener.runPacket(sources: [input], pages: pages, outputs: [
+            PacketOutput(url: printing, layout: layout, titles: [1: title]), PacketOutput(url: tablets),
+        ])
+        #expect(result.pages.count == 2)
+
+        let p = try ScanPDF(url: printing), t = try ScanPDF(url: tablets)
+        #expect(p.pageCount == 4 && t.pageCount == 2)
+        for n in 1...4 { #expect(p.page(n)?.getBoxRect(.mediaBox).size == t.page(1)?.getBoxRect(.mediaBox).size) }
+        // The same image data in both.
+        for (a, b) in [(1, 1), (4, 2)] {
+            guard case .image(let x) = p.content(ofPage: a), case .image(let y) = t.content(ofPage: b)
+            else { Issue.record("page \(a) is not an image"); return }
+            #expect(x.data == y.data)
+        }
+        let text = try #require(PDFDocument(url: printing))
+        let blank = try #require(text.page(at: 1)).string ?? "", cover = try #require(text.page(at: 2)).string ?? ""
+        #expect(blank.isEmpty)
+        let words = cover.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        #expect(words == title)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path).count == 3, "no temporary files left")
+
+        // Never over a scan, and only with a layout that fits the packet.
+        await #expect(throws: PDFStraightener.Error.self) {
+            try await PDFStraightener.runPacket(sources: [input], pages: pages,
+                                                outputs: [PacketOutput(url: tablets), PacketOutput(url: input)])
+        }
+        await #expect(throws: PDFStraightener.Error.self) {
+            try await PDFStraightener.runPacket(sources: [input], pages: pages,
+                                                outputs: [PacketOutput(url: tablets, layout: [.packet(2)])])
+        }
     }
 
     @Test func buildsPacketFromSeveralSources() async throws {

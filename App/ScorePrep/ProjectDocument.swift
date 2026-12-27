@@ -76,6 +76,9 @@ nonisolated struct PacketPageEntry: Codable, Sendable, Hashable, Identifiable {
     /// The page image they were made on (`PageImage.fingerprint`); nil if there are none, or if they
     /// were made before this was saved. On another image (a new scan of the page) they aren't applied.
     var erasedOn: String?
+    /// The title of the song this page is in, for its cover page (Feature C). Kept on the song's
+    /// first page when it is typed; a song's title is that of its first page that has one.
+    var songTitle: String?
 
     /// Whether the erasures are held back because the page's image, `fingerprint`, isn't the one
     /// they were made on.
@@ -96,6 +99,7 @@ nonisolated extension PacketPageEntry {
         removeEdges = try c.decodeIfPresent(Bool.self, forKey: .removeEdges) ?? true
         erasures = try c.decodeIfPresent([EraserStroke].self, forKey: .erasures) ?? []
         erasedOn = try c.decodeIfPresent(String.self, forKey: .erasedOn)
+        songTitle = try c.decodeIfPresent(String.self, forKey: .songTitle)
     }
 }
 

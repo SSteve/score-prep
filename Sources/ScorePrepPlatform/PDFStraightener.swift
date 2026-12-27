@@ -41,6 +41,19 @@ public struct PacketPage: Sendable, Equatable {
     }
 }
 
+/// A PDF to write from a packet (Feature C): all its pages, or a layout with pages added between songs.
+public struct PacketOutput: Sendable {
+    public var url: URL
+    /// The output's pages; nil for the packet's pages as they are.
+    public var layout: [PrintLayout.Page]?
+    /// Titles for the layout's cover pages, by the packet index of the song's first page.
+    public var titles: [Int: String]
+
+    public init(url: URL, layout: [PrintLayout.Page]? = nil, titles: [Int: String] = [:]) {
+        self.url = url; self.layout = layout; self.titles = titles
+    }
+}
+
 public struct PDFStraightenSettings: Sendable {
     public var options = StraightenOptions()
     /// 1-based page numbers to straighten; nil means all. Other pages are copied unchanged.
@@ -149,10 +162,12 @@ public enum PDFStraightener {
         case outputIsInput
         case cannotWrite(URL)
         case noSuchPage(source: Int, page: Int)
+        case invalidLayout
         public var description: String {
             switch self {
             case .outputIsInput: return "the output file must not be the input file"
             case .noSuchPage(let source, let page): return "source \(source + 1) has no page \(page)"
+            case .invalidLayout: return "the page layout doesn't match the packet"
             case .cannotWrite(let u): return "cannot write PDF to \(u.path)"
             }
         }
@@ -177,8 +192,24 @@ public enum PDFStraightener {
         sources: [URL], pages: [PacketPage], output: URL, settings: PDFStraightenSettings = .init(),
         progress: (PDFPageResult, _ done: Int, _ total: Int) -> Void = { _, _, _ in }
     ) async throws -> PDFStraightenResult {
+        try await runPacket(sources: sources, pages: pages, outputs: [PacketOutput(url: output)], settings: settings,
+                            progress: progress)
+    }
+
+    /// Builds one or more PDFs from the same pages, processing (and compressing) each page only
+    /// once. The files are put in place only when all of them have been written.
+    public static func runPacket(
+        sources: [URL], pages: [PacketPage], outputs: [PacketOutput], settings: PDFStraightenSettings = .init(),
+        progress: (PDFPageResult, _ done: Int, _ total: Int) -> Void = { _, _, _ in }
+    ) async throws -> PDFStraightenResult {
         let start = Date()
-        if sources.contains(where: { isSameFile($0, output) }) { throw Error.outputIsInput }
+        if outputs.contains(where: { o in sources.contains { isSameFile($0, o.url) } }) { throw Error.outputIsInput }
+        for page in outputs.flatMap({ $0.layout ?? [] }) {
+            switch page {
+            case .packet(let i), .blank(let i), .cover(let i):
+                guard pages.indices.contains(i) else { throw Error.invalidLayout }
+            }
+        }
         let pdfs = try sources.map { try ScanPDF(url: $0) }
         let n = pages.count
         if let dir = settings.debugDirectory {
@@ -259,9 +290,9 @@ public enum PDFStraightener {
             }
             outputPages.append((page, encoded[i + 1]))
         }
-        try write(outputPages, info: pdfs.first?.info ?? [:], to: output)
+        try write(outputPages, info: pdfs.first?.info ?? [:], to: outputs)
         let dropped = Set(pdfs.flatMap(\.droppedFeatures)).sorted()
-        return PDFStraightenResult(input: sources.map(\.path).joined(separator: ", "), output: output.path,
+        return PDFStraightenResult(input: sources.map(\.path).joined(separator: ", "), output: outputs.map(\.url.path).joined(separator: ", "),
                                    pages: pageResults, warnings: dropped.map { "not carried over: \($0)" },
                                    seconds: Date().timeIntervalSince(start))
     }
@@ -334,14 +365,31 @@ public enum PDFStraightener {
 
     // MARK: Writing
 
-    /// Writes `pages` in order, drawing the replacement image where there is one and copying the
-    /// source page otherwise. Writes to a temporary file first, so a failure never leaves a
-    /// partial output.
-    static func write(_ pages: [(CGPDFPage, EncodedPageImage?)], info: [String: String], to output: URL) throws {
-        let dir = output.deletingLastPathComponent()
-        let temp = dir.appendingPathComponent(".\(output.lastPathComponent).\(UUID().uuidString).tmp")
-        defer { try? FileManager.default.removeItem(at: temp) }
+    /// Writes `pages` to each output: the replacement image where there is one, and otherwise the
+    /// source page. Everything is written to temporary files first, so a failure while writing never
+    /// leaves a partial output, or one output without the others.
+    static func write(_ pages: [(CGPDFPage, EncodedPageImage?)], info: [String: String], to outputs: [PacketOutput]) throws {
+        var written: [(temp: URL, output: URL)] = []
+        defer { for file in written { try? FileManager.default.removeItem(at: file.temp) } }
+        for output in outputs {
+            try Task.checkCancellation()
+            let temp = output.url.deletingLastPathComponent()
+                .appendingPathComponent(".\(output.url.lastPathComponent).\(UUID().uuidString).tmp")
+            written.append((temp, output.url))
+            try write(pages, layout: output.layout ?? pages.indices.map { .packet($0) }, titles: output.titles,
+                      info: info, to: temp, for: output.url)
+        }
+        for (temp, output) in written {
+            if FileManager.default.fileExists(atPath: output.path) {
+                _ = try FileManager.default.replaceItemAt(output, withItemAt: temp)
+            } else {
+                try FileManager.default.moveItem(at: temp, to: output)
+            }
+        }
+    }
 
+    private static func write(_ pages: [(CGPDFPage, EncodedPageImage?)], layout: [PrintLayout.Page], titles: [Int: String],
+                              info: [String: String], to temp: URL, for output: URL) throws {
         var aux: [CFString: Any] = [:]
         let keys: [(String, CFString)] = [("Title", kCGPDFContextTitle), ("Author", kCGPDFContextAuthor),
                                           ("Subject", kCGPDFContextSubject), ("Keywords", kCGPDFContextKeywords),
@@ -350,7 +398,21 @@ public enum PDFStraightener {
         guard let ctx = CGContext(temp as CFURL, mediaBox: nil, aux as CFDictionary) else {
             throw Error.cannotWrite(output)
         }
-        for (page, replacement) in pages {
+        for item in layout {
+            let index: Int
+            switch item {
+            case .packet(let i):
+                index = i
+            case .blank(let i), .cover(let i):
+                // As large as the song's first page looks.
+                let size = displayedSize(pages[i].0)
+                var box = CGRect(origin: .zero, size: size)
+                ctx.beginPage(mediaBox: &box)
+                if case .cover = item { CoverPage.draw(titles[i] ?? "", in: ctx, page: box) }
+                ctx.endPage()
+                continue
+            }
+            let (page, replacement) = pages[index]
             let (boxes, transform) = pageSetup(page)
             ctx.beginPDFPage(boxes as CFDictionary)
             ctx.saveGState()
@@ -366,12 +428,12 @@ public enum PDFStraightener {
             ctx.endPDFPage()
         }
         ctx.closePDF()
+    }
 
-        if FileManager.default.fileExists(atPath: output.path) {
-            _ = try FileManager.default.replaceItemAt(output, withItemAt: temp)
-        } else {
-            try FileManager.default.moveItem(at: temp, to: output)
-        }
+    /// The size a viewer shows the page at: its crop box, turned by /Rotate.
+    private static func displayedSize(_ page: CGPDFPage) -> CGSize {
+        let size = page.getBoxRect(.cropBox).size
+        return page.rotationAngle % 180 == 0 ? size : CGSize(width: size.height, height: size.width)
     }
 
     /// Page boxes for the output page, and the transform from the source page's space.

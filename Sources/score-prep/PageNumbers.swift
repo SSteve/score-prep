@@ -33,6 +33,9 @@ struct PageNumbers: AsyncParsableCommand {
     @Option(help: "Save the scanned marks to this JSON file, or reuse them if it exists (to tune without re-reading).")
     var scanCache: String?
 
+    @Flag(help: "Also list the pages the printing version adds between songs, and the titles read for the songs.")
+    var printLayout = false
+
     struct Output: Encodable {
         var file: String
         var plan: PageNumberPlan
@@ -94,6 +97,29 @@ struct PageNumbers: AsyncParsableCommand {
         let counts = Dictionary(grouping: plan.pages, by: \.status).mapValues(\.count)
         print("\(plan.songs.count) songs; " + PageNumberAssignment.Status.allCasesForReport
             .compactMap { s in counts[s].map { "\($0) \(s.rawValue)" } }.joined(separator: ", "))
+        if printLayout { try await printAddedPages(PageNumberReview.review(plan), url: url) }
+    }
+
+    private func printAddedPages(_ pages: [ReviewedPage], url: URL) async throws {
+        let layout = PrintLayout.plan(pages)
+        print("Printing version: \(layout.pages.count) pages, \(layout.addedCount) added")
+        for (i, page) in layout.pages.enumerated() {
+            switch page {
+            case .packet: continue
+            case .blank(let next): print("  p\(i + 1) blank, before p\(pages[next].page)")
+            case .cover(let next): print("  p\(i + 1) cover, before p\(pages[next].page)")
+            }
+        }
+        for problem in layout.problems {
+            switch problem {
+            case .noNumbers(let song): print("  song \(song + 1) has no page numbers")
+            case .wrongSide(let song, let page): print("  song \(song + 1): odd numbers on the left from p\(pages[page].page)")
+            }
+        }
+        print("Titles read:")
+        for (i, page) in pages.enumerated() where page.song != nil && (i == 0 || pages[i - 1].song != page.song) {
+            print("  song \(page.song! + 1): \(try await SongTitleReader.read(url, page: page.page) ?? "none")")
+        }
     }
 }
 

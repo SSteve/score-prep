@@ -7,7 +7,9 @@ import SwiftUI
 /// - Delete (or Forward Delete), except in a text field: while erasing, or once a stroke is selected
 ///   in review, it deletes the selected eraser stroke. It is used up even with none selected, because
 ///   the page list would remove the selected page from the packet.
-/// - Esc: cancels a sweep of the mark tool, rather than leaving erase mode.
+/// - Esc: cancels a sweep of the mark tool, rather than leaving erase mode. While the mouse is down
+///   AppKit takes key presses off the event queue and drops them, before event monitors, so the key
+///   itself is watched as well. `onPress` may be called more than once for one press.
 struct WindowKey: NSViewRepresentable {
     enum Key {
         case delete, escape
@@ -47,6 +49,7 @@ struct WindowKey: NSViewRepresentable {
             didSet { if isActive != oldValue { restart() } }
         }
         private var monitor: Any?
+        private var timer: Timer?
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
@@ -58,11 +61,27 @@ struct WindowKey: NSViewRepresentable {
         private func restart() {
             if let monitor { NSEvent.removeMonitor(monitor) }
             monitor = nil
+            timer?.invalidate()
+            timer = nil
             guard isActive, window != nil else { return }
             monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
                 guard let self else { return event }
                 return self.handle(event)
             }
+            guard key == .escape else { return }
+            let timer = Timer(timeInterval: 1 / 60, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.checkKey() }
+            }
+            // Also during a drag, when the run loop is in event tracking mode.
+            RunLoop.main.add(timer, forMode: .common)
+            self.timer = timer
+        }
+
+        private func checkKey() {
+            guard key.codes.contains(where: { CGEventSource.keyState(.combinedSessionState, key: $0) }) else { return }
+            timer?.invalidate()
+            timer = nil
+            onPress?()
         }
 
         /// Returns nil when the event was used here.

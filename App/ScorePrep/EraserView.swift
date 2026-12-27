@@ -116,7 +116,7 @@ struct EraserOverlay: View {
         }
         .gesture(stroke(scale: s))
         .allowsHitTesting(eraser.onSelect != nil)
-        .background { WindowKey(key: .escape, isActive: sweep?.isCanceled == false, onPress: cancelSweep) }
+        .background { WindowKey(key: .escape, isActive: sweep != nil, onPress: cancelSweep) }
         .accessibilityHidden(true)
     }
 

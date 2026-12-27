@@ -24,7 +24,7 @@ add results, and log decisions in its "Decisions log" table.
 - **Feature I (placing page numbers by hand) is done** and merged into `main` (after
   code review). See plan.md Feature I.
 - **Feature J (erasing by hand) is in progress** on `feature-j-eraser`: the brush (J1) and erasing a
-  whole touched mark (J2) are built; Steve trying J2, then code review, are next. See plan.md Feature J.
+  whole touched mark (J2) are built and tried by Steve; code review is next. See plan.md Feature J.
 - Features C, F, G and H are **Preliminary** (M5+). The user will supply requirements, so don't
   build them until they have.
 

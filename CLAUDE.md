@@ -4,7 +4,7 @@ score-prep prepares scanned choir music (PDFs from a document scanner) for distr
 `plan.md` first: it is the living plan. Keep it updated as tasks are completed: tick boxes,
 add results, and log decisions in its "Decisions log" table.
 
-## Current state (2026-12-23)
+## Current state (2026-12-27)
 
 - **M1 (core straightening algorithm) is done** and merged into `main`. Ask the user before
   merging, pushing or opening PRs.
@@ -23,8 +23,8 @@ add results, and log decisions in its "Decisions log" table.
   automatic, with a per-page switch; misses are left to Feature J. See plan.md Feature E.
 - **Feature I (placing page numbers by hand) is done** and merged into `main` (after
   code review). See plan.md Feature I.
-- **Feature J (erasing by hand) is in progress** on `feature-j-eraser`: the brush (J1) and erasing a
-  whole touched mark (J2) are built and tried by Steve; code review is next. See plan.md Feature J.
+- **Feature J (erasing by hand) is done** and merged into `main` (after code review): a brush and a
+  tool that erases whole marks. See plan.md Feature J.
 - Features C, F, G and H are **Preliminary** (M5+). The user will supply requirements, so don't
   build them until they have.
 

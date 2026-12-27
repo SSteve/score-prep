@@ -578,7 +578,7 @@ A page that needs a number added, but where the program can't add one (something
 - [x] Steve tries it in the app: manual placement works (2026-12-23)
 - [x] Code review, then merge into `main` (2026-12-23)
 
-### Feature J — Erase by hand (**in progress**, branch `feature-j-eraser`)
+### Feature J — Erase by hand (**done**, merged into `main` 2026-12-27)
 
 White out an area of a page by hand where the automatic features fall short. Split out of Feature I (Steve, 2026-12-23). First uses: the remains of cut-off page numbers beside one placed by hand (sp26 p. 69), copy edges and shadows Feature E misses, and unwanted lines of lyrics.
 
@@ -620,7 +620,7 @@ Not planned: Béziers (slow to use, and the area around a mark is usually blank)
 - [x] J2: erase the whole mark touched, highlighted before the mouse is released, stopping at the staves (built 2026-12-26, with tests)
 - [x] Steve tries erasing whole marks in the app (2026-12-26: dragging across marks and Esc work)
 - [x] Code review (2026-12-27). Fixed: in swipe mode a drag past the divider erased under the original, and zooming during a drag could leave it unfinished; Esc held past the end of a canceled sweep left erase mode; erasures were applied to a new scan of the page (now held back, with a banner and an export warning). Measured and left alone: cleaning noise beside staves (2,386 marks on 74 real pages: 4 pixel columns of one page's staff lines changed). Left as is: memory for cached previews with very large erasures in Review.
-- [ ] Merge into `main`
+- [x] Merge into `main` (2026-12-27)
 
 ---
 
@@ -721,7 +721,8 @@ For now the app runs only on Steve's Mac (signed to run locally, no sandbox). Be
 3. **M3 — App shell:** packet projects, open, process, preview (basic before/after), export. Design in section 5. **Done 2026-12-14.**
 4. **M4 — Feature D (full before/after preview):** side-by-side mode, outcome labels, Go to Page / Go to Scan Page; builds on M3's swipe comparison (section 4, Feature D). **Done 2026-12-14.**
 5. **Feature B (page numbers):** finding numbers and songs (B1), the review screen, drawing approved numbers on export (B2). **Done 2026-12-17**, reviewed and merged into `main`.
-6. **Remaining preliminary features:** C, E, F, G, H, I, in an order chosen once their requirements are written up.
+6. **Features E (edge marks), I (page numbers by hand) and J (erasing by hand).** **Done** 2026-12-21, 2026-12-23 and 2026-12-27, reviewed and merged into `main`.
+7. **Remaining preliminary features:** C, F, G, H, in an order chosen once their requirements are written up.
 
 ---
 

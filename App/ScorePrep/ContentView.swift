@@ -34,6 +34,7 @@ struct ContentView: View {
     /// Erase mode (Feature J), and the brush's width in page pixels.
     @State private var isErasing = false
     @State private var isSizingBrush = false
+    @State private var eraserTool = EraserTool.brush
     /// The eraser stroke selected, as an index into its page's strokes.
     @State private var selectedStroke: (page: UUID, index: Int)?
     /// Set once a stroke has been selected in review, until another page is: Delete then acts only on
@@ -164,7 +165,7 @@ struct ContentView: View {
                 MissingSourceBanner(source: source) { locating = source }
             }
             if isErasing {
-                EraserBar(width: $eraserWidth, isSizing: $isSizingBrush, strokes: selectedEntry?.erasures.count ?? 0,
+                EraserBar(tool: $eraserTool, width: $eraserWidth, isSizing: $isSizingBrush, strokes: selectedEntry?.erasures.count ?? 0,
                           onRestore: restoreErased, onDone: { isErasing = false })
             }
             ZStack {
@@ -200,7 +201,7 @@ struct ContentView: View {
             .environment(\.numberChangeLayer, numberChangeLayer)
             .environment(\.selectedErasure, selectedErasure)
             .background { HoldKeys(layer: $numberChangeLayer, isActive: showsNumberChange) }
-            .background { DeleteKey(isActive: isErasing || keepsDeleteForStrokes, onDelete: deleteSelectedStroke) }
+            .background { WindowKey(key: .delete, isActive: isErasing || keepsDeleteForStrokes, onPress: deleteSelectedStroke) }
         }
         .onChange(of: previewNumbering) { updatePreview() }
         .onChange(of: manualNumber != nil) { updatePreview() }
@@ -268,7 +269,7 @@ struct ContentView: View {
         let canSelect = isErasing || (showPageNumbers && !entry.erasures.isEmpty)
         guard canSelect || !pending.isEmpty else { return nil }
         return PageEraser(pending: pending, strokes: entry.erasures, selected: selectedStrokeIndex(in: entry),
-                          width: eraserWidth,
+                          tool: eraserTool, marks: preview.marks, width: eraserWidth,
                           paper: preview.paper, isSizing: isSizingBrush, onErase: isErasing ? { erase($0, on: entry.id) } : nil,
                           onSelect: canSelect ? { selectStroke($0, on: entry.id) } : nil)
     }

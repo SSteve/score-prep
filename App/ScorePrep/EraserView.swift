@@ -7,6 +7,11 @@ extension EnvironmentValues {
     @Entry var selectedErasure: EraserStroke?
 }
 
+/// What a press erases in erase mode: what the brush is dragged over, or the whole mark pressed.
+enum EraserTool {
+    case brush, mark
+}
+
 /// Erasing by hand on the "after" side (Feature J). Strokes are saved on the original page; the
 /// ones the preview doesn't have yet are drawn over it in the paper's color, so erasing shows at once.
 struct PageEraser {
@@ -15,8 +20,11 @@ struct PageEraser {
     /// All the page's strokes, and which of them is selected.
     var strokes: [EraserStroke]
     var selected: Int?
-    /// Where the page's last stroke ended, for Shift-click.
-    var last: PagePoint? { strokes.last?.points.last }
+    var tool = EraserTool.brush
+    /// Finds the mark pressed; nil if the page has none to offer.
+    var marks: MarkPicker?
+    /// Where the page's last brush stroke ended, for Shift-click.
+    var last: PagePoint? { strokes.last { !$0.points.isEmpty }?.points.last }
     /// The brush's width in page pixels.
     var width: Double
     /// The page's paper color (gray or RGB).
@@ -40,7 +48,9 @@ struct PageEraser {
 
 /// The eraser over the corrected page: its brush, the stroke being drawn and the pending ones.
 /// Dragging erases freehand, Shift-dragging in a straight line, and Shift-clicking in a straight
-/// line from where the last stroke ended. Clicking a stroke selects it (again: the next one below).
+/// line from where the last stroke ended. With the mark tool, every mark touched while the mouse is
+/// down is highlighted, and releasing erases them together; Esc cancels. Clicking a stroke selects it
+/// (again: the next one below), unless ink is left where the tool would take it: then that is erased.
 /// In review strokes can only be selected, and the rest of the page is left to what is under this.
 struct EraserOverlay: View {
     let eraser: PageEraser
@@ -56,10 +66,17 @@ struct EraserOverlay: View {
     /// The stroke being drawn, in page pixels on the straightened page.
     @State private var drawing: [CGPoint] = []
     @State private var pointer: CGPoint?
+    /// The mark tool's sweep while the mouse is down; canceled (Esc), it stays until the mouse is up.
+    @State private var sweep: (marks: MarkSweep?, isCanceled: Bool)?
+    /// What the sweep has collected.
+    @State private var swept: EraserStroke?
+    @State private var ink = InkCache()
     @Environment(\.numberChangeLayer) private var layer
 
     /// A press that moves less than this (on screen) is a click.
     private static let clickDistance: CGFloat = 4
+    /// How far (on screen) from the pointer the mark tool still finds a mark.
+    private static let markReach: CGFloat = 3
 
     var body: some View {
         let s = size.width / pixelSize.width
@@ -70,16 +87,19 @@ struct EraserOverlay: View {
                 }
                 line(drawing, width: eraser.width, color: paperColor, scale: s)
             }
-            if eraser.onSelect != nil, drawing.isEmpty, layer != .asItWas {
+            if let swept, layer != .asItWas {
+                line(swept, color: .red.opacity(0.5), scale: s)
+            }
+            if eraser.onSelect != nil, drawing.isEmpty, sweep == nil, layer != .asItWas {
                 // Erased areas look like paper, so the stroke a click would select shows faintly.
-                if let pointer, let i = hit(pointer, scale: s), i != eraser.selected {
+                if let pointer, !erasesInk(at: pointer, scale: s), let i = hit(pointer, scale: s), i != eraser.selected {
                     line(eraser.strokes[i], color: .accentColor.opacity(0.2), scale: s)
                 }
                 if let i = eraser.selected, eraser.strokes.indices.contains(i) {
                     line(eraser.strokes[i], color: .accentColor.opacity(0.5), scale: s)
                 }
             }
-            if eraser.onErase != nil, let pointer {
+            if eraser.onErase != nil, eraser.tool == .brush, let pointer {
                 let d = eraser.width * s
                 BrushOutline(diameter: d)
                     .offset(x: pointer.x - d / 2, y: pointer.y - d / 2)
@@ -96,6 +116,7 @@ struct EraserOverlay: View {
         }
         .gesture(stroke(scale: s))
         .allowsHitTesting(eraser.onSelect != nil)
+        .background { WindowKey(key: .escape, isActive: sweep?.isCanceled == false, onPress: cancelSweep) }
         .accessibilityHidden(true)
     }
 
@@ -113,22 +134,56 @@ struct EraserOverlay: View {
         if eraser.isErasing || eraser.selected != nil { return Path(CGRect(origin: .zero, size: size)) }
         var shape = Path()
         for stroke in eraser.strokes {
+            if !stroke.runs.isEmpty {
+                shape.addPath(runsPath(stroke.runs, scale: s))
+                continue
+            }
             let style = StrokeStyle(lineWidth: 2 * stroke.radius * s + 4, lineCap: .round, lineJoin: .round)
             shape.addPath(path(onPage(stroke), scale: s).strokedPath(style))
         }
         return shape
     }
 
+    /// Whether the tool at `location` reaches ink that is still there: a click then erases it, even if
+    /// it's on or beside an erased area. Staves don't count, so an erased area beside one can be selected.
+    private func erasesInk(at location: CGPoint, scale s: CGFloat) -> Bool {
+        guard eraser.isErasing, let marks = eraser.marks else { return false }
+        let radius = eraser.tool == .brush ? eraser.width / 2 : Self.markReach / s
+        return ink.remaining(marks, after: eraser.strokes).hasInk(at: original(location, scale: s), radius: radius)
+    }
+
     /// Whether a press selects a stroke, or none, rather than erasing: a click without Shift on a
-    /// stroke, or anywhere while one is selected.
+    /// stroke, or anywhere while one is selected, with no ink left under the brush.
     private func selects(_ value: DragGesture.Value, scale s: CGFloat) -> Bool {
         drawing.isEmpty && !NSEvent.modifierFlags.contains(.shift)
             && hypot(value.translation.width, value.translation.height) < Self.clickDistance
             && (eraser.selected != nil || hit(value.startLocation, scale: s) != nil)
+            && !erasesInk(at: value.startLocation, scale: s)
     }
 
+    @ViewBuilder
     private func line(_ stroke: EraserStroke, color: Color, scale s: CGFloat) -> some View {
-        line(onPage(stroke), width: 2 * stroke.radius, color: color, scale: s)
+        if stroke.runs.isEmpty {
+            line(onPage(stroke), width: 2 * stroke.radius, color: color, scale: s)
+        } else {
+            runsPath(stroke.runs, scale: s).fill(color)
+        }
+    }
+
+    /// A mark's pixels on the straightened page, on screen.
+    private func runsPath(_ runs: [PixelRun], scale s: CGFloat) -> Path {
+        Path { path in
+            for run in runs {
+                let y = Double(run.y) + 0.5
+                let a = Straightener.outputPoint(corrections, x: Double(run.x0), y: y)
+                let b = Straightener.outputPoint(corrections, x: Double(run.x1), y: y)
+                // A little taller than a row, so no gaps show between rows.
+                let half = 0.6
+                path.addLines([CGPoint(x: a.x * s, y: (a.y - half) * s), CGPoint(x: b.x * s, y: (b.y - half) * s),
+                               CGPoint(x: b.x * s, y: (b.y + half) * s), CGPoint(x: a.x * s, y: (a.y + half) * s)])
+                path.closeSubpath()
+            }
+        }
     }
 
     /// `stroke`'s points on the straightened page.
@@ -164,11 +219,20 @@ struct EraserOverlay: View {
             .onChanged { value in
                 guard value.startLocation.x >= hiddenBefore else { return }
                 pointer = value.location
+                if eraser.isErasing, eraser.tool == .mark {
+                    sweepMarks(value, scale: s)
+                    return
+                }
                 if !eraser.isErasing || selects(value, scale: s) { return }
                 extend(to: value, scale: s)
             }
             .onEnded { value in
                 guard value.startLocation.x >= hiddenBefore else { return }
+                if eraser.isErasing, eraser.tool == .mark {
+                    sweepMarks(value, scale: s)
+                    endSweep(value, scale: s)
+                    return
+                }
                 if selects(value, scale: s) {
                     eraser.onSelect?(hit(value.startLocation, scale: s))
                     return
@@ -183,6 +247,42 @@ struct EraserOverlay: View {
                 drawing = []
                 if !points.isEmpty { eraser.onErase?(EraserStroke(points: points, radius: eraser.width / 2)) }
             }
+    }
+
+    private func original(_ location: CGPoint, scale s: CGFloat) -> PagePoint {
+        let p = Straightener.originalPoint(corrections, x: location.x / s, y: location.y / s)
+        return PagePoint(x: p.x, y: p.y)
+    }
+
+    /// Collects the marks touched since the mouse went down.
+    private func sweepMarks(_ value: DragGesture.Value, scale s: CGFloat) {
+        if sweep == nil {
+            guard let marks = eraser.marks else { return }
+            // On an erased area only what is clearly ink counts, not the traces of what was erased.
+            let new = MarkSweep(ink.remaining(marks, after: eraser.strokes), from: original(value.startLocation, scale: s),
+                                tolerance: Self.markReach / s, allowsFaint: hit(value.startLocation, scale: s) == nil)
+            sweep = (new, false)
+            swept = new.stroke
+        }
+        guard let sweep, !sweep.isCanceled, let marks = sweep.marks else { return }
+        if marks.move(to: original(value.location, scale: s)) { swept = marks.stroke }
+    }
+
+    private func endSweep(_ value: DragGesture.Value, scale s: CGFloat) {
+        let isCanceled = sweep?.isCanceled == true, mark = swept
+        sweep = nil
+        swept = nil
+        if isCanceled { return }
+        if let mark {
+            eraser.onErase?(mark)
+        } else if hypot(value.translation.width, value.translation.height) < Self.clickDistance {
+            eraser.onSelect?(hit(value.startLocation, scale: s))
+        }
+    }
+
+    private func cancelSweep() {
+        sweep = (nil, true)
+        swept = nil
     }
 
     private func extend(to value: DragGesture.Value, scale s: CGFloat) {
@@ -204,6 +304,20 @@ struct EraserOverlay: View {
         if drawing.isEmpty { drawing = [start] }
         guard let last = drawing.last else { return }
         if hypot(point.x - last.x, point.y - last.y) >= spacing { drawing.append(point) }
+    }
+}
+
+/// Keeps the ink left on the page between pointer moves, as finding it goes over the whole page.
+private final class InkCache {
+    private var marks: MarkPicker?
+    private var strokes: [EraserStroke] = []
+    private var ink: RemainingInk?
+
+    func remaining(_ marks: MarkPicker, after strokes: [EraserStroke]) -> RemainingInk {
+        if let ink, marks === self.marks, strokes == self.strokes { return ink }
+        let new = marks.remaining(after: strokes)
+        (self.marks, self.strokes, ink) = (marks, strokes, new)
+        return new
     }
 }
 
@@ -265,8 +379,9 @@ struct BrushSizePreview: View {
     }
 }
 
-/// Erase mode's controls, above the page: the brush's width, restoring the page, and leaving.
+/// Erase mode's controls, above the page: the tool, the brush's width, restoring the page, and leaving.
 struct EraserBar: View {
+    @Binding var tool: EraserTool
     @Binding var width: Double
     /// Set while the slider is being dragged.
     @Binding var isSizing: Bool
@@ -275,21 +390,37 @@ struct EraserBar: View {
     var onRestore: () -> Void
     var onDone: () -> Void
 
+    private var help: LocalizedStringKey {
+        switch tool {
+        case .brush: "Drag on the corrected page to erase. Hold Shift for a straight line, or Shift-click to continue from the last stroke. Click an erased area to select it, then press Delete to bring it back."
+        case .mark: "Press on a mark, or drag across several, to highlight them, and release to erase them. Press Esc before releasing to cancel. Marks end at the staves. Click an erased area to select it, then press Delete to bring it back."
+        }
+    }
+
     var body: some View {
         HStack(spacing: 12) {
-            Text("Brush")
-            Button("Smaller", systemImage: "minus") { width = PageEraser.narrower(width) }
-                .keyboardShortcut("[", modifiers: [])
-                .help("Smaller brush ([)")
-            Slider(value: $width, in: PageEraser.widthRange) {
-                Text("Brush size")
-            } onEditingChanged: { isSizing = $0 }
-                .labelsHidden()
-                .frame(width: 140)
-            Button("Larger", systemImage: "plus") { width = PageEraser.wider(width) }
-                .keyboardShortcut("]", modifiers: [])
-                .help("Larger brush (])")
-            Text("Drag on the corrected page to erase. Hold Shift for a straight line, or Shift-click to continue from the last stroke. Click an erased area to select it, then press Delete to bring it back.")
+            Picker("Eraser", selection: $tool) {
+                Text("Brush").tag(EraserTool.brush)
+                Text("Mark").tag(EraserTool.mark)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            .help("Erase with a brush, or a whole mark at a time")
+            if tool == .brush {
+                Button("Smaller", systemImage: "minus") { width = PageEraser.narrower(width) }
+                    .keyboardShortcut("[", modifiers: [])
+                    .help("Smaller brush ([)")
+                Slider(value: $width, in: PageEraser.widthRange) {
+                    Text("Brush size")
+                } onEditingChanged: { isSizing = $0 }
+                    .labelsHidden()
+                    .frame(width: 140)
+                Button("Larger", systemImage: "plus") { width = PageEraser.wider(width) }
+                    .keyboardShortcut("]", modifiers: [])
+                    .help("Larger brush (])")
+            }
+            Text(help)
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .lineLimit(2)

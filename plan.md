@@ -602,11 +602,23 @@ Not planned: Béziers (slow to use, and the area around a mark is usually blank)
 - In Review (when not erasing) what was erased is marked like an edge mark, with the hold keys.
 - Known limits: the page-number layout doesn't know about erasures (erasing what blocks a number doesn't unblock it), and the review list's Changes filter doesn't list pages that only have erasures.
 
+**J2, whole marks:**
+
+- Erase mode's bar has a Brush / Mark switch. With Mark, pressing on a mark highlights everything connected to it, dragging on adds every other mark touched, and releasing erases them all as one erasure; Esc cancels (Steve, 2026-12-26). A drag can start on blank paper. Clicking an erased area selects it, as with the brush.
+- Ink that is left beats what was erased (Steve, 2026-12-26: a dot or comma beside an erased line was hard to click): with either tool, a click selects an erased area only if there is no ink under the brush, or within 3 points of the pointer with Mark. Staves don't count.
+- Around an erased mark, faint JPEG noise (up to 8 px away, at most 30 levels darker than the paper) is cleaned when it is filled, except within 2 px of other ink (`Eraser.cleanNoise`); it showed as traces of the erased line (fa26-2 p. 29).
+- Not done: picking up small marks nearby by itself, as it would take commas and dots that belong to the line above.
+- `MarkPicker` (core) works on the original page with edge marks and the old page number already gone. It takes the ink connected to the point, with its soft edge; if there is no ink there, a fainter level is tried. It never enters a staff (also where the staff goes on past the traced part), so pressing on a staff does nothing. Outside the staves music isn't told from other ink (stems, slurs, barlines between staves): the highlight shows what would go.
+- What is already erased is no longer there, so a mark can be cut from its neighbor with the brush first.
+- Saved as an `EraserStroke` with `runs` (the pixels, as compact text) instead of points, so a later change to the picker doesn't change what was erased.
+- Tried on real pages: fa26-1 p. 6 (corner wedge, pencil marks), sp26 p. 26 (shadow at the left), fa25 p. 135 (copy edge). Broken lines take a press per piece, and a shadow's pale outer part stays; the brush does the rest.
+
 - [x] Gather requirements
 - [x] Design
 - [x] J1: brush in core, renderer, export and app, with tests
-- [ ] Steve tries the brush in the app
-- [ ] J2: erase the whole mark touched, highlighted before the mouse is released, stopping at the music
+- [x] Steve tries the brush in the app (2026-12-26: working well)
+- [x] J2: erase the whole mark touched, highlighted before the mouse is released, stopping at the staves (built 2026-12-26, with tests)
+- [ ] Steve tries erasing whole marks in the app
 - [ ] Code review, then merge into `main`
 
 ---

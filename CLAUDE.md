@@ -23,8 +23,8 @@ add results, and log decisions in its "Decisions log" table.
   automatic, with a per-page switch; misses are left to Feature J. See plan.md Feature E.
 - **Feature I (placing page numbers by hand) is done** and merged into `main` (after
   code review). See plan.md Feature I.
-- **Feature J (erasing by hand) is in progress** on `feature-j-eraser`: the brush (J1) is built; erasing a whole
-  touched mark (J2) is next. See plan.md Feature J.
+- **Feature J (erasing by hand) is in progress** on `feature-j-eraser`: the brush (J1) and erasing a
+  whole touched mark (J2) are built; Steve trying J2, then code review, are next. See plan.md Feature J.
 - Features C, F, G and H are **Preliminary** (M5+). The user will supply requirements, so don't
   build them until they have.
 
@@ -74,7 +74,8 @@ add results, and log decisions in its "Decisions log" table.
   marked like an old number (`PageNumberMarks(drawing:artifacts:…)`) and the hold keys work on them.
 - Erasing by hand (Feature J): `Eraser` (core) fills `EraserStroke`s (original page's pixels, saved in
   `PacketPageEntry.erasures`) with paper before straightening. They have no say in the corrections, so the page never
-  moves under the eraser. In the app `EraserOverlay` takes the drags and draws strokes the preview lacks;
+  moves under the eraser. `MarkPicker` (core) finds the whole mark pressed (connected ink, stopping at the staves);
+  `MarkSweep` collects the marks dragged over; they are saved as one stroke with `runs` instead of points. In the app `EraserOverlay` takes the drags and draws strokes the preview lacks;
   `PreviewModel` keeps the old preview up when only the erasures differ (`Key.differsOnlyInErasing`).
 - `Sources/score-prep` — CLI (swift-argument-parser): `straighten in.pdf -o out.pdf [--pages]
   [--rotate-only] [--jpeg-quality] [--debug DIR] [--json] [--jobs] [--edges]` (macOS),

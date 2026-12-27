@@ -34,6 +34,8 @@ nonisolated struct PagePreview: Sendable {
     var erasures: [EraserStroke] = []
     /// The page's paper color (gray or RGB), for drawing those.
     var paper: [UInt8] = [255]
+    /// Finds the mark to erase at a point on the original page, as it is without the erasures.
+    var marks: MarkPicker?
 }
 
 /// Loads previews for the selected page in the background and keeps a few recent ones.
@@ -179,6 +181,10 @@ final class PreviewModel {
         preview.corrections = corrections
         preview.beforeFits = analysis.fits
         preview.hasStaves = !analysis.staves.isEmpty
+        var cleaned = raster
+        EdgeArtifacts.whiteOut(artifacts, in: &cleaned)
+        if let numbering = key.numbering { PageNumberRenderer.whiteOut(numbering, in: &cleaned) }
+        preview.marks = MarkPicker(cleaned, fits: original.fits)
         let plain = corrections.isEmpty ? raster : Straightener.apply(corrections, to: raster)
         var output = plain
         if key.numbering != nil || !artifacts.isEmpty || !key.erasures.isEmpty {

@@ -1,13 +1,28 @@
 import AppKit
 import SwiftUI
 
-/// Reports Delete (or Forward Delete, no modifiers) in its window while `isActive`, wherever the
-/// focus is, except in a text field. While erasing, or once a stroke is selected in review, the key deletes the selected eraser stroke; it is
-/// used up even with none selected, because the page list would remove the selected page from the
-/// packet. Place it as a background of the view it serves.
-struct DeleteKey: NSViewRepresentable {
+/// Reports a key (without modifiers) pressed in its window while `isActive`, wherever the focus is,
+/// and uses it up. Place it as a background of the view it serves.
+///
+/// - Delete (or Forward Delete), except in a text field: while erasing, or once a stroke is selected
+///   in review, it deletes the selected eraser stroke. It is used up even with none selected, because
+///   the page list would remove the selected page from the packet.
+/// - Esc: cancels a sweep of the mark tool, rather than leaving erase mode.
+struct WindowKey: NSViewRepresentable {
+    enum Key {
+        case delete, escape
+
+        var codes: Set<UInt16> {
+            switch self {
+            case .delete: [51, 117]
+            case .escape: [53]
+            }
+        }
+    }
+
+    var key: Key
     var isActive: Bool
-    var onDelete: () -> Void
+    var onPress: () -> Void
 
     func makeNSView(context: Context) -> KeyView {
         let view = KeyView()
@@ -16,7 +31,8 @@ struct DeleteKey: NSViewRepresentable {
     }
 
     func updateNSView(_ view: KeyView, context: Context) {
-        view.onDelete = onDelete
+        view.key = key
+        view.onPress = onPress
         view.isActive = isActive
     }
 
@@ -25,13 +41,12 @@ struct DeleteKey: NSViewRepresentable {
     }
 
     final class KeyView: NSView {
-        var onDelete: (() -> Void)?
+        var key = Key.delete
+        var onPress: (() -> Void)?
         var isActive = false {
             didSet { if isActive != oldValue { restart() } }
         }
         private var monitor: Any?
-
-        private static let keys: Set<UInt16> = [51, 117]
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
@@ -52,11 +67,11 @@ struct DeleteKey: NSViewRepresentable {
 
         /// Returns nil when the event was used here.
         private func handle(_ event: NSEvent) -> NSEvent? {
-            guard let window, event.window === window, Self.keys.contains(event.keyCode),
+            guard let window, event.window === window, key.codes.contains(event.keyCode),
                   event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,
-                  !(window.firstResponder is NSText) else { return event }
-            // Holding the key down deletes only one stroke.
-            if !event.isARepeat { onDelete?() }
+                  key == .escape || !(window.firstResponder is NSText) else { return event }
+            // Holding Delete down deletes only one stroke.
+            if !event.isARepeat { onPress?() }
             return nil
         }
     }

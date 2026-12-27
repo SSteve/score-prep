@@ -10,7 +10,8 @@ native macOS 27 app in `App/`. Do not edit files — report findings only.
   aren't mistakes.
 - Verify before you claim. Run these first and include the results:
   - `swift build -c release` and `swift test` (core and platform tests; the
-    platform tests use the Pavane scans when the LFS files are present)
+    platform tests use the Pavane, fa25, fa26-2, sp25-1 and sp25-2 scans when
+    the LFS files are present)
   - `xcodebuild -project App/ScorePrep.xcodeproj -scheme ScorePrep -derivedDataPath /tmp/scoreprep-dd build`
 
   Every behavioral claim needs a `file:line` citation from the source — no
@@ -30,10 +31,13 @@ native macOS 27 app in `App/`. Do not edit files — report findings only.
      differences); macOS code in `ScorePrepPlatform` stays inside
      `#if canImport(...)`.
    - Input PDFs are never modified; output is always a new file.
-   - Pages without staves, and pages the change doesn't touch, stay
-     byte-identical; straightened pages are JPEG-compressed exactly once.
+   - Pages without staves stay byte-identical unless a page number was approved
+     or something was erased by hand on them, and so do pages the change doesn't
+     touch; straightened pages are JPEG-compressed exactly once.
    - Page numbers never change without Steve's approval: export draws only
      what was approved, exactly as approved.
+   - Erasing by hand never moves the page (erasures have no say in the
+     corrections), and the mark tool stops at the staves.
    - The M1/M2 lessons in CLAUDE.md aren't undone without re-validation
      (`Scripts/validate_scans.py`, target angle < 0.1° and excursion < 1 px).
      An algorithm change without updated `Validation/` files is a finding.
@@ -49,7 +53,7 @@ native macOS 27 app in `App/`. Do not edit files — report findings only.
    disjoint rows. Vision calls run on a dispatch queue on purpose (blocking
    inside a task group deadlocked) — flag new Vision calls inside a task group.
 3. **Memory and lifetime** — retain cycles in closures, `NSEvent` monitors
-   (`PointerInput`, `HoldKeys`) and observers not removed, AppKit objects
+   (`PointerInput`, `HoldKeys`, `PageStepKeys`, `WindowKey`) and observers not removed, AppKit objects
    that outlive their window. Large page buffers kept alive longer than
    needed (a scan packet can be hundreds of pages).
 4. **UI state (SwiftUI + AppKit)** — wrong ownership (`@State` vs `@Binding`

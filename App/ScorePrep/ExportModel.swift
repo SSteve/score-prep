@@ -43,7 +43,7 @@ final class ExportModel {
         let pages = project.pages.compactMap { entry in
             index[entry.sourceID].map {
                 PacketPage(source: $0, page: entry.page, mode: entry.mode, numbering: numbering[entry.id],
-                           removeEdges: entry.removeEdges, erasures: entry.erasures)
+                           removeEdges: entry.removeEdges, erasures: entry.erasures, erasedOn: entry.erasedOn)
             }
         }
         var settings = PDFStraightenSettings()

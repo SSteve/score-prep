@@ -60,7 +60,7 @@ struct EraserOverlay: View {
     /// The page's size on screen.
     let size: CGSize
     /// The part of the page left of this (on screen) is covered by the original in a swipe
-    /// comparison: a stroke can't start there.
+    /// comparison: nothing can be erased there.
     var hiddenBefore: CGFloat = 0
 
     /// The stroke being drawn, in page pixels on the straightened page.
@@ -71,6 +71,9 @@ struct EraserOverlay: View {
     /// What the sweep has collected.
     @State private var swept: EraserStroke?
     @State private var ink = InkCache()
+    /// Whether the drag under way began on the visible part of the page. Decided once, when it begins:
+    /// `hiddenBefore` moves if the page is zoomed or scrolled meanwhile.
+    @State private var dragCounts: Bool?
     @Environment(\.numberChangeLayer) private var layer
 
     /// A press that moves less than this (on screen) is a click.
@@ -217,8 +220,10 @@ struct EraserOverlay: View {
     private func stroke(scale s: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 0)
             .onChanged { value in
-                guard value.startLocation.x >= hiddenBefore else { return }
-                pointer = value.location
+                let counts = dragCounts ?? isVisible(value.startLocation)
+                if dragCounts == nil { dragCounts = counts }
+                guard counts else { return }
+                pointer = isVisible(value.location) ? value.location : nil
                 if eraser.isErasing, eraser.tool == .mark {
                     sweepMarks(value, scale: s)
                     return
@@ -227,7 +232,9 @@ struct EraserOverlay: View {
                 extend(to: value, scale: s)
             }
             .onEnded { value in
-                guard value.startLocation.x >= hiddenBefore else { return }
+                let counts = dragCounts ?? isVisible(value.startLocation)
+                dragCounts = nil
+                guard counts else { return }
                 if eraser.isErasing, eraser.tool == .mark {
                     sweepMarks(value, scale: s)
                     endSweep(value, scale: s)
@@ -249,6 +256,9 @@ struct EraserOverlay: View {
             }
     }
 
+    /// Whether `location` is on the part of the corrected page that shows.
+    private func isVisible(_ location: CGPoint) -> Bool { location.x >= hiddenBefore }
+
     private func original(_ location: CGPoint, scale s: CGFloat) -> PagePoint {
         let p = Straightener.originalPoint(corrections, x: location.x / s, y: location.y / s)
         return PagePoint(x: p.x, y: p.y)
@@ -264,7 +274,7 @@ struct EraserOverlay: View {
             sweep = (new, false)
             swept = new.stroke
         }
-        guard let sweep, !sweep.isCanceled, let marks = sweep.marks else { return }
+        guard let sweep, !sweep.isCanceled, let marks = sweep.marks, isVisible(value.location) else { return }
         if marks.move(to: original(value.location, scale: s)) { swept = marks.stroke }
     }
 
@@ -290,8 +300,10 @@ struct EraserOverlay: View {
         let point = CGPoint(x: value.location.x / s, y: value.location.y / s)
         if NSEvent.modifierFlags.contains(.shift) {
             let moved = hypot(value.translation.width, value.translation.height) >= Self.clickDistance
-            if !moved, let last = eraser.last {
-                let from = Straightener.outputPoint(corrections, x: last.x, y: last.y)
+            let from = eraser.last.map { Straightener.outputPoint(corrections, x: $0.x, y: $0.y) }
+            if !isVisible(value.location) {
+                if drawing.isEmpty { drawing = [start] }
+            } else if !moved, let from, isVisible(CGPoint(x: from.x * s, y: from.y * s)) {
                 drawing = [CGPoint(x: from.x, y: from.y), point]
             } else {
                 drawing = [start, point]
@@ -302,7 +314,7 @@ struct EraserOverlay: View {
         let spacing = max(1, eraser.width / 12)
         // From where the mouse was pressed, even if it took a few points to tell it from a click.
         if drawing.isEmpty { drawing = [start] }
-        guard let last = drawing.last else { return }
+        guard isVisible(value.location), let last = drawing.last else { return }
         if hypot(point.x - last.x, point.y - last.y) >= spacing { drawing.append(point) }
     }
 }

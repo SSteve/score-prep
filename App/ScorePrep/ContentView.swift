@@ -168,6 +168,11 @@ struct ContentView: View {
                 EraserBar(tool: $eraserTool, width: $eraserWidth, isSizing: $isSizingBrush, strokes: selectedEntry?.erasures.count ?? 0,
                           onRestore: restoreErased, onDone: { isErasing = false })
             }
+            if let entry = selectedEntry, let preview = previews.preview,
+               entry.holdsBackErasures(on: preview.fingerprint) {
+                HeldBackErasuresBanner(onApply: { applyErasures(of: entry.id, to: preview.fingerprint) },
+                                       onDiscard: restoreErased)
+            }
             ZStack {
                 if document.project.pages.isEmpty {
                     ContentUnavailableView {
@@ -263,14 +268,15 @@ struct ContentView: View {
     /// The eraser for the page shown: in erase mode, in review (to select strokes), or while
     /// `preview` lacks the last strokes.
     private func eraser(for preview: PagePreview) -> PageEraser? {
-        guard let entry = selectedEntry else { return nil }
+        // Held back, they aren't on the page; and new ones can't be mixed with them.
+        guard let entry = selectedEntry, !entry.holdsBackErasures(on: preview.fingerprint) else { return nil }
         // An undone stroke is still in the preview until the new one is ready.
         let pending = entry.erasures.filter { !preview.erasures.contains($0) }
         let canSelect = isErasing || (showPageNumbers && !entry.erasures.isEmpty)
         guard canSelect || !pending.isEmpty else { return nil }
         return PageEraser(pending: pending, strokes: entry.erasures, selected: selectedStrokeIndex(in: entry),
                           tool: eraserTool, marks: preview.marks, width: eraserWidth,
-                          paper: preview.paper, isSizing: isSizingBrush, onErase: isErasing ? { erase($0, on: entry.id) } : nil,
+                          paper: preview.paper, isSizing: isSizingBrush, onErase: isErasing ? { erase($0, on: entry.id, image: preview.fingerprint) } : nil,
                           onSelect: canSelect ? { selectStroke($0, on: entry.id) } : nil)
     }
 
@@ -401,7 +407,8 @@ struct ContentView: View {
                             numbering: previewNumbering, removeEdges: entry.removeEdges, markEdges: showPageNumbers,
                             needsAfter: manualNumber != nil || (isErasing && entry.mode == .off),
                             erasures: entry.erasures,
-                            markErasures: showPageNumbers && !isErasing && !entry.erasures.isEmpty))
+                            markErasures: showPageNumbers && !isErasing && !entry.erasures.isEmpty,
+                            erasedOn: entry.erasedOn))
     }
 
     /// The page-number change in the selected page's preview. A number placed by hand is shown over
@@ -484,10 +491,19 @@ struct ContentView: View {
         }
     }
 
-    private func erase(_ stroke: EraserStroke, on id: UUID) {
+    private func erase(_ stroke: EraserStroke, on id: UUID, image fingerprint: String) {
         document.change("Erase", undoManager: undoManager) { project in
             guard let i = project.pages.firstIndex(where: { $0.id == id }) else { return }
             project.pages[i].erasures.append(stroke)
+            project.pages[i].erasedOn = fingerprint
+        }
+    }
+
+    /// Applies a page's erasures to the image it has now, though they were made on another.
+    private func applyErasures(of id: UUID, to fingerprint: String) {
+        document.change("Apply Erasures", undoManager: undoManager) { project in
+            guard let i = project.pages.firstIndex(where: { $0.id == id }) else { return }
+            project.pages[i].erasedOn = fingerprint
         }
     }
 
@@ -497,6 +513,7 @@ struct ContentView: View {
         document.change("Restore Erased", undoManager: undoManager) { project in
             guard let i = project.pages.firstIndex(where: { $0.id == id }) else { return }
             project.pages[i].erasures = []
+            project.pages[i].erasedOn = nil
         }
     }
 
@@ -692,13 +709,21 @@ struct ContentView: View {
     /// still being read). Only approved changes are ever made.
     private func exportPDF() {
         let project = document.project
-        if numbers.pending > 0 {
-            exportWarning = "Page numbers are still being read, so no page numbers will be changed in this export."
-            return
-        }
+        var warnings: [String] = []
         let unapproved = numbers.unapprovedChangeCount(in: project)
-        if unapproved > 0 {
-            exportWarning = "\(unapproved) proposed page-number change\(unapproved == 1 ? " isn't" : "s aren't") approved and won't be made. Approve them first in Review to include them."
+        if numbers.pending > 0 {
+            warnings.append("Page numbers are still being read, so no page numbers will be changed in this export.")
+        } else if unapproved > 0 {
+            warnings.append("\(unapproved) proposed page-number change\(unapproved == 1 ? " isn't" : "s aren't") approved and won't be made. Approve them first in Review to include them.")
+        }
+        let heldBack = project.pages.indices.filter {
+            project.pages[$0].holdsBackErasures(on: session.pageStates[project.pages[$0].id]?.fingerprint)
+        }.map { String($0 + 1) }
+        if !heldBack.isEmpty {
+            warnings.append("The scan of packet page\(heldBack.count == 1 ? "" : "s") \(heldBack.joined(separator: ", ")) has changed since you erased there by hand, so nothing will be erased there. Select the page to apply or discard its erasures.")
+        }
+        if !warnings.isEmpty {
+            exportWarning = warnings.joined(separator: "\n\n")
             return
         }
         startExport()
@@ -773,7 +798,26 @@ private struct MissingSourceBanner: View {
     }
 }
 
-/// The window's alerts: messages, and the warning before exporting without some page numbers.
+/// Shown above a page whose erasures were made on another image of it, e.g. an earlier scan.
+private struct HeldBackErasuresBanner: View {
+    var onApply: () -> Void
+    var onDiscard: () -> Void
+
+    var body: some View {
+        HStack {
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
+            Text("This page's scan has changed since you erased on it, so nothing is erased. Your erasures may no longer be in the right places.")
+                .lineLimit(2)
+            Spacer()
+            Button("Apply Anyway", action: onApply)
+            Button("Discard Erasures", action: onDiscard)
+        }
+        .padding(10)
+        .background(.yellow.opacity(0.12))
+    }
+}
+
+/// The window's alerts: messages, and the warning before exporting without some changes.
 private struct Alerts: ViewModifier {
     @Binding var message: String?
     @Binding var exportWarning: String?
@@ -845,6 +889,8 @@ private struct ExportSheet: View {
         }
         let numbered = result.pages.count(where: { $0.numberDrawn != nil })
         let numbers = numbered > 0 ? " Page numbers changed on \(numbered) page\(numbered == 1 ? "" : "s")." : ""
-        return "\(result.pages.count) pages: \(parts.joined(separator: ", ")).\(numbers) Took \(Int(result.seconds.rounded())) s."
+        let held = result.pages.count(where: { $0.erasuresHeldBack == true })
+        let erasures = held > 0 ? " Nothing was erased by hand on \(held) page\(held == 1 ? "" : "s") whose scan has changed." : ""
+        return "\(result.pages.count) pages: \(parts.joined(separator: ", ")).\(numbers)\(erasures) Took \(Int(result.seconds.rounded())) s."
     }
 }

@@ -1,5 +1,6 @@
 #if canImport(CoreGraphics)
 import CoreGraphics
+import CryptoKit
 import Foundation
 
 /// How a page image's samples are stored, as returned by Core Graphics.
@@ -56,6 +57,15 @@ public struct PageImage: Sendable {
     public var dpi: Double {
         let w = hypot(placement.a, placement.b)
         return w > 0 ? Double(width) * 72 / w : 0
+    }
+
+    /// Identifies the image by its size and content, to tell whether a scan was replaced by another.
+    public var fingerprint: String {
+        let digest = SHA256.hash(data: data).prefix(16).map { byte in
+            let hex = String(byte, radix: 16)
+            return hex.count == 1 ? "0" + hex : hex
+        }
+        return "\(width)x\(height)-" + digest.joined()
     }
 
     /// A short description such as "1648×2134 8-bit RGB JPEG, 200 dpi".

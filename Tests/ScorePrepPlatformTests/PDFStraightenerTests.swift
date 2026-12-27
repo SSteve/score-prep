@@ -239,6 +239,29 @@ import UniformTypeIdentifiers
         #expect(after.data[1576 * after.width + 500] < 100, "beside the stroke the line stays")
     }
 
+    /// Erasures made on another image of the page (an earlier scan) are left out, and that is reported.
+    @Test func holdsBackErasuresMadeOnAnotherScan() async throws {
+        let dir = try Self.temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let input = dir.appendingPathComponent("in.pdf"), output = dir.appendingPathComponent("out.pdf")
+        let other = dir.appendingPathComponent("other.pdf")
+        try Self.makeEdgeFixture(at: input, music: true)
+        try Self.makeEdgeFixture(at: other, music: false)
+        guard case .image(let image) = try ScanPDF(url: input).content(ofPage: 1),
+              case .image(let otherImage) = try ScanPDF(url: other).content(ofPage: 1) else {
+            Issue.record("the page is not an image"); return
+        }
+        #expect(image.fingerprint != otherImage.fingerprint)
+        let stroke = EraserStroke(points: [PagePoint(x: 600, y: 1576), PagePoint(x: 700, y: 1576)], radius: 10)
+        for (on, isErased) in [(image.fingerprint, true), (otherImage.fingerprint, false)] {
+            let result = try await PDFStraightener.runPacket(
+                sources: [input], pages: [PacketPage(source: 0, page: 1, mode: .off, erasures: [stroke], erasedOn: on)],
+                output: output)
+            #expect(result.pages[0].erasuresHeldBack == (isErased ? nil : true))
+            #expect((result.pages[0].outputBytes != nil) == isErased)
+        }
+    }
+
     /// A page without staves is copied unchanged even with `removeEdges` on: with no music to
     /// keep clear of, nothing on it is taken for an edge mark.
     @Test func pageWithoutStavesKeepsItsEdges() async throws {

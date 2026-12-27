@@ -63,7 +63,7 @@ add results, and log decisions in its "Decisions log" table.
   dragging it saves a `PageNumberPlacement` (original page's pixels) in the page's `PageNumberEdit`, which overrides
   the layout. Such a drawing has `manual` set: no white-outs, may lie over ink, and it doesn't count in `inkOffset`,
   so the page stays still under it. A guess is never exported. In the app `ManualNumberView` shows it in green over
-  the preview, not in it (`PreviewModel.Key.hasManualNumber`).
+  the preview, not in it (`PreviewModel.Key.needsAfter`).
 - Edge marks (Feature E): `EdgeArtifacts` (core) finds copy edges (thin lines along an edge, maybe dashed),
   bands (dark streaks near an edge) and shadows touching the edge, only outside the music block and only
   when nothing else is beside them, past their ends or between them and the edge (false positives matter
@@ -77,6 +77,10 @@ add results, and log decisions in its "Decisions log" table.
   moves under the eraser. `MarkPicker` (core) finds the whole mark pressed (connected ink, stopping at the staves);
   `MarkSweep` collects the marks dragged over; they are saved as one stroke with `runs` instead of points. In the app `EraserOverlay` takes the drags and draws strokes the preview lacks;
   `PreviewModel` keeps the old preview up when only the erasures differ (`Key.differsOnlyInErasing`).
+  `PacketPageEntry.erasedOn` is the page image's `fingerprint` when it was erased on; if the scan is replaced, the
+  erasures are held back in the preview and export, with a banner to apply or discard them. `WindowKey` handles Delete, Esc
+  and tool letters (B, M) wherever the focus is; AppKit drops key presses during a drag, so it also polls Esc.
+  `PageStepKeys` steps through the pages.
 - `Sources/score-prep` — CLI (swift-argument-parser): `straighten in.pdf -o out.pdf [--pages]
   [--rotate-only] [--jpeg-quality] [--debug DIR] [--json] [--jobs] [--edges]` (macOS),
   `edges in.pdf… [--overlays DIR] [--explain]` (what Feature E would remove, and why not),

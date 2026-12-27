@@ -32,6 +32,8 @@ nonisolated struct PagePreview: Sendable {
     /// The strokes erased by hand that are part of the "after" image (Feature J); later ones are
     /// drawn over it until the next preview is ready.
     var erasures: [EraserStroke] = []
+    /// Identifies the page's image (`PageImage.fingerprint`).
+    var fingerprint = ""
     /// The page's paper color (gray or RGB), for drawing those.
     var paper: [UInt8] = [255]
     /// Finds the mark to erase at a point on the original page, as it is without the erasures.
@@ -59,6 +61,8 @@ final class PreviewModel {
         /// What was erased by hand (Feature J), and whether it's marked on the page (in review).
         var erasures: [EraserStroke] = []
         var markErasures = false
+        /// The page image the erasures were made on; on another they're left out, as in the export.
+        var erasedOn: String?
 
         /// Whether `other` is the same page with the same changes but for the eraser's.
         func differsOnlyInErasing(from other: Key) -> Bool {
@@ -66,6 +70,7 @@ final class PreviewModel {
             a.erasures = []; b.erasures = []
             a.markErasures = false; b.markErasures = false
             a.needsAfter = false; b.needsAfter = false
+            a.erasedOn = nil; b.erasedOn = nil
             return a == b
         }
     }
@@ -151,7 +156,9 @@ final class PreviewModel {
                                   beforeFits: [], afterFits: [], afterMeasurement: nil, report: nil,
                                   beforeBytes: image.data.count, afterBytes: nil, isJPEG: image.encoding == .jpeg,
                                   mode: key.mode)
-        preview.erasures = key.erasures
+        preview.fingerprint = image.fingerprint
+        let erasures = key.erasedOn == nil || key.erasedOn == preview.fingerprint ? key.erasures : []
+        preview.erasures = erasures
         preview.paper = EdgeArtifacts.paperColor(of: raster)
         // As the export does it (PDFStraightener.processPage): edge marks found on the original,
         // the corrections, then the changes made with them.
@@ -159,7 +166,7 @@ final class PreviewModel {
         let artifacts = key.removeEdges
             ? EdgeArtifacts.find(raster, analysis: original, dpi: image.dpi > 0 ? image.dpi : nil) : []
         if key.removeEdges { preview.edgeMarks = artifacts.count }
-        guard key.mode != .off || key.numbering != nil || !artifacts.isEmpty || !key.erasures.isEmpty
+        guard key.mode != .off || key.numbering != nil || !artifacts.isEmpty || !erasures.isEmpty
                 || key.needsAfter else {
             preview.beforeFits = original.fits
             return preview
@@ -187,13 +194,13 @@ final class PreviewModel {
         preview.marks = MarkPicker(cleaned, fits: original.fits)
         let plain = corrections.isEmpty ? raster : Straightener.apply(corrections, to: raster)
         var output = plain
-        if key.numbering != nil || !artifacts.isEmpty || !key.erasures.isEmpty {
+        if key.numbering != nil || !artifacts.isEmpty || !erasures.isEmpty {
             try Task.checkCancellation()
             let stages = PageNumberRenderer.renderStages(raster, corrections: corrections, numbering: key.numbering,
-                                                         artifacts: artifacts, erasures: key.erasures)
+                                                         artifacts: artifacts, erasures: erasures)
             output = stages.page
             let marked = key.markEdges ? artifacts : []
-            let erased = key.markErasures ? key.erasures : []
+            let erased = key.markErasures ? erasures : []
             if key.numbering != nil || !marked.isEmpty || !erased.isEmpty {
                 preview.numberMarks = PageNumberMarks(drawing: key.numbering, artifacts: marked, erasures: erased,
                                                       corrections: corrections, original: raster, plain: plain, cleaned: stages.cleaned,

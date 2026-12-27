@@ -16,6 +16,8 @@ nonisolated struct PageState: Sendable {
     var status: Status = .waiting
     var reason: String?
     var image: PageImageInfo?
+    /// Identifies the page's image (`PageImage.fingerprint`).
+    var fingerprint: String?
     var report: PageReport?
     /// Staff angle and bend before straightening.
     var before: PageMeasurement?
@@ -168,6 +170,7 @@ final class PacketSession {
                 state.reason = reason
             case .image(let image):
                 state.image = PageImageInfo(image)
+                state.fingerprint = image.fingerprint
                 state.thumbnail = PageImageCodec.thumbnail(image, maxPixelSize: 240)
                 let raster = try PageImageCodec.decode(image)
                 let dpi = image.dpi > 0 ? image.dpi : nil

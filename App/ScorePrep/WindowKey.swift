@@ -9,7 +9,8 @@ import SwiftUI
 ///   the page list would remove the selected page from the packet.
 /// - Esc: cancels a sweep of the mark tool, rather than leaving erase mode. While the mouse is down
 ///   AppKit takes key presses off the event queue and drops them, before event monitors, so the key
-///   itself is watched as well. `onPress` may be called more than once for one press.
+///   itself is watched as well. `onPress` may be called more than once for one press. If the key is
+///   still down when `isActive` ends, its repeats are used up until it's released.
 /// - A letter, except in a text field: chooses a tool in erase mode.
 struct WindowKey: NSViewRepresentable {
     enum Key: Equatable {
@@ -48,17 +49,26 @@ struct WindowKey: NSViewRepresentable {
     }
 
     static func dismantleNSView(_ view: KeyView, coordinator: ()) {
-        view.isActive = false
+        view.stop()
     }
 
     final class KeyView: NSView {
         var key = Key.delete
         var onPress: (() -> Void)?
         var isActive = false {
-            didSet { if isActive != oldValue { restart() } }
+            didSet {
+                guard isActive != oldValue else { return }
+                if !isActive, key == .escape, isDown {
+                    isWaitingForRelease = true
+                } else {
+                    restart()
+                }
+            }
         }
         private var monitor: Any?
         private var timer: Timer?
+        private var wasDown = false
+        private var isWaitingForRelease = false
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
@@ -68,11 +78,21 @@ struct WindowKey: NSViewRepresentable {
         }
 
         private func restart() {
+            stop()
+            guard isActive, window != nil else { return }
+            start()
+        }
+
+        func stop() {
             if let monitor { NSEvent.removeMonitor(monitor) }
             monitor = nil
             timer?.invalidate()
             timer = nil
-            guard isActive, window != nil else { return }
+            wasDown = false
+            isWaitingForRelease = false
+        }
+
+        private func start() {
             monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
                 guard let self else { return event }
                 return self.handle(event)
@@ -86,11 +106,18 @@ struct WindowKey: NSViewRepresentable {
             self.timer = timer
         }
 
+        private var isDown: Bool {
+            key.codes.contains { CGEventSource.keyState(.combinedSessionState, key: $0) }
+        }
+
         private func checkKey() {
-            guard key.codes.contains(where: { CGEventSource.keyState(.combinedSessionState, key: $0) }) else { return }
-            timer?.invalidate()
-            timer = nil
-            onPress?()
+            let down = isDown
+            defer { wasDown = down }
+            if isWaitingForRelease {
+                if !down { stop() }
+            } else if down, !wasDown {
+                onPress?()
+            }
         }
 
         /// Returns nil when the event was used here.
@@ -98,6 +125,11 @@ struct WindowKey: NSViewRepresentable {
             guard let window, event.window === window, key.matches(event),
                   event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,
                   key == .escape || !(window.firstResponder is NSText) else { return event }
+            if isWaitingForRelease {
+                if event.isARepeat { return nil }
+                stop()
+                return event
+            }
             // Holding Delete down deletes only one stroke.
             if !event.isARepeat { onPress?() }
             return nil

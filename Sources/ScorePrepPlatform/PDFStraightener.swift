@@ -25,15 +25,19 @@ public struct PacketPage: Sendable, Equatable {
     public var removeEdges: Bool
     /// What was erased by hand (Feature J).
     public var erasures: [EraserStroke]
+    /// The image it was erased on (`PageImage.fingerprint`). If the page now has another one, the
+    /// erasures would hit the wrong places and are left out. Nil: not known, always erased.
+    public var erasedOn: String?
 
     public init(source: Int, page: Int, mode: StraightenMode = .automatic, numbering: PageNumberDrawing? = nil,
-                removeEdges: Bool = false, erasures: [EraserStroke] = []) {
+                removeEdges: Bool = false, erasures: [EraserStroke] = [], erasedOn: String? = nil) {
         self.source = source
         self.page = page
         self.mode = mode
         self.numbering = numbering
         self.removeEdges = removeEdges
         self.erasures = erasures
+        self.erasedOn = erasedOn
     }
 }
 
@@ -101,6 +105,8 @@ public struct PDFPageResult: Sendable, Codable {
     public var numberDrawn: String?
     /// How many copy edges and shadows were whited out (Feature E), if any.
     public var edgesRemoved: Int?
+    /// True if what was erased by hand was left out because the page's image has changed.
+    public var erasuresHeldBack: Bool?
     /// Staff angle and bend measured on the input page.
     public var before: PageMeasurement?
     /// Encoded image size before and after (bytes; uncompressed sample size for Flate images).
@@ -182,7 +188,8 @@ public enum PDFStraightener {
         // Collect page images (cheap: JPEG bytes are copied, not decoded).
         var results = [PDFPageResult?](repeating: nil, count: n + 1)
         var work: [(Int, PageImage, PacketPage)] = []
-        for (i, packetPage) in pages.enumerated() {
+        var heldBack: Set<Int> = []
+        for (i, var packetPage) in pages.enumerated() {
             let number = i + 1
             guard pdfs.indices.contains(packetPage.source),
                   (1...max(1, pdfs[packetPage.source].pageCount)).contains(packetPage.page)
@@ -195,6 +202,11 @@ public enum PDFStraightener {
                 result.reason = reason
                 results[number] = result
             case .image(let image):
+                if !packetPage.erasures.isEmpty, let on = packetPage.erasedOn, on != image.fingerprint {
+                    packetPage.erasures = []
+                    heldBack.insert(number)
+                    result.erasuresHeldBack = true
+                }
                 if packetPage.mode == .off && packetPage.numbering == nil && !packetPage.removeEdges
                     && packetPage.erasures.isEmpty {
                     result.image = PageImageInfo(image)
@@ -229,6 +241,7 @@ public enum PDFStraightener {
                 var result = partial
                 result.source = pages[result.page - 1].source
                 result.sourcePage = pages[result.page - 1].page
+                if heldBack.contains(result.page) { result.erasuresHeldBack = true }
                 results[result.page] = result
                 encoded[result.page] = image
                 done += 1

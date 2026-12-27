@@ -73,6 +73,16 @@ nonisolated struct PacketPageEntry: Codable, Sendable, Hashable, Identifiable {
     var removeEdges = true
     /// What was erased by hand (Feature J), in the scan page's own pixels.
     var erasures: [EraserStroke] = []
+    /// The page image they were made on (`PageImage.fingerprint`); nil if there are none, or if they
+    /// were made before this was saved. On another image (a new scan of the page) they aren't applied.
+    var erasedOn: String?
+
+    /// Whether the erasures are held back because the page's image, `fingerprint`, isn't the one
+    /// they were made on.
+    func holdsBackErasures(on fingerprint: String?) -> Bool {
+        guard !erasures.isEmpty, let erasedOn, let fingerprint else { return false }
+        return erasedOn != fingerprint
+    }
 }
 
 nonisolated extension PacketPageEntry {
@@ -85,6 +95,7 @@ nonisolated extension PacketPageEntry {
         numbering = try c.decodeIfPresent(PageNumberEdit.self, forKey: .numbering)
         removeEdges = try c.decodeIfPresent(Bool.self, forKey: .removeEdges) ?? true
         erasures = try c.decodeIfPresent([EraserStroke].self, forKey: .erasures) ?? []
+        erasedOn = try c.decodeIfPresent(String.self, forKey: .erasedOn)
     }
 }
 

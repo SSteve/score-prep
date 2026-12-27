@@ -619,7 +619,8 @@ Not planned: Béziers (slow to use, and the area around a mark is usually blank)
 - [x] Steve tries the brush in the app (2026-12-26: working well)
 - [x] J2: erase the whole mark touched, highlighted before the mouse is released, stopping at the staves (built 2026-12-26, with tests)
 - [x] Steve tries erasing whole marks in the app (2026-12-26: dragging across marks and Esc work)
-- [ ] Code review, then merge into `main`
+- [x] Code review (2026-12-27). Fixed: in swipe mode a drag past the divider erased under the original, and zooming during a drag could leave it unfinished; Esc held past the end of a canceled sweep left erase mode; erasures were applied to a new scan of the page (now held back, with a banner and an export warning). Measured and left alone: cleaning noise beside staves (2,386 marks on 74 real pages: 4 pixel columns of one page's staff lines changed). Left as is: memory for cached previews with very large erasures in Review.
+- [ ] Merge into `main`
 
 ---
 
@@ -785,3 +786,6 @@ For now the app runs only on Steve's Mac (signed to run locally, no sandbox). Be
 | 2026-12-23 | A best guess isn't exported until it is dragged or kept with Keep Here, even if page numbers are approved: 7 of the 17 blocked pages already have their number printed. |
 | 2026-12-25 | Feature J: a variable-size brush first, then a tool that erases the mark it touches; in a separate erase mode; not over staves, but between them (Steve). No Béziers; polygons only if big areas prove tedious. |
 | 2026-12-25 | The brush fills everything under it with the paper color, and erasing never moves the page. |
+| 2026-12-26 | Eraser strokes can be selected and deleted, also in Review (Steve). |
+| 2026-12-26 | Mark tool: dragging collects every mark touched, Esc cancels, and ink that is left beats an erased area beside it; small marks nearby aren't picked up by themselves (Steve). B and M choose the tool. |
+| 2026-12-27 | Erasures belong to the page image they were made on. If the scan is replaced they are held back, not deleted, until Steve applies or discards them. |

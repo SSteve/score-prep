@@ -5,7 +5,7 @@ import ScorePrepPlatform
 import SwiftUI
 
 /// A page number whose place a person decides (Feature I), shown on the "after" side in green: a
-/// best guess to drag into place, or a number already placed. Or one the program adds by itself,
+/// best guess to drag into place, or a number already placed. Or one the program adds, moves or replaces by itself,
 /// which is part of the page's preview (in blue) and turns green when it is dragged. It floats over the page's preview
 /// rather than being drawn into it, so moving it is immediate; the export draws it in the same place.
 struct ManualNumber {

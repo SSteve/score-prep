@@ -61,12 +61,12 @@ add results, and log decisions in its "Decisions log" table.
   export draws only drawings exactly as approved. In the app, `PageNumberMarks` draws the boxes and
   onion skin on the "after" side; `HoldKeys` shows the page as it was while Space is held, only what is removed while ← is
   held and only what is added while → is held (only on a page with a change; elsewhere the keys work as usual). `SCOREPREP_READER_DEBUG=DIR` saves the images given to Vision.
-- Numbers placed by hand (Feature I): for an add that can't be made, `PageNumberLayoutResult.guess` offers a place;
+- Numbers placed by hand (Feature I): for an add, move or replacement that can't be made, `PageNumberLayoutResult.guess` offers a place;
   dragging it saves a `PageNumberPlacement` (original page's pixels) in the page's `PageNumberEdit`, which overrides
-  the layout. Such a drawing has `manual` set: no white-outs, may lie over ink, and it doesn't count in `inkOffset`,
+  the layout. Such a drawing has `manual` set: no white-outs but the old number of a move or replacement, may lie over ink, and it doesn't count in `inkOffset`,
   so the page stays still under it. A guess is never exported. For a
   `printedUnread` page the place is in `anyway` instead, shown only once Steve clicks Add Number Anyway. A number the
-  program adds by itself can be dragged too (`ManualNumber.State.automatic`); it then has `manual` set but keeps its
+  program adds, moves or replaces by itself can be dragged too (`ManualNumber.State.automatic`); it then has `manual` set but keeps its
   `cutOffArea`, so a cut-off number's remains stay removed, and `automaticPlace`, which counts in
   `inkOffset` in its stead, so the page doesn't shift. In the app `ManualNumberView` shows it in green over
   the preview, not in it (`PreviewModel.Key.needsAfter`).

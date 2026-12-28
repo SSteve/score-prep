@@ -233,8 +233,9 @@ public struct PageNumberLayoutResult: Sendable, Equatable {
     /// page is left as it is, and that's not a problem: in a check of 20 such pages, 19 had their
     /// number printed (Steve, 2026-12-17). The mark, in the original page's pixels.
     public var printedUnread: PixelRect?
-    /// For a number that can't be added by itself (`problem` is set): the best guess at its place,
-    /// for a person to drag from (Feature I). Never drawn on the page until it has been placed.
+    /// For a number that can't be added, moved or replaced by itself (`problem` is set): the best guess at its place,
+    /// for a person to drag from (Feature I). Never drawn on the page until it has been placed,
+    /// and until then an old number stays too (the guess has no white-outs).
     public var guess: PageNumberDrawing?
     /// With `printedUnread`: where the number would go if a person decides to add it anyway, e.g.
     /// because the printed one is mostly cut off (fa26-2 p. 23). Unlike `guess` it isn't shown
@@ -274,9 +275,9 @@ public struct PageNumberDrawing: Sendable, Codable, Equatable, Hashable {
     /// If set, small ink touching the top edge of the page inside this area is removed: the
     /// remains of a number cut off by the scanner.
     public var cutOffArea: PixelRect?
-    /// A person decides this number's place (Feature I). It may lie over ink, nothing is whited out
-    /// for it (but if the program could add it by itself, a cut-off number's remains still are:
-    /// `cutOffArea`), and where it is put never moves the page (`automaticPlace`).
+    /// A person decides this number's place (Feature I). It may lie over ink, and
+    /// nothing is whited out for it but the old number it replaces (`whiteOuts`) and, if the program
+    /// could add it by itself, a cut-off number's remains (`cutOffArea`), and where it is put never moves the page (`automaticPlace`).
     public var manual: Bool
     /// For a number placed by hand that the program could add by itself: where it would have put it.
     /// The page is moved (`inkOffset`) as for that place, so that it stays still when the number is moved.
@@ -396,17 +397,23 @@ public enum PageNumberLayout {
             guard p.change != .none, let number = p.number else { return PageNumberLayoutResult() }
             let summary = p.song.flatMap { songSummaries[$0] } ?? packet
             let decided = drawing(for: p, number: number, input: inputs[i], summary: summary, fallbackFont: packet?.font)
-            // A person's place for an added number overrides everything: they can see the page.
-            if p.change == .add, let place = p.placement {
+            // A person's place for a new number overrides everything: they can see the page. An old
+            // number that it replaces is still whited out.
+            if p.change != .removeLetter, let place = p.placement {
                 switch decided {
                 case .success(let d):
                     // Moving the program's own number doesn't bring back the remains it removes.
                     var moved = manual(d, at: place)
+                    moved.whiteOuts = d.whiteOuts
                     moved.cutOffArea = d.cutOffArea
                     moved.automaticPlace = PageNumberPlacement(d)
                     return PageNumberLayoutResult(drawing: moved)
                 case .failure(let e):
-                    if let d = e.drawing { return PageNumberLayoutResult(drawing: manual(d, at: place)) }
+                    if let d = e.drawing {
+                        var placed = manual(d, at: place)
+                        placed.whiteOuts = d.whiteOuts
+                        return PageNumberLayoutResult(drawing: placed)
+                    }
                 }
             }
             switch decided {
@@ -415,14 +422,14 @@ public enum PageNumberLayout {
                 return PageNumberLayoutResult(printedUnread: e.mark,
                                               anyway: e.drawing.flatMap { bestGuess($0, on: inputs[i].geometry) })
             case .failure(let e):
-                let guess = p.change == .add ? e.drawing.flatMap { bestGuess($0, on: inputs[i].geometry) } : nil
+                let guess = e.drawing.flatMap { bestGuess($0, on: inputs[i].geometry) }
                 return PageNumberLayoutResult(problem: e.problem, blockedDrawing: e.drawing, guess: guess)
             }
         }
     }
 
-    /// `drawing`'s number, looking the same, where a person put it. Only the number: nothing is
-    /// whited out (Steve, 2026-12-23: erasing by hand is Feature J).
+    /// `drawing`'s number, looking the same, where a person put it. Only the number, without
+    /// anything whited out.
     static func manual(_ drawing: PageNumberDrawing, at place: PageNumberPlacement) -> PageNumberDrawing {
         var d = drawing
         d.side = place.side

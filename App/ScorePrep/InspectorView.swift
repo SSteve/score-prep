@@ -161,10 +161,11 @@ struct InspectorView: View {
             if isReviewing {
                 LabeledContent {
                     Button("Keep Here") { onNumberAction([row.id], .place(PageNumberPlacement(guess))) }
-                        .help("Add the number where it is shown, without moving it.")
+                        .help("Use the place where the number is shown, without moving it.")
                 } label: {
                     Text("Place")
-                    Text("Drag the green number into place. It isn't added until you do.")
+                    Text(row.reviewed.change == .add ? "Drag the green number into place. It isn't added until you do."
+                         : "Drag the green number into place. The old number stays until you do.")
                 }
             } else {
                 LabeledContent("Place") { Text("Turn on Review (⌘R) to place it by hand.") }
@@ -185,9 +186,9 @@ struct InspectorView: View {
         } else if row.isPlacedByHand {
             LabeledContent("Place") {
                 Button("Undo Placement") { onNumberAction([row.id], .place(nil)) }
-                    .help("Go back to where the program puts the number, if it can add it.")
+                    .help("Go back to where the program puts the number, if it can.")
             }
-        } else if isReviewing, row.change == .add {
+        } else if isReviewing, row.canMoveNumber {
             LabeledContent("Place") { Text("Drag the number on the page to move it.") }
         }
     }

@@ -20,8 +20,8 @@ public struct PageNumberEdit: Sendable, Codable, Equatable, Hashable {
     /// true: the page itself is never changed (nothing added, whited out or moved), though it keeps
     /// its number for the song, e.g. when the number is printed but wasn't found.
     public var leaveAsIs: Bool
-    /// Where a person put the page's added number (Feature I); nil: where the layout puts it.
-    /// Only used while the page needs a number added.
+    /// Where a person put the page's new number (Feature I); nil: where the layout puts it.
+    /// Only used while the page needs a number added, moved or replaced.
     public var placement: PageNumberPlacement?
 
     public init(number: Number = .automatic, songStart: Bool? = nil, leaveAsIs: Bool = false,
@@ -113,7 +113,7 @@ public struct ReviewedPage: Sendable, Equatable {
     public var neededChange: PageNumberChange = .none
     /// A person chose to leave the page as it is (`PageNumberEdit.leaveAsIs`).
     public var leftAsIs = false
-    /// Where a person put the number to add (`PageNumberEdit.placement`).
+    /// Where a person put the new number (`PageNumberEdit.placement`).
     public var placement: PageNumberPlacement?
 
     /// True when nobody, neither the sequencer nor a person, has decided the page's number.

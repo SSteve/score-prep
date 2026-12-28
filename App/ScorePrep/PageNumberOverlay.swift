@@ -14,7 +14,7 @@ struct PageNumberOverlayInfo: Equatable {
     var needsAttention: Bool
     /// Why the proposed change can't be made, if it can't.
     var problem: String?
-    /// The number is added where a person put it, or waits to be put somewhere (Feature I).
+    /// The new number goes where a person put it, or waits to be put somewhere (Feature I).
     var isPlacedByHand: Bool
     var canPlace: Bool
 

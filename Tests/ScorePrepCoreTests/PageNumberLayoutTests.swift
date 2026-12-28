@@ -376,6 +376,42 @@ import Testing
         #expect(moved.text == "4" && moved.digitHeight == automatic.digitHeight && moved.font == automatic.font)
     }
 
+    /// A number to move or replace can be placed by hand too, whether the program can do it or not.
+    /// The old number is whited out then, but not while the new one is only offered.
+    @Test(arguments: [PageNumberChange.move, .replace], [true, false])
+    func movedAndReplacedNumbersCanBePlaced(change: PageNumberChange, isBlocked: Bool) throws {
+        // The old number is in the right corner; an even page's goes on the left.
+        let old = PixelRect(x: 860, y: 110, width: 24, height: 30)
+        let value = change == .move ? 4 : 7
+        let writing = isBlocked ? [PixelRect(x: 100, y: 105, width: 300, height: 40)] : []
+        let inputs = [Self.input(printed: Self.ref, value: 3), Self.input(printed: old, value: value, ink: writing)]
+        let refPage = Self.reviewed(1, number: 3, printed: Self.ref, value: 3, change: .none)
+        var page = Self.reviewed(2, number: 4, printed: old, value: value, change: change)
+        let before = PageNumberLayout.plan([refPage, page], inputs: inputs)[1]
+        if isBlocked {
+            #expect(before.problem != nil && before.drawing == nil)
+            let guess = try #require(before.guess)
+            #expect(guess.text == "4" && guess.side == .left && guess.whiteOuts.isEmpty)
+        } else {
+            #expect(before.drawing?.whiteOuts.isEmpty == false)
+        }
+        page.placement = PageNumberPlacement(side: .left, outerX: 420, baselineY: 70)
+        let after = PageNumberLayout.plan([refPage, page], inputs: inputs)[1]
+        #expect(after.problem == nil && after.guess == nil)
+        let d = try #require(after.drawing)
+        #expect(d.manual && d.text == "4" && PageNumberPlacement(d) == page.placement)
+        #expect(d.whiteOuts.contains { $0.contains(old) })
+        #expect(d.automaticPlace == before.drawing.map(PageNumberPlacement.init))
+    }
+
+    /// Without the old number's mark it can't be whited out, so placing would leave two numbers.
+    @Test func numberIsNotPlacedWhenTheOldOneIsntFound() {
+        var page = Self.reviewed(1, number: 4, printed: Self.ref, value: 4, change: .move)
+        page.placement = PageNumberPlacement(side: .left, outerX: 420, baselineY: 70)
+        let r = PageNumberLayout.plan([page], inputs: [Self.input(printed: nil)])[0]
+        #expect(r.problem == .oldNumberNotFound && r.drawing == nil && r.guess == nil)
+    }
+
     @Test func guessIsKeptOnThePage() throws {
         let off = PageNumberDrawing(text: "12", font: "Helvetica", digitHeight: 30, side: .left, outerX: -20, baselineY: 10,
                                     ink: 40, whiteOuts: [])

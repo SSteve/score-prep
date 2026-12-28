@@ -66,6 +66,28 @@ import Testing
         #expect(PageNumberLayout.plan(PageNumberReview.review(plan, edits: [1: edit]), inputs: inputs)[1].drawing == anyway)
     }
 
+    /// sp26 p. 5: the 4 is printed on the right, and something is in the way on the left. Placed by
+    /// hand, the old 4 goes, and the page stays where it was.
+    @Test(.enabled(if: scan("SMC Spring 2026 marked music.pdf") != nil)) func blockedMoveCanBePlacedByHand() async throws {
+        let url = try #require(scan("SMC Spring 2026 marked music.pdf"))
+        let scans = try await PDFPageNumbers.scan(url, pages: Set(3...7))
+        let inputs = PDFPageNumbers.layoutInputs(scans) { _ in true }
+        let plan = PageNumberSequencer.plan(PDFPageNumbers.inputs(scans))
+        let reviewed = PageNumberReview.review(plan)
+        #expect(reviewed[2].change == .move)
+        let offered = PageNumberLayout.plan(reviewed, inputs: inputs)[2]
+        #expect(offered.drawing == nil && offered.problem != nil)
+        let guess = try #require(offered.guess)
+        #expect(guess.text == "4" && guess.side == .left)
+        let edit = PageNumberEdit(placement: PageNumberPlacement(guess))
+        let placed = try #require(PageNumberLayout.plan(PageNumberReview.review(plan, edits: [2: edit]), inputs: inputs)[2].drawing)
+        #expect(placed.manual && placed.whiteOuts.count == 1)
+        guard case .image(let image) = try ScanPDF(url: url).content(ofPage: 5) else { Issue.record("no image"); return }
+        let raster = try PageImageCodec.decode(image)
+        #expect(PageNumberRenderer.corrections(for: raster, options: .init(), numbering: placed).corrections
+                == PageNumberRenderer.corrections(for: raster, options: .init(), numbering: nil).corrections)
+    }
+
     /// sp25-1: the Te Deum, numbered at the bottom, with p. 4 (p. 17) missing.
     @Test(.enabled(if: scan("SMC spring 25 part 1 marked.pdf") != nil)) func spring2025part1() async throws {
         let p = try await Self.plan("SMC spring 25 part 1 marked.pdf", pages: 14...29)

@@ -417,11 +417,11 @@ struct ContentView: View {
     }
 
     /// The page-number change in the selected page's preview. A number placed by hand is shown over
-    /// the preview instead (`manualNumber`); the preview only has what goes with it: the remains of
-    /// a cut-off number removed, and the page moved as for the program's own place. Its place is left out, so moving it doesn't make a new preview.
+    /// the preview instead (`manualNumber`); the preview only has what goes with it: the old number
+    /// or the remains of a cut-off one removed, and the page moved as for the program's own place. Its place is left out, so moving it doesn't make a new preview.
     private var previewNumbering: PageNumberDrawing? {
         guard var drawing = shownNumbering, drawing.manual else { return shownNumbering }
-        guard drawing.automaticPlace != nil else { return nil }
+        guard drawing.automaticPlace != nil || !drawing.whiteOuts.isEmpty else { return nil }
         drawing.outerX = 0
         drawing.baselineY = 0
         return drawing
@@ -436,7 +436,7 @@ struct ContentView: View {
             return ManualNumber(drawing: drawing, state: .placed, onMove: onMove)
         }
         guard showPageNumbers, let row = numbers.row(id) else { return nil }
-        if row.change == .add, let drawing = row.layout.drawing {
+        if row.canMoveNumber, let drawing = row.layout.drawing {
             return ManualNumber(drawing: drawing, state: .automatic,
                                 isInPreview: previews.preview?.drawnNumbering == drawing, onMove: onMove)
         }

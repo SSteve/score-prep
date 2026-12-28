@@ -5,12 +5,21 @@ import ScorePrepPlatform
 import SwiftUI
 
 /// A page number whose place a person decides (Feature I), shown on the "after" side in green: a
-/// best guess to drag into place, or a number already placed. It floats over the page's preview
+/// best guess to drag into place, or a number already placed. Or one the program adds by itself,
+/// which is part of the page's preview (in blue) and turns green when it is dragged. It floats over the page's preview
 /// rather than being drawn into it, so moving it is immediate; the export draws it in the same place.
 struct ManualNumber {
+    enum State {
+        /// Only a guess, which isn't exported until it has been placed.
+        case guess
+        /// Placed by a person.
+        case placed
+        /// Where the program puts it; dragging it makes it `placed`.
+        case automatic
+    }
+
     var drawing: PageNumberDrawing
-    /// false: only a guess, which isn't exported until it has been placed.
-    var isPlaced: Bool
+    var state: State
     /// Called with the new place when the number has been dragged; nil if it can't be moved here.
     var onMove: ((PageNumberPlacement) -> Void)?
 }
@@ -59,17 +68,28 @@ struct ManualNumberView: View {
                                                  corrections: corrections, page: page) {
             let width = box.width * s + 2 * Self.pad, height = box.height * s + 2 * Self.pad
             let visible = box.maxX * s + Self.pad > hiddenBefore
-            Canvas { context, _ in draw(in: context, box: box, fontSize: fontSize, scale: s) }
+            Canvas { context, _ in
+                // The preview shows an automatic number until it is dragged.
+                if number.state != .automatic || current != nil { draw(in: context, box: box, fontSize: fontSize, scale: s) }
+            }
                 .frame(width: width, height: height)
                 .contentShape(Rectangle())
                 .pointerStyle(current?.isActive == true ? .grabActive : .grabIdle)
                 .gesture(dragGesture(scale: s, page: page))
                 .allowsHitTesting(number.onMove != nil && (visible || current?.isActive == true))
-                .help(number.isPlaced ? "Drag to move the page number" : "Drag the page number into place")
+                .help(number.state == .guess ? "Drag the page number into place" : "Drag to move the page number")
                 .accessibilityElement()
                 .accessibilityLabel("Page number \(number.drawing.text)")
-                .accessibilityValue(number.isPlaced ? "Placed by you" : "Not placed yet")
+                .accessibilityValue(accessibilityState)
                 .offset(x: box.x * s - Self.pad, y: box.y * s - Self.pad)
+        }
+    }
+
+    private var accessibilityState: String {
+        switch number.state {
+        case .guess: "Not placed yet"
+        case .placed: "Placed by you"
+        case .automatic: "Placed automatically"
         }
     }
 
@@ -106,7 +126,7 @@ struct ManualNumberView: View {
         let outline = CGRect(x: 0, y: 0, width: box.width * s + 2 * Self.pad, height: box.height * s + 2 * Self.pad)
             .insetBy(dx: 2, dy: 2)
         context.stroke(Path(outline), with: .color(Self.green),
-                       style: StrokeStyle(lineWidth: 2, dash: number.isPlaced ? [] : [6, 4]))
+                       style: StrokeStyle(lineWidth: 2, dash: number.state == .guess ? [6, 4] : []))
     }
 }
 

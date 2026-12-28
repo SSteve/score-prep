@@ -409,27 +409,37 @@ struct ContentView: View {
         }
         previews.show(.init(url: url, page: entry.page, mode: entry.mode, jpegQuality: document.project.jpegQuality,
                             numbering: previewNumbering, removeEdges: entry.removeEdges, markEdges: showPageNumbers,
-                            needsAfter: manualNumber != nil || (isErasing && entry.mode == .off),
+                            needsAfter: manualNumber.map { $0.state != .automatic } ?? false || (isErasing && entry.mode == .off),
                             erasures: entry.erasures,
                             markErasures: showPageNumbers && !isErasing && !entry.erasures.isEmpty,
                             erasedOn: entry.erasedOn))
     }
 
     /// The page-number change in the selected page's preview. A number placed by hand is shown over
-    /// the preview instead (`manualNumber`).
+    /// the preview instead (`manualNumber`); the preview only has the remains of a cut-off number
+    /// removed, if that goes with it. Its place is left out, so moving it doesn't make a new preview.
     private var previewNumbering: PageNumberDrawing? {
-        shownNumbering.flatMap { $0.manual ? nil : $0 }
+        guard var drawing = shownNumbering, drawing.manual else { return shownNumbering }
+        guard drawing.cutOffArea != nil else { return nil }
+        drawing.outerX = 0
+        drawing.baselineY = 0
+        return drawing
     }
 
-    /// The number placed by hand on the selected page or, while reviewing, offered for placing.
+    /// The number placed by hand on the selected page or, while reviewing, offered for placing or
+    /// added by the program, which can be moved.
     private var manualNumber: ManualNumber? {
         guard selection.count == 1, let id = selection.first else { return nil }
         let onMove: ((PageNumberPlacement) -> Void)? = showPageNumbers ? { numberAction([id], .place($0)) } : nil
         if let drawing = shownNumbering, drawing.manual {
-            return ManualNumber(drawing: drawing, isPlaced: true, onMove: onMove)
+            return ManualNumber(drawing: drawing, state: .placed, onMove: onMove)
         }
-        guard showPageNumbers, let guess = numbers.row(id)?.layout.guess else { return nil }
-        return ManualNumber(drawing: guess, isPlaced: false, onMove: onMove)
+        guard showPageNumbers, let row = numbers.row(id) else { return nil }
+        if row.change == .add, let drawing = row.layout.drawing {
+            return ManualNumber(drawing: drawing, state: .automatic, onMove: onMove)
+        }
+        guard let guess = row.layout.guess else { return nil }
+        return ManualNumber(drawing: guess, state: .guess, onMove: onMove)
     }
 
     /// The page-number change shown on the selected page: while reviewing page numbers, the

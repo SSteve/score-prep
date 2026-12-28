@@ -48,7 +48,8 @@ final class PreviewModel {
         var page: Int
         var mode: StraightenMode
         var jpegQuality: Int
-        /// The page-number change to show, if any.
+        /// The page-number change to show, if any. For a number placed by hand, only what is removed
+        /// is shown, and its place is left out (`ContentView.previewNumbering`).
         var numbering: PageNumberDrawing?
         /// Whether copy edges and shadows are whited out (Feature E), and whether they're marked
         /// on the page (while reviewing page numbers) or only removed.
@@ -64,9 +65,11 @@ final class PreviewModel {
         /// The page image the erasures were made on; on another they're left out, as in the export.
         var erasedOn: String?
 
-        /// Whether `other` is the same page with the same changes but for the eraser's.
-        func differsOnlyInErasing(from other: Key) -> Bool {
+        /// Whether `other` is the same page with the same changes but for the eraser's and the
+        /// page number's: what is worked on by hand on the page itself.
+        func differsOnlyInHandWork(from other: Key) -> Bool {
             var a = self, b = other
+            a.numbering = nil; b.numbering = nil
             a.erasures = []; b.erasures = []
             a.markErasures = false; b.markErasures = false
             a.needsAfter = false; b.needsAfter = false
@@ -104,8 +107,8 @@ final class PreviewModel {
             return
         }
         // Don't keep showing the previous page while this one loads. The same page stays after an
-        // eraser stroke, so the view keeps its place and erasing can go on.
-        if previous.map({ key.differsOnlyInErasing(from: $0) }) != true { preview = nil }
+        // eraser stroke or when its number is moved, so the view keeps its place and work can go on.
+        if previous.map({ key.differsOnlyInHandWork(from: $0) }) != true { preview = nil }
         isLoading = true
         task = Task {
             do {
@@ -197,7 +200,8 @@ final class PreviewModel {
         if key.numbering != nil || !artifacts.isEmpty || !erasures.isEmpty {
             try Task.checkCancellation()
             let stages = PageNumberRenderer.renderStages(raster, corrections: corrections, numbering: key.numbering,
-                                                         artifacts: artifacts, erasures: erasures)
+                                                         artifacts: artifacts, erasures: erasures,
+                                                         drawsNumber: key.numbering?.manual != true)
             output = stages.page
             let marked = key.markEdges ? artifacts : []
             let erased = key.markErasures ? erasures : []

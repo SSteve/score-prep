@@ -187,6 +187,8 @@ struct InspectorView: View {
                 Button("Undo Placement") { onNumberAction([row.id], .place(nil)) }
                     .help("Go back to where the program puts the number, if it can add it.")
             }
+        } else if isReviewing, row.change == .add {
+            LabeledContent("Place") { Text("Drag the number on the page to move it.") }
         }
     }
 

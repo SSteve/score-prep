@@ -47,8 +47,9 @@ nonisolated struct PageNumberMarks: Sendable {
         erased = erasures.compactMap { stroke in
             stroke.box.map { (stroke, Self.area($0, corrections: corrections)) }
         }
+        // A number placed by hand is shown over the page instead (`ManualNumberView`).
         newNumber = drawing.flatMap {
-            PageNumberRenderer.placement($0, corrections: corrections, page: (plain.width, plain.height)).map { CGRect($0.box) }
+            $0.manual ? nil : PageNumberRenderer.placement($0, corrections: corrections, page: (plain.width, plain.height)).map { CGRect($0.box) }
         }
         arrow = nil
         if let new = newNumber {

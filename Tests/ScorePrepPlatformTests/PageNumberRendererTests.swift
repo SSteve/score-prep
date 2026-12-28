@@ -168,5 +168,25 @@ import ScorePrepCore
             #expect(edge.x == 1 && edge.y == 1)
         }
     }
+
+    /// A moved automatic number: the remains of the cut-off one are removed wherever it is, and
+    /// the page is straightened the same, so the app can show it over one preview.
+    @Test func movedNumberStillRemovesCutOffRemains() throws {
+        var page = SyntheticPage().render(.init(rotationDegrees: 0.8))
+        let ch = page.channels
+        for y in 0..<10 { for x in 200..<215 { for c in 0..<ch { page.data[(y * page.width + x) * ch + c] = 20 } } }
+        var d = PageNumberDrawing(text: "4", font: "TimesNewRomanPSMT", digitHeight: 24, side: .left, outerX: 400,
+                                  baselineY: 60, ink: 40, whiteOuts: [],
+                                  cutOffArea: PixelRect(x: 150, y: 0, width: 120, height: 60), manual: true)
+        let first = PageNumberRenderer.corrections(for: page, options: .init(), numbering: d).corrections
+        let export = PageNumberRenderer.renderStages(page, corrections: first, numbering: d)
+        let preview = PageNumberRenderer.renderStages(page, corrections: first, numbering: d, drawsNumber: false)
+        #expect(preview.page == preview.cleaned && preview.cleaned == export.cleaned && export.page != export.cleaned)
+        var whole = page
+        PageNumberRenderer.whiteOut(d, in: &whole)
+        #expect(whole.data[(5 * page.width + 207) * ch] > 200)
+        d.outerX = 0; d.baselineY = 0
+        #expect(PageNumberRenderer.corrections(for: page, options: .init(), numbering: d).corrections == first)
+    }
 }
 #endif

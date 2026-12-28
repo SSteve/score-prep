@@ -603,15 +603,16 @@ A page that needs a number added, but where the program can't add one (something
 On a page marked "Printed, not read" (`printedUnread`), the program takes a number-sized mark for the page's own number and adds nothing. fa26-2 p. 23 shows why that must be possible to overrule: its printed 4 is mostly cut off, and typing 4 in the Number field changes nothing.
 
 - [x] An "Add Number Anyway" button in the inspector for such pages. It puts the number on the page in green, to drag as usual, in the song's font and size. What is left of the old number is erased by hand (Feature J). `PageNumberLayoutResult.anyway` is where it starts; taking it saves an ordinary placement, so "Undo Placement" and approval work as for other numbers placed by hand
-- [ ] Steve tries it in the app
+- [x] Steve tries it in the app (2026-12-27: "This works")
 - The green number isn't offered on these pages by itself: 19 of the 20 checked had their number printed.
 
-**Planned: move an automatically added number (2026-12-27, not built)**
+**Moving an automatically added number (2026-12-27)**
 
-Only numbers the program can't add by itself can be dragged; one it adds by itself (blue +) stays where the program puts it.
-
-- [ ] Let Steve drag an automatically added number in Review. It then counts as placed by hand (green), and "Undo Placement" puts it back. The layout already lets a saved placement override its own for any added number (`PageNumberLayout.plan`); what is missing is a way to start the drag in the app.
-- Open question: also for numbers that are replaced or moved? There the old number is whited out too, and a placement is ignored today.
+- [x] In Review, a number the program adds by itself (blue) can be dragged. While dragged and afterwards it is green, a number placed by hand like any other: "Undo Placement" puts it back, and it must be approved (again).
+- If the program also removes a cut-off number's remains, they stay removed (`cutOffArea` is kept in the moved drawing). For numbers it can't add by itself, nothing is removed, as before.
+- The page stays on screen while its preview is remade, so the zoom and place are kept.
+- [ ] Steve tries it in the app
+- Not for numbers that are replaced or moved to the outer corner: a placement is ignored there. Only if Steve asks.
 
 ### Feature J — Erase by hand (**done**, merged into `main` 2026-12-27)
 

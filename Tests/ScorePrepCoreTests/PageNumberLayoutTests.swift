@@ -357,6 +357,22 @@ import Testing
         #expect(r.printedUnread == nil && r.drawing.map(PageNumberPlacement.init) == place)
     }
 
+    /// A number the program adds by itself can be moved; what it removes stays removed.
+    @Test func movingAnAutomaticNumberKeepsTheCutOffRemainsRemoved() throws {
+        var edge = Self.input(printed: nil, ink: [PixelRect(x: 112, y: 0, width: 24, height: 12)])
+        edge.crowded = []
+        let inputs = [Self.input(printed: Self.ref, value: 3), edge]
+        let refPage = Self.reviewed(1, number: 3, printed: Self.ref, value: 3, change: .none)
+        var add = Self.reviewed(2, number: 4, printed: nil, change: .add)
+        let automatic = try #require(PageNumberLayout.plan([refPage, add], inputs: inputs)[1].drawing)
+        #expect(!automatic.manual && automatic.cutOffArea != nil)
+        add.placement = PageNumberPlacement(side: .left, outerX: 300, baselineY: 70)
+        let moved = try #require(PageNumberLayout.plan([refPage, add], inputs: inputs)[1].drawing)
+        #expect(moved.manual && PageNumberPlacement(moved) == add.placement)
+        #expect(moved.cutOffArea == automatic.cutOffArea)
+        #expect(moved.text == "4" && moved.digitHeight == automatic.digitHeight && moved.font == automatic.font)
+    }
+
     @Test func guessIsKeptOnThePage() throws {
         let off = PageNumberDrawing(text: "12", font: "Helvetica", digitHeight: 30, side: .left, outerX: -20, baselineY: 10,
                                     ink: 40, whiteOuts: [])

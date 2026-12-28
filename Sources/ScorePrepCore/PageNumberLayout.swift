@@ -275,7 +275,8 @@ public struct PageNumberDrawing: Sendable, Codable, Equatable, Hashable {
     /// remains of a number cut off by the scanner.
     public var cutOffArea: PixelRect?
     /// A person decides this number's place (Feature I). It may lie over ink, nothing is whited out
-    /// for it, and the page is straightened as if it weren't there, so it stays where it was put.
+    /// for it (but if the program could add it by itself, a cut-off number's remains still are:
+    /// `cutOffArea`), and the page is straightened as if it weren't there, so it stays where it was put.
     public var manual: Bool
 
     public init(text: String, font: String, digitHeight: Double, side: Side, outerX: Double, baselineY: Double,
@@ -390,11 +391,15 @@ public enum PageNumberLayout {
             let decided = drawing(for: p, number: number, input: inputs[i], summary: summary, fallbackFont: packet?.font)
             // A person's place for an added number overrides everything: they can see the page.
             if p.change == .add, let place = p.placement {
-                let like: PageNumberDrawing? = switch decided {
-                case .success(let d): d
-                case .failure(let e): e.drawing
+                switch decided {
+                case .success(let d):
+                    // Moving the program's own number doesn't bring back the remains it removes.
+                    var moved = manual(d, at: place)
+                    moved.cutOffArea = d.cutOffArea
+                    return PageNumberLayoutResult(drawing: moved)
+                case .failure(let e):
+                    if let d = e.drawing { return PageNumberLayoutResult(drawing: manual(d, at: place)) }
                 }
-                if let like { return PageNumberLayoutResult(drawing: manual(like, at: place)) }
             }
             switch decided {
             case .success(let d): return PageNumberLayoutResult(drawing: d)

@@ -95,7 +95,7 @@ public enum PageNumberRenderer {
                                    artifacts: [EdgeArtifact] = [], analysis: PageAnalysis? = nil)
         -> (corrections: [Correction], report: PageReport, analysis: PageAnalysis)
     {
-        let numbering = numbering?.manual == true ? nil : numbering
+        let numbering = numbering?.manual == true && numbering?.cutOffArea == nil ? nil : numbering
         guard numbering != nil || !artifacts.isEmpty else {
             return Straightener.corrections(for: image, options: options, analysis: analysis)
         }
@@ -103,7 +103,7 @@ public enum PageNumberRenderer {
         EdgeArtifacts.whiteOut(artifacts, in: &changed)
         if let numbering { whiteOut(numbering, in: &changed) }
         var ink = Binarizer.inkMask(changed)
-        if let box = numbering?.approximateBox {
+        if numbering?.manual != true, let box = numbering?.approximateBox {
             let x0 = max(0, Int(box.x.rounded(.down))), x1 = min(ink.width, Int(box.maxX.rounded(.up)))
             let y0 = max(0, Int(box.y.rounded(.down))), y1 = min(ink.height, Int(box.maxY.rounded(.up)))
             for y in y0..<max(y0, y1) { for x in x0..<max(x0, x1) { ink.bits[y * ink.width + x] = 1 } }
@@ -132,9 +132,11 @@ public enum PageNumberRenderer {
     }
 
     /// As `renderReportingChange`, and also `cleaned`: the page whited out and straightened, before
-    /// the number is drawn (the app shows what is removed and what is added on their own).
+    /// the number is drawn (the app shows what is removed and what is added on their own). Without
+    /// `drawsNumber`, `page` has no number either: the app shows one placed by hand over the page.
     public static func renderStages(_ image: Raster, corrections: [Correction], numbering: PageNumberDrawing?,
-                                    artifacts: [EdgeArtifact] = [], erasures: [EraserStroke] = [])
+                                    artifacts: [EdgeArtifact] = [], erasures: [EraserStroke] = [],
+                                    drawsNumber: Bool = true)
         -> (cleaned: Raster, page: Raster, numberingChanged: Bool, artifactsChanged: Bool) {
         var cleaned = image
         var changed = false
@@ -143,7 +145,7 @@ public enum PageNumberRenderer {
         Eraser.whiteOut(erasures, in: &cleaned)
         if !corrections.isEmpty { cleaned = Straightener.apply(corrections, to: cleaned) }
         var page = cleaned
-        if let numbering, drawNumber(numbering, corrections: corrections, on: &page) { changed = true }
+        if drawsNumber, let numbering, drawNumber(numbering, corrections: corrections, on: &page) { changed = true }
         return (cleaned, page, changed, artifactsChanged)
     }
 

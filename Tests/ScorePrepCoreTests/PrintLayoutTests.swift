@@ -9,7 +9,7 @@ import Testing
         for run in runs {
             for number in run.isEmpty ? [nil] : run {
                 pages.append(ReviewedPage(page: pages.count + 1, song: run.isEmpty ? nil : song, printed: nil,
-                                          number: number, status: .found, source: .automatic, change: .none))
+                                          number: number, status: run.isEmpty ? .noMusic : .found, source: .automatic, change: .none))
             }
             if !run.isEmpty { song += 1 }
         }
@@ -61,6 +61,20 @@ import Testing
         let layout = Self.plan([[1], [nil, nil]])
         #expect(layout.added(before: 1) == [.blank(before: 1)])
         #expect(layout.problems == [.noNumbers(song: 1)])
+    }
+
+    /// fa23-2 pp. 18–21, "Lo, How a Rose": music with only handwritten numbers is in no song.
+    @Test func musicInNoSong() {
+        var pages = Self.packet([[1, 2], [], [], [], [8, 9]])
+        for i in 2...4 { pages[i].status = .unknown }
+        let layout = PrintLayout.plan(pages)
+        // Its last page is on the right but is no program page, so the next song still gets a cover.
+        #expect(layout.added(before: 5) == [.blank(before: 5), .cover(before: 5)])
+        #expect(layout.problems == [.notInSong(first: 2, last: 4)])
+        // Once a person starts a song there, only its missing numbers are reported.
+        for i in 2...4 { pages[i].song = 1 }
+        for i in 5...6 { pages[i].song = 2 }
+        #expect(PrintLayout.plan(pages).problems == [.noNumbers(song: 1)])
     }
 
     @Test func emptyPacket() { #expect(Self.plan([]) == PrintLayout()) }

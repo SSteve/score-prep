@@ -14,6 +14,7 @@ struct ContentView: View {
     @State private var previews = PreviewModel()
     @State private var exporter = ExportModel()
     @State private var numbers = PageNumbersModel()
+    @State private var titleDraft = SongTitleDraft()
     @State private var overlayPlacement = PageNumberOverlayPlacement()
     /// Whether the page-number review is shown beside the page.
     @SceneStorage("showPageNumbers") private var showPageNumbers = false
@@ -67,7 +68,8 @@ struct ContentView: View {
                           preview: previews.preview, onSetMode: setMode, onSetRemoveEdges: setRemoveEdges,
                           onSetJPEGQuality: setJPEGQuality,
                           onGoToPage: { showGoTo(.packet) }, onGoToScanPage: { showGoTo(.scan($0)) },
-                          numbers: numbers, onSetSongTitle: setSongTitle, onNumberAction: numberAction, isReviewing: showPageNumbers)
+                          numbers: numbers, titleDraft: titleDraft, onCommitSongTitle: commitSongTitle,
+                          onNumberAction: numberAction, isReviewing: showPageNumbers)
                 .inspectorColumnWidth(min: 260, ideal: 300, max: 420)
         }
         .toolbar { toolbar }
@@ -551,6 +553,19 @@ struct ContentView: View {
         }
     }
 
+    /// Applies the title being typed, if any. Unchanged text is only applied with `accept` (Return),
+    /// which confirms a title read from the scan; no text goes back to that one.
+    private func commitSongTitle(accept: Bool) {
+        guard let page = titleDraft.page, let song = numbers.row(page)?.reviewed.song else { return }
+        let title = numbers.title(ofSong: song)
+        let typed = titleDraft.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if typed.isEmpty {
+            if let title, !title.isSuggestion { setSongTitle(song, nil) }
+        } else if typed != title?.text || (accept && title?.isSuggestion == true) {
+            setSongTitle(song, typed)
+        }
+    }
+
     /// Sets a song's title, on its first page only, so it stays with the song when songs are split.
     private func setSongTitle(_ song: Int, _ title: String?) {
         let pages = numbers.pages(ofSong: song)
@@ -722,10 +737,13 @@ struct ContentView: View {
     /// Exports both versions, first warning if page-number changes would be left out (not approved)
     /// or the printing version needs a check. Only approved changes are ever made.
     private func exportPDF() {
+        // ⌘E leaves the title field in focus, so apply what is typed there first.
+        commitSongTitle(accept: false)
         let project = document.project
+        numbers.update(project: project, session: session)
         // The printing version depends on every page's number. Reading goes on if it was stopped.
         guard numbers.pending == 0, numbers.rows.map(\.id) == project.pages.map(\.id) else {
-            session.sync(with: project)
+            if session.progress == nil { session.sync(with: project) }
             message = "The page numbers are still being read, and the printing version depends on them. Export again when the progress bar at the top of the window is gone."
             return
         }

@@ -42,6 +42,10 @@ struct PageNumbers: AsyncParsableCommand {
         var scans: [PDFPageNumberScan]?
     }
 
+    func validate() throws {
+        if json && printLayout { throw ValidationError("--print-layout can't be combined with --json") }
+    }
+
     func run() async throws {
         let url = URL(fileURLWithPath: input)
         let scans: [PDFPageNumberScan]
@@ -112,6 +116,8 @@ struct PageNumbers: AsyncParsableCommand {
         }
         for problem in layout.problems {
             switch problem {
+            case .notInSong(let first, let last):
+                print("  music in no song: p\(pages[first].page)–\(pages[last].page)")
             case .noNumbers(let song): print("  song \(song + 1) has no page numbers")
             case .wrongSide(let song, let page): print("  song \(song + 1): odd numbers on the left from p\(pages[page].page)")
             }

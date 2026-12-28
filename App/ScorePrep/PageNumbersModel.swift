@@ -141,6 +141,9 @@ final class PageNumbersModel {
         var warnings: [String] = []
         for problem in printLayout.problems {
             switch problem {
+            case .notInSong(let first, let last):
+                let pages = first == last ? "Packet page \(first + 1) has" : "Packet pages \(first + 1)–\(last + 1) have"
+                warnings.append("\(pages) music but \(first == last ? "is" : "are") in no song, so in the printing version no page is added before \(first == last ? "it" : "them"). In Review, right-click the first page of the song and choose Start a Song Here.")
             case .noNumbers(let song):
                 warnings.append("Song \(song + 1) has no page numbers, so in the printing version it starts on the right.")
             case .wrongSide(let song, let page):

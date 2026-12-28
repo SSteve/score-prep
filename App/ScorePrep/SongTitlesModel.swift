@@ -2,6 +2,15 @@ import Foundation
 import Observation
 import ScorePrepPlatform
 
+/// The song title being typed in the inspector. Kept outside the text field, with the page it is
+/// for, so that exporting or selecting another page can't lose it.
+@Observable
+final class SongTitleDraft {
+    /// The first page of the song whose title is being typed; nil when none is.
+    var page: UUID?
+    var text = ""
+}
+
 /// Titles read from the songs' first pages, suggested until Steve types or confirms one
 /// (Feature C). Read in the background, once per page; not saved with the project.
 @Observable

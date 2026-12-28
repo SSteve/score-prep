@@ -17,8 +17,9 @@ struct InspectorView: View {
     var onGoToScanPage: (UUID) -> Void
     /// The page-number review (Feature B), and edits to it.
     let numbers: PageNumbersModel
-    /// Sets the title of a song (by its index); nil: back to the one read from the scan.
-    var onSetSongTitle: (Int, String?) -> Void
+    /// The song title being typed, and applying it; `accept` also confirms one read from the scan.
+    let titleDraft: SongTitleDraft
+    var onCommitSongTitle: (_ accept: Bool) -> Void
     var onNumberAction: (Set<UUID>, PageNumberAction) -> Void
     /// Whether the changes are being reviewed, so a number waiting to be placed is on the page.
     var isReviewing = false
@@ -44,9 +45,10 @@ struct InspectorView: View {
             if selected.count == 1, let (index, entry) = selected.first {
                 pageSection(number: index + 1, entry: entry)
                 pageNumberSection(entry: entry)
-                if let song = numbers.row(entry.id)?.reviewed.song {
-                    SongSection(song: song, title: numbers.title(ofSong: song), onSetTitle: onSetSongTitle)
-                        .id(numbers.pages(ofSong: song).first)
+                if let song = numbers.row(entry.id)?.reviewed.song, let first = numbers.pages(ofSong: song).first {
+                    SongSection(song: song, firstPage: first, title: numbers.title(ofSong: song), draft: titleDraft,
+                                onCommit: onCommitSongTitle)
+                        .id(first)
                 }
                 straighteningSection(entry: entry, state: session.pageStates[entry.id])
                 edgesSection([entry])
@@ -329,28 +331,33 @@ struct InspectorView: View {
 /// The title of the selected page's song, printed on its cover page (Feature C).
 private struct SongSection: View {
     let song: Int
+    let firstPage: UUID
     let title: (text: String, isSuggestion: Bool)?
-    var onSetTitle: (Int, String?) -> Void
+    let draft: SongTitleDraft
+    var onCommit: (_ accept: Bool) -> Void
 
-    @State private var text = ""
     @FocusState private var isEditing: Bool
 
     var body: some View {
         Section {
-            // Typed text is applied on Return or when the field loses focus.
+            // Typed text is applied on Return, when the field loses focus or goes away, and on export.
             TextField("Title", text: Binding(
-                get: { isEditing ? text : title?.text ?? "" },
-                set: { text = $0 }
+                get: { draft.page == firstPage ? draft.text : title?.text ?? "" },
+                set: { if draft.page == firstPage { draft.text = $0 } }
             ), prompt: Text("None"))
             .focused($isEditing)
             // Return also confirms a title read from the scan as it is.
-            .onSubmit { commit(accept: true) }
+            .onSubmit { onCommit(true) }
             .onChange(of: isEditing) { _, editing in
-                if editing { text = title?.text ?? "" } else { commit(accept: false) }
+                if editing { begin() } else { end() }
             }
             if let title, title.isSuggestion {
                 LabeledContent("Read from the scan") {
-                    Button("Confirm") { onSetTitle(song, title.text) }
+                    Button("Confirm") {
+                        begin()
+                        onCommit(true)
+                        if !isEditing { draft.page = nil }
+                    }
                 }
             }
         } header: {
@@ -358,17 +365,21 @@ private struct SongSection: View {
         } footer: {
             Text("Printed on the cover page, if the printing version needs one. Leave empty to use the title read from the scan.")
         }
-        // Another song's page was selected while typing: this view goes away with its text.
-        .onDisappear { if isEditing { commit(accept: false) } }
+        // Another song's page was selected while typing.
+        .onDisappear(perform: end)
     }
 
-    private func commit(accept: Bool) {
-        let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if typed.isEmpty {
-            if let title, !title.isSuggestion { onSetTitle(song, nil) }
-        } else if typed != title?.text || (accept && title?.isSuggestion == true) {
-            onSetTitle(song, typed)
-        }
+    private func begin() {
+        guard draft.page != firstPage else { return }
+        onCommit(false)   // what was typed for another song, if anything
+        draft.text = title?.text ?? ""
+        draft.page = firstPage
+    }
+
+    private func end() {
+        guard draft.page == firstPage else { return }
+        onCommit(false)
+        draft.page = nil
     }
 }
 

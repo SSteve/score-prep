@@ -418,7 +418,7 @@ Fixed after Steve tried sp26 p. 4 (a move, shown as "Something is in the way"): 
 - [x] The button says how many changes it approves: "Approve All 7 Changes…". Edge marks aren't counted, as they need no approval.
 - [ ] Steve tries it in the app
 
-### Feature C — Printing and tablet versions (built on a branch; Steve to try it)
+### Feature C — Printing and tablet versions (built and reviewed on a branch)
 
 Make two versions from the same processed pages. Singers with printed music put tabs between songs, so in print every song starts on a new sheet, with its odd pages on the right.
 
@@ -435,7 +435,7 @@ Make two versions from the same processed pages. Singers with printed music put 
   | odd | even | blank page, then cover page |
 
 - **Cover page:** the song's title, on the otherwise blank odd page before a song that starts on an even page. One fixed position and size; no composer. Blank pages are empty.
-- **Front matter:** a program page directly before a song that starts even takes the place of its cover. Without one, a first song that starts even gets a cover.
+- **Front matter:** a program page (without music) directly before a song that starts even takes the place of its cover. Without one, a first song that starts even gets a cover.
 - **Scanned title pages** without a number count as the number before the next page: a title page followed by p. 3 is p. 2, so the song starts even and gets a cover; followed by p. 2 it is p. 1, so the song starts odd. (In `TestData/`, as found automatically: 10 songs start even this way, e.g. fa25 p. 31, and 20 start odd.) Nothing is ever added between a title page and the music.
 - **Export:** always writes both versions in one step.
 - **Never a blank in the middle of a song.** If a song's pages are reordered and renumbered, odd numbers still go on the right, even where that differs from the original printing. So the numbers after review (Feature B) decide, not the printed ones.
@@ -457,8 +457,8 @@ Make two versions from the same processed pages. Singers with printed music put 
 - [x] Core: the planner (`PrintLayout`), with tests. It gives the same 160 pages as Steve's Fall 2026 file, with all 12 added pages in the same places
 - [x] Platform: write both PDFs from one run, with blank and cover pages (`PacketOutput`, `CoverPage`)
 - [x] App: song titles, the added pages, exporting both, warnings (builds; not yet tried by hand)
-- [ ] Steve tries it in the app
-- [ ] Code review
+- [x] Steve tries it in the app (2026-12-27: "works great")
+- [x] Code review (2026-12-27). Fixed: music in no song (fa23-2 pp. 18–21, "Lo, How a Rose", with only handwritten numbers) was taken for a program page, so the next song got no cover, and nothing warned about it; a title still being typed could be left out of an export or lost on selecting another song; exporting while numbers were being read started the reading over; `--print-layout` was ignored with `--json`. Left: removing a song's first page also removes its typed title
 - [ ] Merge into `main`
 
 **As built (2026-12-27)**
@@ -698,7 +698,7 @@ Processing results are **not** saved. Straightening is deterministic and fast (~
 - **Detail:** the selected page as a swipe comparison (Feature D, first version): original on the left of a draggable divider, straightened on the right, with zoom and pan shared by both sides. A toggle draws the detected staff lines.
 - **Inspector:** source file and page, image details (size, dpi, JPEG/1-bit), the straightening report (tilt, warp, staves, measured angle and bend after), and the per-page straightening mode.
 - **Processing** starts automatically when scans are added or a project opens; progress shows in the toolbar and can be canceled. Changing a page's mode re-processes just that page.
-- **Export PDF…** writes the whole packet as one PDF using the M2 pipeline (later: folder and tablet versions, Feature C).
+- **Export PDF…** writes the whole packet as two PDFs, for printing and for tablets (Feature C), using the M2 pipeline.
 
 **Code layout:** `App/ScorePrep.xcodeproj` with the app in `App/ScorePrep/`, using the package's `ScorePrepCore` and `ScorePrepPlatform` libraries. The PDF writer is generalized so a packet can draw pages from several source PDFs.
 

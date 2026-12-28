@@ -20,6 +20,9 @@ public struct PrintLayout: Sendable, Equatable {
         /// The song's numbers skip or repeat, so from this page (packet index) on, odd numbers are
         /// on the left. Only the first such page of a song is reported.
         case wrongSide(song: Int, page: Int)
+        /// Pages with music that are in no song (packet indices), e.g. a song whose numbers are only
+        /// handwritten. Nothing is added before them, so a song may start in the wrong place.
+        case notInSong(first: Int, last: Int)
     }
 
     public var pages: [Page] = []
@@ -64,8 +67,9 @@ public struct PrintLayout: Sendable, Equatable {
                 let start = startNumber(pages, from: i)
                 if start == nil { layout.problems.append(.noNumbers(song: song)) }
                 if (start ?? 1).isMultiple(of: 2) {
-                    // A page in no song (the program) on the front of the sheet serves as the cover.
-                    let hasFront = !nextIsRight && i > 0 && pages[i - 1].song == nil
+                    // A page without music (the program) on the front of the sheet serves as the
+                    // cover. Not one with music: that is the end of a song that wasn't recognized.
+                    let hasFront = !nextIsRight && i > 0 && pages[i - 1].song == nil && pages[i - 1].status == .noMusic
                     if !hasFront {
                         if !nextIsRight { layout.pages.append(.blank(before: i)) }
                         layout.pages.append(.cover(before: i))
@@ -77,6 +81,13 @@ public struct PrintLayout: Sendable, Equatable {
             if let song = page.song, let number = page.number, number.isMultiple(of: 2) == nextIsRight,
                reported.insert(song).inserted {
                 layout.problems.append(.wrongSide(song: song, page: i))
+            }
+            if page.song == nil, page.status != .noMusic {
+                if case .notInSong(let first, let last)? = layout.problems.last, last == i - 1 {
+                    layout.problems[layout.problems.count - 1] = .notInSong(first: first, last: i)
+                } else {
+                    layout.problems.append(.notInSong(first: i, last: i))
+                }
             }
             layout.pages.append(.packet(i))
         }

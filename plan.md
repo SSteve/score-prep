@@ -613,6 +613,7 @@ On a page marked "Printed, not read" (`printedUnread`), the program takes a numb
 - The page doesn't shift when the number is moved: `automaticPlace` keeps the program's own place, and the page is moved to keep that on the paper, as before. (Found in the code review: 9 of 14 pages in sp26 and fa26-1 shifted by 2–19 px.)
 - The page stays on screen while its preview is remade, with the number shown in its new place at once, so the zoom and place are kept.
 - [x] Steve tries it in the app (2026-12-27: "It works")
+- [x] Code review of both additions, then merge into `main` (2026-12-28)
 - Not for numbers that are replaced or moved to the outer corner: a placement is ignored there. Only if Steve asks.
 
 ### Feature J — Erase by hand (**done**, merged into `main` 2026-12-27)

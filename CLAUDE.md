@@ -25,8 +25,8 @@ add results, and log decisions in its "Decisions log" table.
   code review). See plan.md Feature I.
 - **Feature J (erasing by hand) is done** and merged into `main` (after code review): a brush and a
   tool that erases whole marks. See plan.md Feature J.
-- **Feature C (printing and tablet versions)** is built and code-reviewed on the branch
-  `feature-c-printing-tablets`, not merged yet. See plan.md Feature C.
+- **Feature C (printing and tablet versions) is done** and merged into `main` (after code review): one export
+  writes both PDFs. See plan.md Feature C.
 - Features F, G and K (text tool) are **Preliminary** (M5+). The user will supply requirements, so don't
   build them until they have. Feature H is dropped: Feature J's erase tools cover it.
 

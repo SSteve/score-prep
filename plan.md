@@ -418,7 +418,7 @@ Fixed after Steve tried sp26 p. 4 (a move, shown as "Something is in the way"): 
 - [x] The button says how many changes it approves: "Approve All 7 Changes…". Edge marks aren't counted, as they need no approval.
 - [ ] Steve tries it in the app
 
-### Feature C — Printing and tablet versions (built and reviewed on a branch)
+### Feature C — Printing and tablet versions (**done**, merged into `main` 2026-12-27)
 
 Make two versions from the same processed pages. Singers with printed music put tabs between songs, so in print every song starts on a new sheet, with its odd pages on the right.
 
@@ -459,7 +459,7 @@ Make two versions from the same processed pages. Singers with printed music put 
 - [x] App: song titles, the added pages, exporting both, warnings (builds; not yet tried by hand)
 - [x] Steve tries it in the app (2026-12-27: "works great")
 - [x] Code review (2026-12-27). Fixed: music in no song (fa23-2 pp. 18–21, "Lo, How a Rose", with only handwritten numbers) was taken for a program page, so the next song got no cover, and nothing warned about it; a title still being typed could be left out of an export or lost on selecting another song; exporting while numbers were being read started the reading over; `--print-layout` was ignored with `--json`. Left: removing a song's first page also removes its typed title
-- [ ] Merge into `main`
+- [x] Merge into `main` (2026-12-27)
 
 **As built (2026-12-27)**
 
@@ -763,7 +763,8 @@ For now the app runs only on Steve's Mac (signed to run locally, no sandbox). Be
 4. **M4 — Feature D (full before/after preview):** side-by-side mode, outcome labels, Go to Page / Go to Scan Page; builds on M3's swipe comparison (section 4, Feature D). **Done 2026-12-14.**
 5. **Feature B (page numbers):** finding numbers and songs (B1), the review screen, drawing approved numbers on export (B2). **Done 2026-12-17**, reviewed and merged into `main`.
 6. **Features E (edge marks), I (page numbers by hand) and J (erasing by hand).** **Done** 2026-12-21, 2026-12-23 and 2026-12-27, reviewed and merged into `main`.
-7. **Remaining preliminary features:** C (designed), F, G, K, in an order chosen once their requirements are written up.
+7. **Feature C (printing and tablet versions).** **Done** 2026-12-27, reviewed and merged into `main`.
+8. **Remaining preliminary features:** F, G, K, in an order chosen once their requirements are written up.
 
 ---
 

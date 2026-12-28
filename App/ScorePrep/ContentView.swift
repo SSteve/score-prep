@@ -110,6 +110,7 @@ struct ContentView: View {
         if showPageNumbers && showReviewList && !document.project.pages.isEmpty {
             ReviewSplitView {
                 PageNumberReviewView(model: numbers, approval: numbers.approval(in: document.project),
+                                     approvedPages: Set(numbers.approvedDrawings(in: document.project).keys),
                                      edgeMarks: edgeMarksToRemove,
                                      selection: $selection, onAction: numberAction, onApprove: approvePageNumbers)
             } detail: {
@@ -321,7 +322,8 @@ struct ContentView: View {
     /// The page-number panel for the selected page, while reviewing page numbers.
     private var numberOverlay: PageNumberOverlayInfo? {
         guard showPageNumbers, selection.count == 1, let id = selection.first, let row = numbers.row(id) else { return nil }
-        return PageNumberOverlayInfo(row: row, songTitle: numbers.songName(row))
+        return PageNumberOverlayInfo(row: row, songTitle: numbers.songName(row),
+                                     isApproved: numbers.approvedDrawings(in: document.project)[id] != nil)
     }
 
     // MARK: Toolbar

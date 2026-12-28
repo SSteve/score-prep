@@ -337,7 +337,7 @@ Toolbar button **Page Numbers** (`number.square`) shows the review beside the pa
 
 - Pages grouped by song ("Song 3 · pages 40–52", "Not in a Song"), each with the printed number and where it is, how its number was decided, the proposed number, and an icon for the change: add, replace (white out and write new), move to the outer corner, remove a hand-written letter, or none. Filters: All Pages, Changes, To Check (unknown and guessed pages).
 - Selecting a row selects the page, so the comparison and the inspector follow. The inspector's **Page Number** section edits it: type a number (the song's following pages are numbered on from it), Starts a song, Leave Unnumbered, Use Automatic. The same actions are on the list's context menu (several pages at once). Every edit is undoable.
-- **Approve Page Numbers…** ("Approve Changes…" until 2026-12-18) saves a snapshot of the proposal in the project (`approvedPageNumbers`). The label shows Not approved / Approved (date) / Changed since approval: any later edit or re-reading that changes the proposal needs approving again. B2 will change only pages whose proposal matches the approval.
+- **Approve All N Changes…** ("Approve Page Numbers…" until 2026-12-27, "Approve Changes…" until 2026-12-18) saves a snapshot of the proposal in the project (`approvedPageNumbers`). The label shows Not approved / Approved (date) / Changed since approval: any later edit or re-reading that changes the proposal needs approving again. B2 will change only pages whose proposal matches the approval.
 - **Accepting a guess (Steve, 2026-12-18).** A page marked "Guessed — please check" (or with no number found) stays marked until a person decides its number. Return in the Inspector's Number field now accepts the number shown even when it is unchanged, and the review list's context menu has **Accept Number(s)**: both record the page's current number (or none) as an edit, so it is no longer marked, and the song's following pages number on from it. Approving without accepting still applies the guesses as listed.
 - Edits are saved per page (`PacketPageEntry.numbering`, a `PageNumberEdit`) and applied on top of the sequencer's plan by `PageNumberReview` (core, tested), so re-reading pages doesn't lose them. Numbers are read during the same background analysis as straightening, on the original page.
 - Change rules (`PageNumberReview.change`): no number → none; nothing printed at the top (missing, cut off, or bottom only) → add; printed value differs → replace; right value not in the outer top corner (inner corner or center) → move; right value and place but a letter after it → remove letter.
@@ -411,6 +411,12 @@ Fixed after Steve tried sp26 p. 4 (a move, shown as "Something is in the way"): 
 - [x] Code review, then merge into `main` (2026-12-17)
 - Manual edits on the page moved to Feature I (2026-12-17).
 - [x] Hold ← or → to see one side of a change (Steve, 2026-12-17; done 2026-12-17, Steve tried it in the app: "It works"). On the "after" side only, like Space: hold ← for only what is removed (the area whited out, the removed ink in full red, the dashed red boxes; no new number, no blue), hold → for only what is added (the area whited out, the new number in blue, the blue box and arrow; no red). For a number replaced in place, where the onion skin's red and blue overlap. Both are drawn against the page whited out but without the new number (`PageNumberRenderer.renderStages`), so ink where old and new strokes cross shows in each. Same rules as Space (`HoldKeys`): only on a page with a change, held not toggled, left alone in a text field or on a focused control; on such a page ← and → no longer scroll a zoomed page sideways.
+
+**Clearer approval (Steve, 2026-12-27).** Accept Number (which number a page gets) was easily taken for approval (what is exported), and the icons looked the same before and after approving.
+
+- [x] A change's icon is outlined until it is approved exactly as proposed, then solid, in the list and the page's panel. A page edited after approval goes back to outlined by itself.
+- [x] The button says how many changes it approves: "Approve All 7 Changes…". Edge marks aren't counted, as they need no approval.
+- [ ] Steve tries it in the app
 
 ### Feature C — Printing and tablet versions (built on a branch; Steve to try it)
 
@@ -591,6 +597,20 @@ A page that needs a number added, but where the program can't add one (something
 - [x] Core, renderer and app, with tests; overlay and export compared on sp25-1 pp. 17, 22, 29 and sp26 p. 69
 - [x] Steve tries it in the app: manual placement works (2026-12-23)
 - [x] Code review, then merge into `main` (2026-12-23)
+
+**Planned: Add Number Anyway (2026-12-27, not built; Steve wants to wait)**
+
+On a page marked "Printed, not read" (`printedUnread`), the program takes a number-sized mark for the page's own number and adds nothing, and there is no way to overrule it. fa26-2 p. 23 needs one: its printed 4 is mostly cut off, and typing 4 in the Number field changes nothing.
+
+- [ ] An "Add Number Anyway" button in the inspector for such pages. It puts the number on the page in green, to drag as usual, in the song's font and size. What is left of the old number is erased by hand (Feature J).
+- The green number isn't offered on these pages by itself: 19 of the 20 checked had their number printed.
+
+**Planned: move an automatically added number (2026-12-27, not built)**
+
+Only numbers the program can't add by itself can be dragged; one it adds by itself (blue +) stays where the program puts it.
+
+- [ ] Let Steve drag an automatically added number in Review. It then counts as placed by hand (green), and "Undo Placement" puts it back. The layout already lets a saved placement override its own for any added number (`PageNumberLayout.plan`); what is missing is a way to start the drag in the app.
+- Open question: also for numbers that are replaced or moved? There the old number is whited out too, and a placement is ignored today.
 
 ### Feature J — Erase by hand (**done**, merged into `main` 2026-12-27)
 
@@ -815,3 +835,4 @@ For now the app runs only on Steve's Mac (signed to run locally, no sandbox). Be
 | 2026-12-27 | Feature C: For Printing adds blank and cover pages so that every song starts on a new sheet with odd pages on the right; For Tablets adds nothing. Never a blank mid-song; the reviewed numbers decide the side. Covers show only the title, in one fixed style (Steve). |
 | 2026-12-27 | Feature K added (Preliminary): a text tool for typing onto pages, instead of automatic titles (Steve). |
 | 2026-12-27 | Feature C: a title page without a number has the number before the next page's, so if that page is odd the song starts even. Exporting always writes the printing and tablet versions together (Steve). |
+| 2026-12-27 | Review: outlined icons for proposed changes, solid for approved ones; the approve button is "Approve All N Changes…" (Steve). |

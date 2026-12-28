@@ -8,6 +8,8 @@ struct PageNumberOverlayInfo: Equatable {
     var number: Int?
     var decidedBy: String
     var change: PageNumberChange
+    /// Whether that change is approved as it is now.
+    var isApproved: Bool
     var leftAsIs: Bool
     var needsAttention: Bool
     /// Why the proposed change can't be made, if it can't.
@@ -16,7 +18,8 @@ struct PageNumberOverlayInfo: Equatable {
     var isPlacedByHand: Bool
     var canPlace: Bool
 
-    init(row: PageNumberRow, songTitle: String) {
+    init(row: PageNumberRow, songTitle: String, isApproved: Bool) {
+        self.isApproved = isApproved
         song = songTitle
         number = row.reviewed.number
         decidedBy = row.statusTitle
@@ -71,7 +74,7 @@ struct PageNumberOverlay: View {
                     .font(.callout)
                     .foregroundStyle(ManualNumberView.green)
             } else if info.change != .none {
-                Label(info.change.title, systemImage: info.change.systemImage)
+                Label(info.change.title, systemImage: info.change.systemImage(isApproved: info.isApproved))
                     .font(.callout)
                     .foregroundStyle(Color(red: 0, green: 0.3, blue: 0.8))
             } else if info.leftAsIs {

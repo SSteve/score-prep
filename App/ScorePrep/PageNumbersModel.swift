@@ -51,9 +51,10 @@ nonisolated struct PageNumberRow: Identifiable, Sendable, Equatable {
         return "\(problem.title): \(reviewed.change.title.lowercased()) not done"
     }
 
-    @MainActor var changeSystemImage: String {
+    /// The icon for what will be done to the page: outlined until the change is approved, then solid.
+    @MainActor func changeSystemImage(isApproved: Bool) -> String {
         if reviewed.leftAsIs { return "hand.raised.fill" }
-        return hasProblem ? "exclamationmark.triangle.fill" : change.systemImage
+        return hasProblem ? "exclamationmark.triangle.fill" : change.systemImage(isApproved: isApproved)
     }
 }
 
@@ -283,14 +284,16 @@ extension PageNumberChange {
         }
     }
 
-    var systemImage: String {
-        switch self {
+    /// Outlined for a proposed change, solid for an approved one.
+    func systemImage(isApproved: Bool) -> String {
+        let outlined = switch self {
         case .none: "checkmark"
-        case .add: "plus.circle.fill"
-        case .replace: "arrow.triangle.2.circlepath.circle.fill"
-        case .move: "arrow.left.and.right.circle.fill"
-        case .removeLetter: "eraser.fill"
+        case .add: "plus.circle"
+        case .replace: "arrow.triangle.2.circlepath.circle"
+        case .move: "arrow.left.and.right.circle"
+        case .removeLetter: "eraser"
         }
+        return isApproved && self != .none ? outlined + ".fill" : outlined
     }
 }
 

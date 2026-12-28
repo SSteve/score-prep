@@ -21,6 +21,8 @@ nonisolated enum PageNumberAction: Sendable {
 struct PageNumberReviewView: View {
     let model: PageNumbersModel
     let approval: PageNumbersModel.Approval
+    /// Pages whose change is approved exactly as it is now proposed.
+    var approvedPages: Set<UUID> = []
     /// Edge marks to be removed (Feature E), by page; such pages count as changes too.
     var edgeMarks: [UUID: Int] = [:]
     @Binding var selection: Set<UUID>
@@ -109,7 +111,7 @@ struct PageNumberReviewView: View {
     }
 
     private var approveButton: some View {
-        Button("Approve Page Numbers…") { confirmingApproval = true }
+        Button(approveButtonTitle) { confirmingApproval = true }
             .disabled(!canApprove)
             .help("Approve the proposed page numbers. Nothing is changed before you do.")
             .fixedSize()
@@ -148,6 +150,14 @@ struct PageNumberReviewView: View {
         }
     }
 
+    private var approveButtonTitle: String {
+        switch model.changeCount {
+        case 0: "Approve Page Numbers…"
+        case 1: "Approve 1 Change…"
+        case let count: "Approve All \(count) Changes…"
+        }
+    }
+
     private var approveTitle: String {
         "Approve \(model.changeCount) page-number change\(model.changeCount == 1 ? "" : "s")?"
     }
@@ -181,7 +191,8 @@ struct PageNumberReviewView: View {
                             }
                         }
                         ForEach(group.rows) { row in
-                            ReviewRow(row: row, edgeMarks: edgeMarks[row.id] ?? 0).tag(row.id)
+                            ReviewRow(row: row, edgeMarks: edgeMarks[row.id] ?? 0,
+                                      isApproved: approvedPages.contains(row.id)).tag(row.id)
                         }
                     }
                 }
@@ -257,6 +268,13 @@ private struct AddedPageRow: View {
 private struct ReviewRow: View {
     let row: PageNumberRow
     let edgeMarks: Int
+    let isApproved: Bool
+
+    /// What the icon means, with whether the change is approved.
+    private var changeHelp: String {
+        guard row.change != .none else { return row.changeDescription }
+        return "\(row.changeDescription) (\(isApproved ? "approved" : "not approved yet"))"
+    }
 
     var body: some View {
         let r = row.reviewed
@@ -283,12 +301,13 @@ private struct ReviewRow: View {
                 .font(.title3.monospacedDigit().weight(row.change == .none ? .regular : .semibold))
                 .foregroundStyle(r.number == nil ? .secondary : .primary)
                 .frame(minWidth: 30, alignment: .trailing)
-            Image(systemName: row.changeSystemImage)
+            Image(systemName: row.changeSystemImage(isApproved: isApproved))
                 .foregroundStyle(row.hasProblem ? AnyShapeStyle(.orange)
                                  : row.change == .none ? AnyShapeStyle(.tertiary)
                                  : row.isPlacedByHand ? AnyShapeStyle(ManualNumberView.green) : AnyShapeStyle(.blue))
                 .frame(width: 18)
-                .help(row.changeDescription)
+                .help(changeHelp)
+                .accessibilityLabel(changeHelp)
         }
         .padding(.vertical, 1)
         .accessibilityElement(children: .combine)

@@ -611,7 +611,7 @@ On a page marked "Printed, not read" (`printedUnread`), the program takes a numb
 - [x] In Review, a number the program adds by itself (blue) can be dragged. While dragged and afterwards it is green, a number placed by hand like any other: "Undo Placement" puts it back, and it must be approved (again).
 - If the program also removes a cut-off number's remains, they stay removed (`cutOffArea` is kept in the moved drawing). For numbers it can't add by itself, nothing is removed, as before.
 - The page stays on screen while its preview is remade, so the zoom and place are kept.
-- [ ] Steve tries it in the app
+- [x] Steve tries it in the app (2026-12-27: "It works")
 - Not for numbers that are replaced or moved to the outer corner: a placement is ignored there. Only if Steve asks.
 
 ### Feature J — Erase by hand (**done**, merged into `main` 2026-12-27)

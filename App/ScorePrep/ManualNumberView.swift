@@ -20,6 +20,8 @@ struct ManualNumber {
 
     var drawing: PageNumberDrawing
     var state: State
+    /// Whether the page's preview shows it. An automatic number just put back isn't in it yet.
+    var isInPreview = false
     /// Called with the new place when the number has been dragged; nil if it can't be moved here.
     var onMove: ((PageNumberPlacement) -> Void)?
 }
@@ -70,7 +72,11 @@ struct ManualNumberView: View {
             let visible = box.maxX * s + Self.pad > hiddenBefore
             Canvas { context, _ in
                 // The preview shows an automatic number until it is dragged.
-                if number.state != .automatic || current != nil { draw(in: context, box: box, fontSize: fontSize, scale: s) }
+                if number.state != .automatic || current != nil {
+                    draw(in: context, box: box, fontSize: fontSize, scale: s, color: Self.green)
+                } else if !number.isInPreview {
+                    draw(in: context, box: box, fontSize: fontSize, scale: s, color: PageNumberMarksView.blue)
+                }
             }
                 .frame(width: width, height: height)
                 .contentShape(Rectangle())
@@ -107,16 +113,16 @@ struct ManualNumberView: View {
             }
     }
 
-    /// The number as `PageNumberRenderer.drawNumber` draws it, in green, with a box around it:
+    /// The number as `PageNumberRenderer.drawNumber` draws it, in `color`, with a box around it:
     /// dashed while it is only a guess.
-    private func draw(in context: GraphicsContext, box: PixelRect, fontSize: Double, scale s: CGFloat) {
+    private func draw(in context: GraphicsContext, box: PixelRect, fontSize: Double, scale s: CGFloat, color: Color) {
         let font = CTFontCreateWithName(number.drawing.font as CFString, fontSize * s, nil)
         let attributes = [kCTFontAttributeName: font, kCTForegroundColorFromContextAttributeName: true] as CFDictionary
         if let text = CFAttributedStringCreate(nil, number.drawing.text as CFString, attributes) {
             let line = CTLineCreateWithAttributedString(text)
             let ink = CTLineGetImageBounds(line, nil)
             context.withCGContext { cg in
-                cg.setFillColor(NSColor(Self.green).cgColor)
+                cg.setFillColor(NSColor(color).cgColor)
                 // The canvas's y grows downwards; glyphs' upwards.
                 cg.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
                 cg.textPosition = CGPoint(x: Self.pad - ink.minX, y: Self.pad + box.height * s)
@@ -125,7 +131,7 @@ struct ManualNumberView: View {
         }
         let outline = CGRect(x: 0, y: 0, width: box.width * s + 2 * Self.pad, height: box.height * s + 2 * Self.pad)
             .insetBy(dx: 2, dy: 2)
-        context.stroke(Path(outline), with: .color(Self.green),
+        context.stroke(Path(outline), with: .color(color),
                        style: StrokeStyle(lineWidth: 2, dash: number.state == .guess ? [6, 4] : []))
     }
 }

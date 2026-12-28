@@ -276,21 +276,26 @@ public struct PageNumberDrawing: Sendable, Codable, Equatable, Hashable {
     public var cutOffArea: PixelRect?
     /// A person decides this number's place (Feature I). It may lie over ink, nothing is whited out
     /// for it (but if the program could add it by itself, a cut-off number's remains still are:
-    /// `cutOffArea`), and the page is straightened as if it weren't there, so it stays where it was put.
+    /// `cutOffArea`), and where it is put never moves the page (`automaticPlace`).
     public var manual: Bool
+    /// For a number placed by hand that the program could add by itself: where it would have put it.
+    /// The page is moved (`inkOffset`) as for that place, so that it stays still when the number is moved.
+    public var automaticPlace: PageNumberPlacement?
 
     public init(text: String, font: String, digitHeight: Double, side: Side, outerX: Double, baselineY: Double,
-                ink: Double, whiteOuts: [PixelRect], cutOffArea: PixelRect? = nil, manual: Bool = false) {
+                ink: Double, whiteOuts: [PixelRect], cutOffArea: PixelRect? = nil, manual: Bool = false,
+                automaticPlace: PageNumberPlacement? = nil) {
         self.text = text; self.font = font; self.digitHeight = digitHeight; self.side = side
         self.outerX = outerX; self.baselineY = baselineY; self.ink = ink
         self.whiteOuts = whiteOuts; self.cutOffArea = cutOffArea; self.manual = manual
+        self.automaticPlace = automaticPlace
     }
 
     private enum CodingKeys: String, CodingKey {
-        case text, font, digitHeight, side, outerX, baselineY, ink, whiteOuts, cutOffArea, manual
+        case text, font, digitHeight, side, outerX, baselineY, ink, whiteOuts, cutOffArea, manual, automaticPlace
     }
 
-    // Approvals saved before `manual` existed have no such key.
+    // Approvals saved before `manual` and `automaticPlace` existed have no such keys.
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         text = try c.decode(String.self, forKey: .text)
@@ -303,6 +308,7 @@ public struct PageNumberDrawing: Sendable, Codable, Equatable, Hashable {
         whiteOuts = try c.decode([PixelRect].self, forKey: .whiteOuts)
         cutOffArea = try c.decodeIfPresent(PixelRect.self, forKey: .cutOffArea)
         manual = try c.decodeIfPresent(Bool.self, forKey: .manual) ?? false
+        automaticPlace = try c.decodeIfPresent(PageNumberPlacement.self, forKey: .automaticPlace)
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -317,6 +323,7 @@ public struct PageNumberDrawing: Sendable, Codable, Equatable, Hashable {
         try c.encode(whiteOuts, forKey: .whiteOuts)
         try c.encodeIfPresent(cutOffArea, forKey: .cutOffArea)
         if manual { try c.encode(true, forKey: .manual) }
+        try c.encodeIfPresent(automaticPlace, forKey: .automaticPlace)
     }
 
     /// The biggest piece of ink at the top edge taken as the remains of a cut-off number: no
@@ -396,6 +403,7 @@ public enum PageNumberLayout {
                     // Moving the program's own number doesn't bring back the remains it removes.
                     var moved = manual(d, at: place)
                     moved.cutOffArea = d.cutOffArea
+                    moved.automaticPlace = PageNumberPlacement(d)
                     return PageNumberLayoutResult(drawing: moved)
                 case .failure(let e):
                     if let d = e.drawing { return PageNumberLayoutResult(drawing: manual(d, at: place)) }

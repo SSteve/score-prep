@@ -370,6 +370,9 @@ import Testing
         let moved = try #require(PageNumberLayout.plan([refPage, add], inputs: inputs)[1].drawing)
         #expect(moved.manual && PageNumberPlacement(moved) == add.placement)
         #expect(moved.cutOffArea == automatic.cutOffArea)
+        #expect(moved.automaticPlace == PageNumberPlacement(automatic) && automatic.automaticPlace == nil)
+        // It is part of what is approved, and survives saving.
+        #expect(try JSONDecoder().decode(PageNumberDrawing.self, from: JSONEncoder().encode(moved)) == moved)
         #expect(moved.text == "4" && moved.digitHeight == automatic.digitHeight && moved.font == automatic.font)
     }
 

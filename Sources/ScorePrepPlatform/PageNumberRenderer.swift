@@ -89,13 +89,21 @@ public enum PageNumberRenderer {
     /// The page's corrections, as `Straightener.corrections`, with the page moved (`inkOffset`)
     /// to keep on it the page as it will be: `artifacts` (Feature E) and `numbering`'s old number
     /// whited out, which needn't stay on the page, and its new number, which must. A number placed
-    /// by hand doesn't count: the page would move under it. `analysis` is the page's analysis if
+    /// by hand doesn't count, as the page would move under it; if the program could add it by itself,
+    /// its `automaticPlace` counts instead, so the page stays where it was. `analysis` is the page's analysis if
     /// already made.
     public static func corrections(for image: Raster, options: StraightenOptions, numbering: PageNumberDrawing?,
                                    artifacts: [EdgeArtifact] = [], analysis: PageAnalysis? = nil)
         -> (corrections: [Correction], report: PageReport, analysis: PageAnalysis)
     {
-        let numbering = numbering?.manual == true && numbering?.cutOffArea == nil ? nil : numbering
+        var numbering = numbering
+        if let place = numbering?.automaticPlace, numbering?.manual == true {
+            numbering?.side = place.side
+            numbering?.outerX = place.outerX
+            numbering?.baselineY = place.baselineY
+        } else if numbering?.manual == true {
+            numbering = nil
+        }
         guard numbering != nil || !artifacts.isEmpty else {
             return Straightener.corrections(for: image, options: options, analysis: analysis)
         }
@@ -103,7 +111,7 @@ public enum PageNumberRenderer {
         EdgeArtifacts.whiteOut(artifacts, in: &changed)
         if let numbering { whiteOut(numbering, in: &changed) }
         var ink = Binarizer.inkMask(changed)
-        if numbering?.manual != true, let box = numbering?.approximateBox {
+        if let box = numbering?.approximateBox {
             let x0 = max(0, Int(box.x.rounded(.down))), x1 = min(ink.width, Int(box.maxX.rounded(.up)))
             let y0 = max(0, Int(box.y.rounded(.down))), y1 = min(ink.height, Int(box.maxY.rounded(.up)))
             for y in y0..<max(y0, y1) { for x in x0..<max(x0, x1) { ink.bits[y * ink.width + x] = 1 } }

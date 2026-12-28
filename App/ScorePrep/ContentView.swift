@@ -208,6 +208,7 @@ struct ContentView: View {
             .environment(overlayPlacement)
             .environment(\.numberChangeLayer, numberChangeLayer)
             .environment(\.selectedErasure, selectedErasure)
+            .environment(\.hidesPreviewNumber, hidesPreviewNumber)
             .background { HoldKeys(layer: $numberChangeLayer, isActive: showsNumberChange) }
             .background { WindowKey(key: .delete, isActive: isErasing || keepsDeleteForStrokes, onPress: deleteSelectedStroke) }
         }
@@ -416,11 +417,11 @@ struct ContentView: View {
     }
 
     /// The page-number change in the selected page's preview. A number placed by hand is shown over
-    /// the preview instead (`manualNumber`); the preview only has the remains of a cut-off number
-    /// removed, if that goes with it. Its place is left out, so moving it doesn't make a new preview.
+    /// the preview instead (`manualNumber`); the preview only has what goes with it: the remains of
+    /// a cut-off number removed, and the page moved as for the program's own place. Its place is left out, so moving it doesn't make a new preview.
     private var previewNumbering: PageNumberDrawing? {
         guard var drawing = shownNumbering, drawing.manual else { return shownNumbering }
-        guard drawing.cutOffArea != nil else { return nil }
+        guard drawing.automaticPlace != nil else { return nil }
         drawing.outerX = 0
         drawing.baselineY = 0
         return drawing
@@ -436,10 +437,17 @@ struct ContentView: View {
         }
         guard showPageNumbers, let row = numbers.row(id) else { return nil }
         if row.change == .add, let drawing = row.layout.drawing {
-            return ManualNumber(drawing: drawing, state: .automatic, onMove: onMove)
+            return ManualNumber(drawing: drawing, state: .automatic,
+                                isInPreview: previews.preview?.drawnNumbering == drawing, onMove: onMove)
         }
         guard let guess = row.layout.guess else { return nil }
         return ManualNumber(drawing: guess, state: .guess, onMove: onMove)
+    }
+
+    /// Whether the preview still has the number as it was before it was moved, put back or changed.
+    private var hidesPreviewNumber: Bool {
+        guard let drawn = previews.preview?.drawnNumbering, let manualNumber else { return false }
+        return drawn != manualNumber.drawing
     }
 
     /// The page-number change shown on the selected page: while reviewing page numbers, the

@@ -20,6 +20,8 @@ nonisolated struct PageNumberMarks: Sendable {
         var removed: CGImage
         /// The area whited out, with the new number in blue (opaque).
         var added: CGImage
+        /// The area whited out, without the new number (opaque).
+        var cleaned: CGImage
     }
 
     static let red: (r: Double, g: Double, b: Double) = (0.85, 0.1, 0.1)
@@ -94,6 +96,7 @@ nonisolated struct PageNumberMarks: Sendable {
         guard w > 0, h > 0 else { return nil }
         var ghost = [UInt8](repeating: 0, count: w * h * 4)
         var before = [UInt8](repeating: 0, count: w * h)
+        var clean = [UInt8](repeating: 0, count: w * h)
         var removed = [UInt8](repeating: 255, count: w * h * 4)
         var added = [UInt8](repeating: 255, count: w * h * 4)
         for y in 0..<h {
@@ -101,6 +104,7 @@ nonisolated struct PageNumberMarks: Sendable {
                 let p = gray(plain, x0 + x, y0 + y), n = gray(numbered, x0 + x, y0 + y)
                 let c = gray(cleaned, x0 + x, y0 + y)
                 before[y * w + x] = p
+                clean[y * w + x] = c
                 let o = (y * w + x) * 4
                 // Removed and added on their own, against the whited-out page, so old and new
                 // ink that overlap each show in full.
@@ -118,8 +122,9 @@ nonisolated struct PageNumberMarks: Sendable {
             }
         }
         guard let g = image(ghost, w, h, channels: 4), let b = image(before, w, h, channels: 1),
-              let rm = image(removed, w, h, channels: 4), let ad = image(added, w, h, channels: 4) else { return nil }
-        return Patch(rect: CGRect(x: x0, y: y0, width: w, height: h), ghost: g, original: b, removed: rm, added: ad)
+              let rm = image(removed, w, h, channels: 4), let ad = image(added, w, h, channels: 4),
+              let cl = image(clean, w, h, channels: 1) else { return nil }
+        return Patch(rect: CGRect(x: x0, y: y0, width: w, height: h), ghost: g, original: b, removed: rm, added: ad, cleaned: cl)
     }
 
     /// An opaque pixel of `paper`, drawn toward `color` by as much as `ink` is darker than it.
@@ -153,6 +158,12 @@ nonisolated extension CGRect {
     init(_ r: PixelRect) { self.init(x: r.x, y: r.y, width: r.width, height: r.height) }
 }
 
+extension EnvironmentValues {
+    /// The number in the page's preview is out of date (just moved, or put back) and the new one is
+    /// shown over the page until the next preview is ready.
+    @Entry var hidesPreviewNumber = false
+}
+
 /// Draws a page's `PageNumberMarks` over the page image shown at `size` (page pixels scaled by
 /// `size.width / imageWidth`). Box lines keep their width on screen at any zoom.
 struct PageNumberMarksView: View {
@@ -162,9 +173,10 @@ struct PageNumberMarksView: View {
     /// What to show, by the key held.
     var layer: NumberChangeLayer
     @Environment(\.selectedErasure) private var selectedErasure
+    @Environment(\.hidesPreviewNumber) private var hidesNumber
 
     private static let red = Color(red: PageNumberMarks.red.r, green: PageNumberMarks.red.g, blue: PageNumberMarks.red.b)
-    private static let blue = Color(red: PageNumberMarks.blue.r, green: PageNumberMarks.blue.g,
+    static let blue = Color(red: PageNumberMarks.blue.r, green: PageNumberMarks.blue.g,
                                     blue: PageNumberMarks.blue.b)
 
     var body: some View {
@@ -192,11 +204,11 @@ struct PageNumberMarksView: View {
                         }
                     }
                     if layer != .removed {
-                        if let r = marks.newNumber {
+                        if let r = marks.newNumber, !hidesNumber {
                             context.stroke(Path(scaled(r, s).insetBy(dx: -pad - 2, dy: -pad - 2)),
                                            with: .color(Self.blue), lineWidth: 2)
                         }
-                        if let arrow = marks.arrow { drawArrow(arrow, scale: s, in: context) }
+                        if let arrow = marks.arrow, !hidesNumber { drawArrow(arrow, scale: s, in: context) }
                     }
                 }
                 .frame(width: size.width, height: size.height)
@@ -207,7 +219,10 @@ struct PageNumberMarksView: View {
     }
 
     private func image(of p: PageNumberMarks.Patch) -> CGImage {
-        switch layer {
+        if hidesNumber, layer == .marked || layer == .added, let number = marks.newNumber, p.rect.intersects(number) {
+            return p.cleaned
+        }
+        return switch layer {
         case .marked: p.ghost
         case .asItWas: p.original
         case .removed: p.removed

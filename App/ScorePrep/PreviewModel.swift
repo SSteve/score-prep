@@ -23,6 +23,9 @@ nonisolated struct PagePreview: Sendable {
     var mode: StraightenMode
     /// Whether staves were found on the original, i.e. the page has music.
     var hasStaves = false
+    /// The page-number change drawn into the "after" image; not a number placed by hand, which is
+    /// shown over it.
+    var drawnNumbering: PageNumberDrawing?
     /// The changes marked on the "after" side (a page number, edge marks), if any.
     var numberMarks: PageNumberMarks?
     /// How many copy edges and shadows are whited out (Feature E); nil if not looked for.
@@ -160,6 +163,7 @@ final class PreviewModel {
                                   beforeBytes: image.data.count, afterBytes: nil, isJPEG: image.encoding == .jpeg,
                                   mode: key.mode)
         preview.fingerprint = image.fingerprint
+        preview.drawnNumbering = key.numbering.flatMap { $0.manual ? nil : $0 }
         let erasures = key.erasedOn == nil || key.erasedOn == preview.fingerprint ? key.erasures : []
         preview.erasures = erasures
         preview.paper = EdgeArtifacts.paperColor(of: raster)

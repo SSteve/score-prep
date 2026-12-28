@@ -67,7 +67,8 @@ add results, and log decisions in its "Decisions log" table.
   so the page stays still under it. A guess is never exported. For a
   `printedUnread` page the place is in `anyway` instead, shown only once Steve clicks Add Number Anyway. A number the
   program adds by itself can be dragged too (`ManualNumber.State.automatic`); it then has `manual` set but keeps its
-  `cutOffArea`, so a cut-off number's remains stay removed. In the app `ManualNumberView` shows it in green over
+  `cutOffArea`, so a cut-off number's remains stay removed, and `automaticPlace`, which counts in
+  `inkOffset` in its stead, so the page doesn't shift. In the app `ManualNumberView` shows it in green over
   the preview, not in it (`PreviewModel.Key.needsAfter`).
 - Printing version (Feature C): `PrintLayout` (core) adds blank and cover pages between songs by the numbers after
   review; never inside a song. `PDFStraightener.runPacket(…outputs:)` processes each page once and writes all outputs

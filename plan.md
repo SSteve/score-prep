@@ -587,7 +587,7 @@ A page that needs a number added, but where the program can't add one (something
 - In Review, a blocked page shows the number in green in a dashed box, where the layout would have put it. Dragging it, or Keep Here in the inspector, places it (solid box). A guess that hasn't been placed is never exported, even after approving: 7 of the 17 blocked pages have their number printed but not read, and would get a second one.
 - A placed number is approved and exported like any other change. Undo Placement (inspector) goes back to the program's decision; every step can be undone.
 - The place is saved in `PageNumberEdit.placement`, in the scan page's own pixels, so it stays with the music if the straightening changes. If the page no longer needs a number added, it is ignored.
-- `PageNumberDrawing.manual` marks such a drawing: nothing is whited out for it (not even a cut-off number's remains), and the page isn't moved to keep it on the paper, so the page stays still while it is dragged.
+- `PageNumberDrawing.manual` marks such a drawing: nothing is whited out for it, and the page isn't moved to keep it on the paper, so the page stays still while it is dragged. (A number the program could add by itself is an exception, see "Moving an automatically added number" below.)
 - The number floats over the preview (`ManualNumberView`) rather than being drawn into it, so moving it doesn't make a new preview. Space and ← hide it.
 
 **Blocked pages in the samples (2026-12-23, edge marks removed):** 17 to add. No number visible: sp25-1 pp. 17, 19, 22, 23, 25 (handwriting), 29. Cut off at the top edge: fa26-1 p. 6, sp26 pp. 69, 72, 88. Printed but not read: Pavane pp. 8, 9, sp25-1 pp. 5, 71, sp25-2 pp. 2, 4, 94. (sp26 pp. 72 and 73 are scanned in the wrong order, so 67 is proposed for p. 72, which is printed 68.) A blocked move (sp26 p. 5) can't be placed by hand yet.
@@ -610,7 +610,8 @@ On a page marked "Printed, not read" (`printedUnread`), the program takes a numb
 
 - [x] In Review, a number the program adds by itself (blue) can be dragged. While dragged and afterwards it is green, a number placed by hand like any other: "Undo Placement" puts it back, and it must be approved (again).
 - If the program also removes a cut-off number's remains, they stay removed (`cutOffArea` is kept in the moved drawing). For numbers it can't add by itself, nothing is removed, as before.
-- The page stays on screen while its preview is remade, so the zoom and place are kept.
+- The page doesn't shift when the number is moved: `automaticPlace` keeps the program's own place, and the page is moved to keep that on the paper, as before. (Found in the code review: 9 of 14 pages in sp26 and fa26-1 shifted by 2–19 px.)
+- The page stays on screen while its preview is remade, with the number shown in its new place at once, so the zoom and place are kept.
 - [x] Steve tries it in the app (2026-12-27: "It works")
 - Not for numbers that are replaced or moved to the outer corner: a placement is ignored there. Only if Steve asks.
 

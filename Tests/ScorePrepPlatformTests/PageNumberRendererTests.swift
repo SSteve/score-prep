@@ -169,6 +169,29 @@ import ScorePrepCore
         }
     }
 
+    /// The page was moved down to keep the program's number on it, and stays there when the number is moved.
+    @Test func pageStaysStillWhenAnAutomaticNumberIsMoved() throws {
+        let page = SyntheticPage().render(.init(rotationDegrees: 1.2))
+        // On the side that rises.
+        let automatic = PageNumberDrawing(text: "5", font: "TimesNewRomanPSMT", digitHeight: 24, side: .right,
+                                          outerX: Double(page.width) - 100, baselineY: 27, ink: 40, whiteOuts: [])
+        let other = PageNumberDrawing(text: "5", font: "TimesNewRomanPSMT", digitHeight: 24, side: .left,
+                                      outerX: 100, baselineY: 27, ink: 40, whiteOuts: [])
+        let plain = PageNumberRenderer.corrections(for: page, options: .init(), numbering: nil).corrections
+        var movedPages = 0
+        for d in [automatic, other] {
+            let before = PageNumberRenderer.corrections(for: page, options: .init(), numbering: d).corrections
+            if before != plain { movedPages += 1 }
+            var moved = d
+            moved.manual = true
+            moved.automaticPlace = PageNumberPlacement(d)
+            moved.outerX = 600; moved.baselineY = 90
+            #expect(PageNumberRenderer.corrections(for: page, options: .init(), numbering: moved).corrections == before)
+        }
+        // One of the top corners rises, so the check above means something.
+        #expect(movedPages > 0)
+    }
+
     /// A moved automatic number: the remains of the cut-off one are removed wherever it is, and
     /// the page is straightened the same, so the app can show it over one preview.
     @Test func movedNumberStillRemovesCutOffRemains() throws {
@@ -177,7 +200,8 @@ import ScorePrepCore
         for y in 0..<10 { for x in 200..<215 { for c in 0..<ch { page.data[(y * page.width + x) * ch + c] = 20 } } }
         var d = PageNumberDrawing(text: "4", font: "TimesNewRomanPSMT", digitHeight: 24, side: .left, outerX: 400,
                                   baselineY: 60, ink: 40, whiteOuts: [],
-                                  cutOffArea: PixelRect(x: 150, y: 0, width: 120, height: 60), manual: true)
+                                  cutOffArea: PixelRect(x: 150, y: 0, width: 120, height: 60), manual: true,
+                                  automaticPlace: PageNumberPlacement(side: .left, outerX: 200, baselineY: 27))
         let first = PageNumberRenderer.corrections(for: page, options: .init(), numbering: d).corrections
         let export = PageNumberRenderer.renderStages(page, corrections: first, numbering: d)
         let preview = PageNumberRenderer.renderStages(page, corrections: first, numbering: d, drawsNumber: false)

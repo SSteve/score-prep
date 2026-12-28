@@ -621,8 +621,8 @@ sp26 p. 5 has its 4 printed at the top right, but something is in the way at the
 
 - [x] A blocked move or replacement offers the number in green to drag into place, as a blocked add does. The old number stays until the new one is placed, and is then whited out
 - [x] Numbers the program moves or replaces by itself can be dragged too
-- [ ] Steve tries it in the app
-- [ ] Code review, then merge into `main`
+- [x] Steve tries it in the app (2026-12-28: "It works")
+- [x] Merged into `main` (2026-12-28), without a code review (Steve)
 - If the old number was read but its ink can't be found, nothing is offered: it would leave two numbers on the page.
 
 ### Feature J — Erase by hand (**done**, merged into `main` 2026-12-27)

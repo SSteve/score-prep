@@ -51,6 +51,21 @@ import Testing
         #expect(p[38]?.song != p[37]?.song)
     }
 
+    /// fa26-2 p. 23: the printed 4 is mostly cut off. It counts as printed, so nothing is added by
+    /// itself, but a 4 is offered to add anyway (Feature I).
+    @Test(.enabled(if: scan("SMC Fall 2026 marked music part 2.pdf") != nil)) func cutOffNumberCanBeAddedAnyway() async throws {
+        let url = try #require(scan("SMC Fall 2026 marked music part 2.pdf"))
+        let scans = try await PDFPageNumbers.scan(url, pages: Set(22...26))
+        let inputs = PDFPageNumbers.layoutInputs(scans) { _ in true }
+        let plan = PageNumberSequencer.plan(PDFPageNumbers.inputs(scans))
+        let offered = PageNumberLayout.plan(PageNumberReview.review(plan), inputs: inputs)[1]
+        #expect(offered.drawing == nil && offered.guess == nil && offered.printedUnread != nil)
+        let anyway = try #require(offered.anyway)
+        #expect(anyway.text == "4" && anyway.side == .left)
+        let edit = PageNumberEdit(placement: PageNumberPlacement(anyway))
+        #expect(PageNumberLayout.plan(PageNumberReview.review(plan, edits: [1: edit]), inputs: inputs)[1].drawing == anyway)
+    }
+
     /// sp25-1: the Te Deum, numbered at the bottom, with p. 4 (p. 17) missing.
     @Test(.enabled(if: scan("SMC spring 25 part 1 marked.pdf") != nil)) func spring2025part1() async throws {
         let p = try await Self.plan("SMC spring 25 part 1 marked.pdf", pages: 14...29)

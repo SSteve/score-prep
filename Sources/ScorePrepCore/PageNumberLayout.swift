@@ -236,11 +236,16 @@ public struct PageNumberLayoutResult: Sendable, Equatable {
     /// For a number that can't be added by itself (`problem` is set): the best guess at its place,
     /// for a person to drag from (Feature I). Never drawn on the page until it has been placed.
     public var guess: PageNumberDrawing?
+    /// With `printedUnread`: where the number would go if a person decides to add it anyway, e.g.
+    /// because the printed one is mostly cut off (fa26-2 p. 23). Unlike `guess` it isn't shown
+    /// until they ask for it, as nearly all of these pages do have their number.
+    public var anyway: PageNumberDrawing?
 
     public init(drawing: PageNumberDrawing? = nil, problem: Problem? = nil, blockedDrawing: PageNumberDrawing? = nil,
-                printedUnread: PixelRect? = nil, guess: PageNumberDrawing? = nil) {
+                printedUnread: PixelRect? = nil, guess: PageNumberDrawing? = nil,
+                anyway: PageNumberDrawing? = nil) {
         self.drawing = drawing; self.problem = problem; self.blockedDrawing = blockedDrawing
-        self.printedUnread = printedUnread; self.guess = guess
+        self.printedUnread = printedUnread; self.guess = guess; self.anyway = anyway
     }
 }
 
@@ -394,7 +399,8 @@ public enum PageNumberLayout {
             switch decided {
             case .success(let d): return PageNumberLayoutResult(drawing: d)
             case .failure(let e) where e.problem == .probablyPrinted && p.change == .add:
-                return PageNumberLayoutResult(printedUnread: e.mark)
+                return PageNumberLayoutResult(printedUnread: e.mark,
+                                              anyway: e.drawing.flatMap { bestGuess($0, on: inputs[i].geometry) })
             case .failure(let e):
                 let guess = p.change == .add ? e.drawing.flatMap { bestGuess($0, on: inputs[i].geometry) } : nil
                 return PageNumberLayoutResult(problem: e.problem, blockedDrawing: e.drawing, guess: guess)

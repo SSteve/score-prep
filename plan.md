@@ -598,11 +598,12 @@ A page that needs a number added, but where the program can't add one (something
 - [x] Steve tries it in the app: manual placement works (2026-12-23)
 - [x] Code review, then merge into `main` (2026-12-23)
 
-**Planned: Add Number Anyway (2026-12-27, not built; Steve wants to wait)**
+**Add Number Anyway (2026-12-27)**
 
-On a page marked "Printed, not read" (`printedUnread`), the program takes a number-sized mark for the page's own number and adds nothing, and there is no way to overrule it. fa26-2 p. 23 needs one: its printed 4 is mostly cut off, and typing 4 in the Number field changes nothing.
+On a page marked "Printed, not read" (`printedUnread`), the program takes a number-sized mark for the page's own number and adds nothing. fa26-2 p. 23 shows why that must be possible to overrule: its printed 4 is mostly cut off, and typing 4 in the Number field changes nothing.
 
-- [ ] An "Add Number Anyway" button in the inspector for such pages. It puts the number on the page in green, to drag as usual, in the song's font and size. What is left of the old number is erased by hand (Feature J).
+- [x] An "Add Number Anyway" button in the inspector for such pages. It puts the number on the page in green, to drag as usual, in the song's font and size. What is left of the old number is erased by hand (Feature J). `PageNumberLayoutResult.anyway` is where it starts; taking it saves an ordinary placement, so "Undo Placement" and approval work as for other numbers placed by hand
+- [ ] Steve tries it in the app
 - The green number isn't offered on these pages by itself: 19 of the 20 checked had their number printed.
 
 **Planned: move an automatically added number (2026-12-27, not built)**

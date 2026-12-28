@@ -145,6 +145,23 @@ import Testing
         #expect(r[1].printedUnread == PixelRect(x: 40, y: 108, width: 20, height: 30))
     }
 
+    @Test func numberCanBeAddedAnywayBesideAnUnreadOne() throws {
+        let refPage = Self.reviewed(1, number: 3, printed: Self.ref, value: 3, change: .none)
+        var add = Self.reviewed(2, number: 4, printed: nil, change: .add)
+        let unread = Self.mark(PixelRect(x: 40, y: 108, width: 20, height: 30), value: nil)
+        let inputs = [Self.input(printed: Self.ref, value: 3), Self.input(printed: nil, marks: [unread])]
+        // Offered, but not as a guess, which would be shown on the page by itself.
+        let offered = PageNumberLayout.plan([refPage, add], inputs: inputs)[1]
+        #expect(offered.drawing == nil && offered.guess == nil)
+        let anyway = try #require(offered.anyway)
+        #expect(anyway.text == "4" && anyway.digitHeight == 30 && anyway.manual)
+        // Taking the offer adds exactly that number, and whites out nothing.
+        add.placement = PageNumberPlacement(anyway)
+        let taken = PageNumberLayout.plan([refPage, add], inputs: inputs)[1]
+        #expect(taken.drawing == anyway && taken.drawing?.whiteOuts == [])
+        #expect(taken.printedUnread == nil && taken.anyway == nil)
+    }
+
     @Test func numberSizedMarkNearAReplacementIsStillAProblem() {
         // A wrong 9 printed in the outer corner, to be replaced by 4, and another unread mark
         // the size of a number beside it: which one is the page's number isn't clear.

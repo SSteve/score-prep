@@ -153,7 +153,8 @@ struct InspectorView: View {
         }
     }
 
-    /// For a number whose place a person decides (Feature I): keeping the guess, or undoing a place.
+    /// For a number whose place a person decides (Feature I): keeping the guess, adding a number where
+    /// one seems to be printed, or undoing a place.
     @ViewBuilder
     private func placementRow(_ row: PageNumberRow) -> some View {
         if let guess = row.layout.guess {
@@ -167,6 +168,19 @@ struct InspectorView: View {
                 }
             } else {
                 LabeledContent("Place") { Text("Turn on Review (⌘R) to place it by hand.") }
+            }
+        } else if let anyway = row.layout.anyway {
+            // The page's own number seems to be printed, but a person can see that it isn't, or not well.
+            if isReviewing {
+                LabeledContent {
+                    Button("Add Number Anyway") { onNumberAction([row.id], .place(PageNumberPlacement(anyway))) }
+                        .help("Add the number in green, to drag into place. Erase what is left of the old one with the eraser (⌘B).")
+                } label: {
+                    Text("Place")
+                    Text("If the printed number is missing or damaged.")
+                }
+            } else {
+                LabeledContent("Place") { Text("Turn on Review (⌘R) to add a number anyway.") }
             }
         } else if row.isPlacedByHand {
             LabeledContent("Place") {
